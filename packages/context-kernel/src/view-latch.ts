@@ -2,7 +2,6 @@ import { BLOCKED_REF } from "./refs.ts";
 import { RETRIEVED_ID_PREFIX } from "./ccr.ts";
 import { resolveAbsorbConfig } from "./absorb.ts";
 import { resolveCcrConfig } from "./ccr.ts";
-import { resolveCrushConfig } from "./crush.ts";
 import type { CompressionState, CoreMessage, ViewLatchEntry } from "./types.ts";
 import type { NodeIO, PipelineNode, PipelineContext } from "./pipeline.ts";
 
@@ -22,7 +21,7 @@ export const preTransformSnapshotNode: PipelineNode = {
 
 /** Fold-gated view latch (#3939 ⑤/#3805): replay post-transform bytes
  *  verbatim on quiet turns; refresh latches only at fold boundaries. Runs
- *  after every opt-in transform node (ccr-store, absorb-hide, crush,
+ *  after every opt-in transform node (ccr-store, absorb-hide,
  *  absorb-prompt, filter) and after hide-compress-calls (its own #3784 fold
  *  gate stays authoritative — the latch only records its output), before
  *  recommend/nudge/emergency-truncate/render so downstream nodes judge the
@@ -54,7 +53,6 @@ function latchKeyEqual(
 export function viewLatchConfigDigest(ctx: PipelineContext): string {
   return JSON.stringify({
     absorb: resolveAbsorbConfig(ctx.config),
-    crush: resolveCrushConfig(ctx.config),
     // CCR rides the same boundary: a session that disarms CCR must never
     // keep projecting latched [acp-stored] placeholders — the retrieve
     // channel they advertise would be gone (dangling placeholder = silent

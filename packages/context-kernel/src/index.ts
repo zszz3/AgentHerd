@@ -126,6 +126,12 @@ export type {
   CollectContentOptions,
   InlineRestoreResult,
 } from "./decompress.ts";
+export {
+  retireBlocks,
+  restoreBlocks,
+  rewriteBlockSummary,
+} from "./block-ops.ts";
+export type { BlockOpOutcome } from "./block-ops.ts";
 export { buildStatusReport, buildRecap } from "./report.ts";
 export type { StatusReportOptions, StatusReportMeta } from "./report.ts";
 export { segmentGroups } from "./segment.ts";
@@ -158,10 +164,6 @@ export type { HandoffInput, HandoffMeta, HandoffBlockFull } from "./handoff.ts";
 export { isToolMessage } from "./message-kind.ts";
 export { hideConsumedCompressCalls } from "./hide-consumed.ts";
 export type { HideConsumedResult } from "./hide-consumed.ts";
-// Experimental fold-point carrier relocation (default off) — host-side mirror
-// sites (round-2 re-render, S4 plugin render) call the same pure function.
-export { relocateCompressCarriers, planRelocateCompressCarriers } from "./relocate-compress.ts";
-export type { RelocateOptions, RelocatePlan, RelocateMove } from "./relocate-compress.ts";
 export {
   ABSORB_TOOL_NAME,
   ABSORB_TOOL,
@@ -260,32 +262,6 @@ export type {
   RemoveRuleResult,
   ClearRulesResult,
 } from "./rules.ts";
-export {
-  DEFAULT_CRUSH_CONFIG,
-  classifyCrushText,
-  crushText,
-  evaluateToolResult,
-  applyCrushToMessages,
-  resolveCrushConfig,
-  registerCrushPlugin,
-  unregisterCrushPlugin,
-  listCrushPlugins,
-  resetCrushPlugins,
-  jsonFoldPlugin,
-  codeTrimPlugin,
-  logSelectPlugin,
-} from "./crush.ts";
-export type {
-  CrushKind,
-  CrushMeta,
-  CrushOutput,
-  CrushOptions,
-  CrushPluginDef,
-  CrushDecisionKind,
-  CrushEvaluation,
-  EvaluateCrushInput,
-  ApplyCrushResult,
-} from "./crush.ts";
 export { rebuildCompressionState } from "./rebuild.ts";
 export type { RebuildResult, RebuildPorts } from "./rebuild.ts";
 export { parseCompressArgs } from "./parse-compress-input.ts";
