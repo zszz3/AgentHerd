@@ -1,0 +1,172 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:02:23.543Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 2562,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 3024,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 8967,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 9012,
+    "kind": "ask_user",
+    "data": {
+      "prompt": "I want you to rename one file in this project, but I have not said which one. Ask me which file to rename, then stop and wait for my answer. Do not guess, do not list the files and do not change anything.",
+      "session": "c73c88c7-48b1-4b12-892e-b6312deaa8a6",
+      "sessionMode": "auto",
+      "durationMs": 6252,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 10,
+        "agent_thought_chunk": 191,
+        "usage_update": 1
+      },
+      "reply": "Which file would you like me to rename?",
+      "agentRequests": []
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 11376,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 11401,
+    "kind": "follow_up",
+    "data": {
+      "prompt": "Reply with exactly: herd-follow-up",
+      "session": "c73c88c7-48b1-4b12-892e-b6312deaa8a6",
+      "sessionMode": "auto",
+      "durationMs": 2384,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [],
+      "updateKinds": {
+        "agent_message_chunk": 6,
+        "agent_thought_chunk": 28,
+        "usage_update": 1
+      },
+      "reply": "herd-follow-up"
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 11408,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "ask",
+    "case": "question",
+    "t": 11943,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

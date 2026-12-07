@@ -1,0 +1,138 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 1,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T07:40:43.949Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2172,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2333,
+    "kind": "session_new",
+    "data": "fc460d95-e7e0-4efd-885e-7b2bfded345f"
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2402,
+    "kind": "session_list",
+    "data": {
+      "sessions": []
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2455,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2459,
+    "kind": "session_load",
+    "data": {
+      "error": "RequestError: Session write ownership could not be verified.\n    at Connection.handleResponse (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:728:40)\n    at Connection.receiveMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:620:18)\n    at Connection.receiveUnvalidatedMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:601:14)\n    at Connection.receive (file:///D…<trimmed>"
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2462,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": [
+        "Error handling request {",
+        "  jsonrpc: '2.0',",
+        "  id: 3,",
+        "  method: 'session/load',",
+        "  params: {",
+        "    sessionId: 'fc460d95-e7e0-4efd-885e-7b2bfded345f',",
+        "    cwd: '%TEMP%\\\\qwen-code-probe-rmkDzp\\\\proj',",
+        "    mcpServers: []",
+        "  }",
+        "} {",
+        "  code: -32023,",
+        "  message: 'Session write ownership could not be verified.',",
+        "  data: { errorKind: 'session_writer_unavailable' }",
+        "}"
+      ]
+    }
+  },
+  {
+    "phase": "handshake",
+    "case": "startup",
+    "t": 2903,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

@@ -1,0 +1,112 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T07:44:56.822Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 2370,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 2382,
+    "kind": "session_new",
+    "data": {
+      "error": "RequestError: Invalid params\n    at Connection.handleResponse (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:728:40)\n    at Connection.receiveMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:620:18)\n    at Connection.receiveUnvalidatedMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:601:14)\n    at Connection.receive (file:///D:/Program/AgentHerd/node_modules…<trimmed>"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 2385,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": [
+        "Error handling request {",
+        "  jsonrpc: '2.0',",
+        "  id: 1,",
+        "  method: 'session/new',",
+        "  params: {",
+        "    cwd: '%TEMP%\\\\qwen-code-probe-wPwwLs\\\\proj',",
+        "    mcpServers: [ [Object] ]",
+        "  }",
+        "} {",
+        "  code: -32602,",
+        "  message: 'Invalid params',",
+        "  data: { _errors: [], mcpServers: { '0': [Object], _errors: [] } }",
+        "}"
+      ]
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 2876,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

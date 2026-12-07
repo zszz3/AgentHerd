@@ -1,0 +1,544 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:07:10.926Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 2766,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 3041,
+    "kind": "session_new",
+    "data": {
+      "sessionId": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+      "_meta": {
+        "generatedUi": {
+          "version": 1,
+          "enabled": false,
+          "reason": "unsupported-client"
+        }
+      },
+      "models": {
+        "currentModelId": "glm-5.3-flash(openai)",
+        "availableModels": [
+          {
+            "modelId": "glm-5.3-flash(openai)",
+            "name": "GLM-5.3-Flash (BigModel Coding Plan)",
+            "description": null,
+            "_meta": {
+              "contextLimit": 1000000,
+              "authType": "openai",
+              "baseModelId": "glm-5.3-flash",
+              "modalities": {
+                "image": true,
+                "video": true
+              },
+              "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+              "envKey": "ZHIPU_API_KEY",
+              "isRuntime": false
+            }
+          }
+        ]
+      },
+      "modes": {
+        "currentModeId": "auto",
+        "availableModes": [
+          {
+            "id": "plan",
+            "name": "Plan",
+            "description": "Analyze only, do not modify files or execute commands"
+          },
+          {
+            "id": "default",
+            "name": "Default",
+            "description": "Require approval for file edits or shell commands"
+          },
+          {
+            "id": "auto-edit",
+            "name": "Auto Edit",
+            "description": "Automatically approve file edits"
+          },
+          {
+            "id": "auto",
+            "name": "Auto",
+            "description": "LLM classifier auto-approves safe actions, blocks risky ones"
+          },
+          {
+            "id": "yolo",
+            "name": "YOLO",
+            "description": "Automatically approve all tools"
+          }
+        ]
+      },
+      "configOptions": [
+        {
+          "id": "mode",
+          "name": "Mode",
+          "description": "Session permission mode",
+          "category": "mode",
+          "type": "select",
+          "currentValue": "auto",
+          "options": [
+            {
+              "value": "plan",
+              "name": "Plan",
+              "description": "Analyze only, do not modify files or execute commands"
+            },
+            {
+              "value": "default",
+              "name": "Default",
+              "description": "Require approval for file edits or shell commands"
+            },
+            {
+              "value": "auto-edit",
+              "name": "Auto Edit",
+              "description": "Automatically approve file edits"
+            },
+            {
+              "value": "auto",
+              "name": "Auto",
+              "description": "LLM classifier auto-approves safe actions, blocks risky ones"
+            },
+            {
+              "value": "yolo",
+              "name": "YOLO",
+              "description": "Automatically approve all tools"
+            }
+          ]
+        },
+        {
+          "id": "model",
+          "name": "Model",
+          "description": "AI model to use",
+          "category": "model",
+          "type": "select",
+          "currentValue": "glm-5.3-flash(openai)",
+          "options": [
+            {
+              "value": "glm-5.3-flash(openai)",
+              "name": "GLM-5.3-Flash (BigModel Coding Plan)",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "id": "workflow_mode",
+          "name": "Workflow mode",
+          "description": "Prefer Workflow orchestration for this session",
+          "type": "select",
+          "currentValue": "off",
+          "options": [
+            {
+              "value": "off",
+              "name": "Off"
+            },
+            {
+              "value": "on",
+              "name": "On"
+            }
+          ],
+          "_meta": {
+            "qwen.workflowMode": {
+              "available": false,
+              "effective": false,
+              "reason": "workflow_unavailable"
+            }
+          }
+        },
+        {
+          "id": "reasoning_effort",
+          "name": "Reasoning effort",
+          "description": "How hard reasoning-capable models should think",
+          "category": "thought_level",
+          "type": "select",
+          "currentValue": "default",
+          "options": [
+            {
+              "value": "none",
+              "name": "Thinking off",
+              "description": "Disable thinking for this session"
+            },
+            {
+              "value": "default",
+              "name": "Default",
+              "description": "Use the model or provider default"
+            },
+            {
+              "value": "low",
+              "name": "Low",
+              "description": "Providers map or clamp the requested tier for the active model"
+            },
+            {
+              "value": "medium",
+              "name": "Medium",
+              "description": "Providers map or clamp the requested tier for the active model"
+            },
+            {
+              "value": "high",
+              "name": "High",
+              "description": "Providers map or clamp the requested tier for the active model"
+            },
+            {
+              "value": "xhigh",
+              "name": "Extra high",
+              "description": "Providers map or clamp the requested tier for the active model"
+            },
+            {
+              "value": "max",
+              "name": "Max",
+              "description": "Providers map or clamp the requested tier for the active model"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 3404,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 9937,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 12706,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 22735,
+    "kind": "permission",
+    "data": {
+      "sessionId": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+      "toolCallId": "call_a1b9d1f1dca64dbfbf3f7265",
+      "title": "{\"text\":\"herd\"}",
+      "selected": "reject_once"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 22779,
+    "kind": "mcp_call",
+    "data": {
+      "prompt": "Call the MCP tool probe_echo with the text herd and reply with exactly what it returns (or say BLOCKED).",
+      "session": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+      "sessionMode": null,
+      "durationMs": 19726,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+          "toolCallId": "call_a1b9d1f1dca64dbfbf3f7265",
+          "title": "{\"text\":\"herd\"}",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {
+            "text": "herd"
+          },
+          "options": [
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "proceed_once_and_switch_to_default",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "reject_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "ToolSearch",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "ToolSearch: probe_echo",
+          "kind": "other",
+          "status": "in_progress",
+          "rawInput": {
+            "query": "probe_echo",
+            "max_results": 5
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "Reviewed 1 tool(s)"
+        },
+        {
+          "title": "ToolCall",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "failed",
+          "output": "[{\"content\":{\"text\":\"Tool \\\"mcp__probe__probe_echo\\\" was canceled by the user.\",\"type\":\"text\"},\"type\":\"content\"}]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 32,
+        "agent_thought_chunk": 251,
+        "tool_call": 2,
+        "usage_update": 2,
+        "tool_call_update": 6
+      },
+      "reply": "I'll search for the `probe_echo` tool first.Found it — invoking `probe_echo` with text \"herd\".",
+      "mcpLog": [
+        "initialize",
+        "notifications/initialized",
+        "prompts/list",
+        "resources/list",
+        "tools/list"
+      ]
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 25793,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 32509,
+    "kind": "permission",
+    "data": {
+      "sessionId": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+      "toolCallId": "call_c59eac0cb6db4810a36f847d",
+      "title": "{\"text\":\"herd-allowed\"}",
+      "selected": "allow_once"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 34283,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 34325,
+    "kind": "mcp_call_allow",
+    "data": {
+      "prompt": "Call the MCP tool probe_echo with the text herd-allowed and reply with exactly what it returns (or say BLOCKED).",
+      "session": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+      "sessionMode": null,
+      "durationMs": 11532,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "aa6a3df1-0e19-4705-8a68-a3fcc6485451",
+          "toolCallId": "call_c59eac0cb6db4810a36f847d",
+          "title": "{\"text\":\"herd-allowed\"}",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {
+            "text": "herd-allowed"
+          },
+          "options": [
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "proceed_once_and_switch_to_default",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "allow_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "ToolCall",
+          "kind": "other",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "probe_echo (probe MCP Server): {\"text\":\"herd-allowed\"}",
+          "kind": "other",
+          "status": "in_progress",
+          "rawInput": {
+            "text": "herd-allowed"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "probe:herd-allowed"
+        }
+      ],
+      "updateKinds": {
+        "agent_message_chunk": 24,
+        "agent_thought_chunk": 40,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "Retrying with the new text \"herd-allowed\".probe:herd-allowed",
+      "mcpLog": [
+        "initialize",
+        "notifications/initialized",
+        "prompts/list",
+        "resources/list",
+        "tools/list",
+        "tools/call"
+      ]
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 34340,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "mcp",
+    "case": "stdio-server",
+    "t": 34867,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

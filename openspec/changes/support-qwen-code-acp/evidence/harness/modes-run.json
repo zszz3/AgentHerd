@@ -1,0 +1,169 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:11:19.766Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 2647,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 3015,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 4939,
+    "kind": "set_config_mode_default",
+    "data": {
+      "before": "auto",
+      "reported": "auto",
+      "acp": [],
+      "vendor": [],
+      "response": {
+        "error": "RequestError: \"Method not found\": session/set_config\n    at Connection.handleResponse (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:728:40)\n    at Connection.receiveMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:620:18)\n    at Connection.receiveUnvalidatedMessage (file:///D:/Program/AgentHerd/node_modules/.pnpm/@<email>@4.6.7/node_modules/@agentclientprotocol/sdk/dist/core/jsonrpc.js:601:14)\n    at Connection.receive (file:///D:/Progra…<trimmed>"
+      }
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 6985,
+    "kind": "set_mode_plan",
+    "data": {
+      "before": "auto",
+      "reported": "plan",
+      "acp": [],
+      "vendor": ["plan"],
+      "response": {}
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 9001,
+    "kind": "set_mode_default",
+    "data": {
+      "before": "plan",
+      "reported": "default",
+      "acp": [],
+      "vendor": ["default"],
+      "response": {}
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 11019,
+    "kind": "set_mode_auto",
+    "data": {
+      "before": "default",
+      "reported": "auto",
+      "acp": [],
+      "vendor": ["auto"],
+      "response": {}
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 11023,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": [
+        "Error handling request {",
+        "  jsonrpc: '2.0',",
+        "  id: 2,",
+        "  method: 'session/set_config',",
+        "  params: {",
+        "    sessionId: '1037148c-c8ea-4b37-af8d-fef145a596fd',",
+        "    configId: 'mode',",
+        "    value: 'default'",
+        "  }",
+        "} {",
+        "  code: -32601,",
+        "  message: '\"Method not found\": session/set_config',",
+        "  data: { method: 'session/set_config' }",
+        "}"
+      ]
+    }
+  },
+  {
+    "phase": "modes",
+    "case": "switch",
+    "t": 11528,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

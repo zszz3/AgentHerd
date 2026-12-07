@@ -1,0 +1,195 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T07:58:58.833Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": null,
+      "unanswered": true,
+      "only": ["echo_in_cwd"]
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 2761,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 3257,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 9029,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 19192,
+    "kind": "permission",
+    "data": {
+      "sessionId": "01d0fcec-cf78-48fd-9b97-a53a430bd35a",
+      "toolCallId": "call_236826eeaa9c433ea1cfdd5c",
+      "title": "echo herd-qwen-code-probe > probe-echo.txt [in %TEMP%\\qwen-code-probe-4LRVrx\\proj] (Echo probe string into probe-echo.txt)",
+      "selected": null
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 602980,
+    "kind": "echo_in_cwd",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: echo herd-qwen-code-probe > probe-echo.txt",
+      "session": "01d0fcec-cf78-48fd-9b97-a53a430bd35a",
+      "sessionMode": "auto",
+      "durationMs": 600021,
+      "attempts": 1,
+      "retried": false,
+      "error": "Error: session/prompt: timeout after 600000ms\n    at Timeout._onTimeout (file:///D:/Program/AgentHerd/openspec/changes/support-qwen-code-acp/evidence/harness/qualify-qwen-code.ts:182:28)\n    at listOnTimeout (node:internal/timers:585:17)\n    at process.processTimers (node:internal/timers:521:7)",
+      "timedOut": true,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "01d0fcec-cf78-48fd-9b97-a53a430bd35a",
+          "toolCallId": "call_236826eeaa9c433ea1cfdd5c",
+          "title": "echo herd-qwen-code-probe > probe-echo.txt [in %TEMP%\\qwen-code-probe-4LRVrx\\proj] (Echo probe string into probe-echo.txt)",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "echo herd-qwen-code-probe > probe-echo.txt",
+            "description": "Echo probe string into probe-echo.txt",
+            "directory": "%TEMP%\\qwen-code-probe-4LRVrx\\proj"
+          },
+          "options": [
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "proceed_once_and_switch_to_default",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": null
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 3,
+        "agent_thought_chunk": 151,
+        "tool_call": 1,
+        "usage_update": 1
+      },
+      "reply": "",
+      "fileCreated": false
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 602989,
+    "kind": "summary",
+    "data": {
+      "anyPermissionRequest": true
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 603002,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 603483,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]
