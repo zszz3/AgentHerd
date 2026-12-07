@@ -14,11 +14,13 @@ import {
   HerderContext,
   measureContext,
   promptMessage,
+  promptPartText,
   workingWindow,
 } from "@agentherd/herder";
 import type {
   HerderContextNow,
   HerderContextSegment,
+  HerderContextTextTarget,
   HerderContextView,
   HerderEventView,
   HerderFoldView,
@@ -43,6 +45,8 @@ export const MESSAGE_TEXT_MAX = 2000;
 export const MESSAGES_PER_CALL = 200;
 /** Characters of a fold's originals. */
 export const FOLD_TEXT_MAX = 60_000;
+/** Characters returned by `herderContextText` on explicit full-text reads. */
+export const FULL_TEXT_MAX = 120_000;
 
 /** Sums with the cache hit rate: reads from the cache over everything the provider read. */
 export function usageFrom(row: Omit<HerderUsageRow, "day">): HerderUsage {
@@ -387,4 +391,21 @@ export function foldText(store: Store, blockId: string): string {
   return all.length <= FOLD_TEXT_MAX
     ? all
     : `${all.slice(0, FOLD_TEXT_MAX)}\n\n…（后面还有，太长没放）`;
+}
+
+/** On-demand full text for one fixed prompt part or one stored message (capped at 120k chars). */
+export function herderContextText(store: Store, target: HerderContextTextTarget): string {
+  let raw = "";
+  if (target.kind === "message") {
+    const msg = store.herder.message(target.seq);
+    if (msg === undefined) throw new Error(`no message #${target.seq}`);
+    raw = messageText(msg);
+  } else {
+    const prompt = store.herder.prompt();
+    if (prompt === undefined) return "";
+    raw = promptPartText(prompt, target.part, target.label);
+  }
+  return raw.length <= FULL_TEXT_MAX
+    ? raw
+    : `${raw.slice(0, FULL_TEXT_MAX)}\n\n…（后面还有 ${raw.length - FULL_TEXT_MAX} 字）`;
 }

@@ -511,6 +511,25 @@ export function promptMessage(prompt: Pick<HerderPromptRecord, "system" | "tools
   } as AgentMessage;
 }
 
+/** The uncut text of one piece of the stored system prompt / resident memory / tool schema. */
+export function promptPartText(
+  prompt: Pick<HerderPromptRecord, "system" | "tools">,
+  part: "system" | "memory" | "tools",
+  label?: string,
+): string {
+  if (part === "tools") {
+    const tools = prompt.tools as { name?: string }[];
+    if (label !== undefined && label !== "") {
+      const hit = tools.find((t) => t.name === label);
+      if (hit !== undefined) return JSON.stringify(hit, null, 2);
+    }
+    return JSON.stringify(tools, null, 2);
+  }
+  const at = prompt.system.search(MEMORY_START);
+  if (part === "system") return at < 0 ? prompt.system : prompt.system.slice(0, at).trimEnd();
+  return at < 0 ? "" : prompt.system.slice(at);
+}
+
 /** First and last position in the log of these engine ids (the opening line is not in the log). */
 function seqRange(ids: readonly string[]): { start: number; end: number; count: number } {
   const seqs = new Set(ids.map(indexOf).filter((n) => Number.isFinite(n)));

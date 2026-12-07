@@ -385,6 +385,23 @@ describe("Host", () => {
     expect(() => t.host.updateSettings({ herderWindow: 100 })).toThrow(
       "herderWindow must be one of 64000, 128000, 256000, 0",
     );
+    // Daily mailbox digest hour persisted in config.json and exposed via mailbox().
+    expect(t.host.mailbox().digestHour).toBe(9);
+    t.host.updateSettings({ mailboxDigestHour: 11 });
+    expect(readConfig(t.home).mailboxDigestHour).toBe(11);
+    expect(t.host.mailbox().digestHour).toBe(11);
+    t.host.updateSettings({ mailboxDigestHour: 0 });
+    expect(t.host.mailbox().digestHour).toBe(0);
+    expect(() => t.host.updateSettings({ mailboxDigestHour: -1 })).toThrow(
+      /mailboxDigestHour must be an integer between 0 and 23/,
+    );
+    expect(() => t.host.updateSettings({ mailboxDigestHour: 24 })).toThrow(
+      /mailboxDigestHour must be an integer between 0 and 23/,
+    );
+    expect(() => t.host.updateSettings({ mailboxDigestHour: 9.5 })).toThrow(
+      /mailboxDigestHour must be an integer between 0 and 23/,
+    );
+    t.host.updateSettings({ mailboxDigestHour: 9 });
     expect(() => t.host.updateSettings({ pet: { figure: "cat" as never } })).toThrow(
       /deepseek, claude, clawd, frieren/,
     );

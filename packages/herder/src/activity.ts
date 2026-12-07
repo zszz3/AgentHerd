@@ -26,6 +26,8 @@ export interface ActivityStep {
 }
 
 export interface ActivityTurn {
+  /** Position of this turn's prompt in herder_messages (for linking back to the context tree). */
+  seq?: number;
   /** ISO time the turn started. */
   at: string;
   trigger: ActivityTrigger;
@@ -190,12 +192,13 @@ export function activityTurns(log: readonly unknown[]): ActivityTurn[] {
   const turns: ActivityTurn[] = [];
   let turn: ActivityTurn | undefined;
   const pending = new Map<string, ActivityStep>();
-  for (const item of log) {
+  for (const [seq, item] of log.entries()) {
     if (item === null || typeof item !== "object") continue;
     const m = item as LogMessage;
     if (startsTurn(m)) {
       turn = {
         ...readPrompt(textOf(m.content)),
+        seq,
         at: iso(m.timestamp),
         steps: [],
         reply: "",

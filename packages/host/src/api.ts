@@ -175,6 +175,8 @@ export interface HerderActivityStep {
 
 /** One Herder turn, read back from its saved conversation. */
 export interface HerderActivityTurn {
+  /** Position of this turn's prompt in herder_messages (for linking to the context tree). */
+  seq?: number;
   at: string;
   /** What started it. notice: only task reports or other news (turns from before 2026-11). */
   trigger: "owner" | "answer" | "task" | "scheduled" | "intake" | "notice" | "other";
@@ -376,6 +378,11 @@ export interface HerderContextView {
   events: HerderEventView[];
 }
 
+/** Target for fetching the uncut text of one prompt piece or one stored Herder message. */
+export type HerderContextTextTarget =
+  | { kind: "prompt"; part: "system" | "memory" | "tools"; label?: string }
+  | { kind: "message"; seq: number };
+
 /** Returned instead of the view when nothing changed since `known`. */
 export interface HerderContextSame {
   key: string;
@@ -554,6 +561,8 @@ export interface SettingsPatch {
   pet?: Partial<PetSettings>;
   /** One of HERDER_WINDOWS. */
   herderWindow?: number;
+  /** Local hour (0–23) when the daily mailbox digest goes out. */
+  mailboxDigestHour?: number;
 }
 
 /** The Herder's working windows the owner can pick (ADR 0097); 0 is the model's whole window. */
@@ -1180,6 +1189,8 @@ export interface HostApi {
   herderMessages(from: number, to: number): HerderMessageView[];
   /** The original messages of one fold, as text. */
   herderContextFold(blockId: string): string;
+  /** The full text of one prompt part (system/tools/memory) or one stored Herder message. */
+  herderContextText(target: HerderContextTextTarget): string;
   memories(): MemoryView;
   /** Changes an entry's text; the old text stays in its history. */
   editMemory(id: string, text: string): MemoryView;
@@ -1363,6 +1374,7 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "herderContext",
   "herderMessages",
   "herderContextFold",
+  "herderContextText",
   "memories",
   "editMemory",
   "ownerProfile",

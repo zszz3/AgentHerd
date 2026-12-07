@@ -130,7 +130,8 @@ export interface MailboxOptions {
   /** Called when sources or letters changed, for the app. */
   changed?: () => void;
   tickMs?: number;
-  digestHour?: number;
+  /** Local hour (0–23) when the daily digest goes out; may be a getter so changes take effect live. */
+  digestHour?: number | (() => number);
 }
 
 /** What a timer keeps: when it runs next and when it last ran. */
@@ -724,12 +725,21 @@ export class Mailbox {
     this.opts.changed?.();
   }
 
+  /** Local hour (0–23) when the daily digest goes out. */
+  digestHour(): number {
+    const raw = this.opts.digestHour;
+    const hour = typeof raw === "function" ? raw() : raw;
+    return typeof hour === "number" && Number.isInteger(hour) && hour >= 0 && hour <= 23
+      ? hour
+      : DIGEST_HOUR;
+  }
+
   /** Once a day, at the digest hour, the letters the Herder kept for it go back to it. */
   private digest(): void {
     const herder = this.ctx.herder();
     if (herder?.letters === undefined) return;
     const now = this.ctx.clock.now();
-    if (now.getHours() < (this.opts.digestHour ?? DIGEST_HOUR)) return;
+    if (now.getHours() < this.digestHour()) return;
     const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
     if (this.ctx.store.getState<string>(DIGEST_STATE_KEY) === day) return;
     this.ctx.store.setState(DIGEST_STATE_KEY, day);
