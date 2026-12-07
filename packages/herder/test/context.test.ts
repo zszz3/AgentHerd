@@ -5,7 +5,13 @@ import { type CompressionState, defaultCountTokens } from "@agentherd/context-ke
 import { countTokens, type HerderFoldRecord } from "@agentherd/core";
 import type { AgentMessage } from "@agentherd/herder-loop";
 import { describe, expect, it } from "vitest";
-import { HerderContext, promptOf, withoutContextMarks, workingWindow } from "../src/context.ts";
+import {
+  HerderContext,
+  promptOf,
+  reanchorPayloadCache,
+  withoutContextMarks,
+  workingWindow,
+} from "../src/context.ts";
 
 const usage = {
   input: 0,
@@ -400,5 +406,99 @@ describe("the working window (ADR 0097)", () => {
     cap = 0;
     context.project(box.messages);
     expect(context.snapshot).toMatchObject({ window: 1_000_000, foldAt: 900_000 });
+  });
+
+  it("tracks ephemeral tail notes (turn memory) without mutating persisted messages or token snapshots", () => {
+    const log = [owner("你好")];
+    const box = { messages: [SYSTEM, ...log] };
+    const context = new HerderContext(
+      {
+        contextWindow: () => 128_000,
+        messages: () => box.messages,
+        audit: () => {},
+      },
+      log,
+    );
+    const withMem = context.project(box.messages, {
+      turnMemory: "[记忆召回 · 只在这一轮带着]\n- 喜欢简洁",
+    });
+    expect(context.ephemeralTail).toBe(1);
+    expect(withMem.at(-1)?.role).toBe("user");
+    expect(JSON.stringify(withMem.at(-1))).toContain("喜欢简洁");
+    const ownerEntry = withMem.at(-2);
+    expect(JSON.stringify(ownerEntry)).not.toContain("喜欢简洁");
+    const snapshotWithMem = { ...context.state.tokenSnapshot };
+
+    const withoutMem = context.project(box.messages);
+    expect(context.ephemeralTail).toBe(0);
+    // Persisted owner message renders byte-identically whether or not turn memory was shown.
+    expect(withoutMem.at(-1)).toEqual(ownerEntry);
+    expect(context.state.tokenSnapshot).toEqual(snapshotWithMem);
+  });
+});
+
+describe("reanchorPayloadCache", () => {
+  it("moves Anthropic cache_control off ephemeral tail notes onto the last persisted message", () => {
+    const payload = {
+      model: "claude-opus-5-5",
+      messages: [
+        { role: "user", content: [{ type: "text", text: "opening" }] },
+        { role: "assistant", content: [{ type: "text", text: "ok" }] },
+        { role: "user", content: [{ type: "text", text: "real owner turn" }] },
+        { role: "user", content: [{ type: "text", text: "[记忆召回 · …]" }] },
+        {
+          role: "user",
+          content: [{ type: "text", text: "[nudge]", cache_control: { type: "ephemeral" } }],
+        },
+      ],
+    };
+    reanchorPayloadCache(payload, 2);
+    expect(payload.messages[4]?.content[0]).not.toHaveProperty("cache_control");
+    expect(payload.messages[3]?.content[0]).not.toHaveProperty("cache_control");
+    expect(payload.messages[2]?.content[0]).toMatchObject({
+      type: "text",
+      text: "real owner turn",
+      cache_control: { type: "ephemeral" },
+    });
+  });
+
+  it("converts string content on the target message and skips thinking blocks and system shells", () => {
+    const payload = {
+      messages: [
+        {
+          role: "system",
+          content: [{ type: "text", text: "sys", cache_control: { type: "ephemeral" } }],
+        },
+        { role: "user", content: "stable user text" },
+        {
+          role: "assistant",
+          content: [{ type: "thinking", thinking: "hmm", signature: "sig" }],
+        },
+        {
+          role: "user",
+          content: [{ type: "text", text: "[记忆召回 · …]", cache_control: { type: "ephemeral" } }],
+        },
+        { role: "system", content: [], output_config: { effort: "high" } },
+      ],
+    };
+    reanchorPayloadCache(payload, 1);
+    expect(payload.messages[3]?.content[0]).not.toHaveProperty("cache_control");
+    // Skipped thinking-only assistant message and anchored on the stable user message before it.
+    expect(payload.messages[1]?.content).toEqual([
+      { type: "text", text: "stable user text", cache_control: { type: "ephemeral" } },
+    ]);
+  });
+
+  it("leaves payloads without trailing cache_control untouched", () => {
+    const payload = {
+      model: "deepseek-flash",
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "user", content: "[记忆召回 · …]" },
+      ],
+    };
+    const before = JSON.stringify(payload);
+    reanchorPayloadCache(payload, 1);
+    expect(JSON.stringify(payload)).toBe(before);
   });
 });

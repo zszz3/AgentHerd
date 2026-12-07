@@ -180,7 +180,11 @@ later task gets and which counts as the owner allowing that step.
   ([ADR 0045](../adr/0045-herder-context-folded-by-the-model.md)). Each fold is a row of
   `herder_folds` (who made it, what it covers, its parent once a bigger fold takes it in), and
   folds nest: a `compress` range that cuts into a fold is refused with how to take the fold in or
-  leave it out (ADR 0095).
+  leave it out (ADR 0095). To keep the provider's prompt cache warm across turns and restarts, the
+  Herder persists a stable `herder.sessionId` for cache routing, delivers per-turn recalled memory
+  and fold nudges as ephemeral tail notes without mutating persisted user messages, and re-anchors
+  Anthropic `cache_control` breakpoints onto the last persisted message before those notes
+  ([ADR 0113](../adr/0113-turn-memory-rides-after-the-conversation.md)).
 - The 主管 page's 上下文 tab shows the last request split into system prompt, memory, tools, folds,
   the owner, the Herder and tool results against the window, each request's token use and cache
   hits (`herder_requests`), a trend, every item, and the folds with their originals

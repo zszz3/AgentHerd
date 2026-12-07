@@ -163,6 +163,8 @@ export interface SuggestRequest {
   streamFn: StreamFn;
   model: Model<Api>;
   apiKey?: string;
+  /** Session id for prompt-cache affinity with the turn that just ran. */
+  sessionId?: string;
   /** The conversation exactly as the last request carried it, then the reply it got. */
   messages: Message[];
   locale: Locale;
@@ -192,6 +194,7 @@ export async function sampleSuggestion(req: SuggestRequest): Promise<string | un
     });
     const stream = await req.streamFn(req.model, context, {
       ...(req.apiKey === undefined ? {} : { apiKey: req.apiKey }),
+      ...(req.sessionId === undefined ? {} : { sessionId: req.sessionId }),
       maxTokens: SUGGEST_MAX_TOKENS,
       toolChoice: "none",
       signal,

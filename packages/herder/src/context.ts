@@ -46,8 +46,10 @@ import { OWNER_LABEL } from "./prompt.ts";
 
 /** The first resident memory block (`[记忆 · <kind> — … 用量 N/cap 字]`), not a mention of one in the rules. */
 const MEMORY_START = /^\[记忆 · [^\]\n]* — [^\]\n]*用量 /m;
-/** Where a turn's memory starts in its message (ADR 0101). */
+/** Where a turn's memory starts in its message (legacy inline form, ADR 0101). */
 const TURN_MEMORY_START = "\n\n[记忆召回 · ";
+/** Leading marker of an ephemeral per-turn memory note (ADR 0101). */
+const TURN_MEMORY_HEAD = "[记忆召回 · ";
 const FOLD_START = "[Compressed conversation section]";
 
 /**
@@ -429,9 +431,10 @@ export function measureContext(
       const bare = text.replace(LEADING_TAG, "");
       if (bare.startsWith(FOLD_START))
         add("folds", firstLine(bare.slice(FOLD_START.length)) || "折叠摘要", bare);
+      else if (bare.startsWith(TURN_MEMORY_HEAD)) add("memory", "这一轮的记忆", bare);
       else if (m.timestamp === 0) add("folds", firstLine(bare) || "提示", bare);
       else {
-        // The turn's memory rides at the end of its message while the turn runs (ADR 0101).
+        // Legacy turns carried memory inline at the end of the owner message (ADR 0101).
         const at = bare.lastIndexOf(TURN_MEMORY_START);
         const words = at < 0 ? bare : bare.slice(0, at);
         add("owner", firstLine(words) || "（图片）", words);
@@ -600,6 +603,89 @@ export function foldRecords(
   });
 }
 
+/** Block types that accept Anthropic `cache_control` markers (thinking blocks never do). */
+const CACHEABLE_BLOCK_TYPES = new Set([
+  "text",
+  "image",
+  "image_url",
+  "tool_result",
+  "tool_use",
+  "tool_addition",
+  "tool_removal",
+]);
+
+function takeCacheControl(message: Record<string, unknown> | undefined): unknown {
+  if (message === undefined) return undefined;
+  const content = message.content;
+  if (!Array.isArray(content)) return undefined;
+  for (let i = content.length - 1; i >= 0; i--) {
+    const block = content[i];
+    if (block !== null && typeof block === "object" && "cache_control" in block) {
+      const marker = (block as Record<string, unknown>).cache_control;
+      if (marker !== undefined) {
+        delete (block as Record<string, unknown>).cache_control;
+        return marker;
+      }
+    }
+  }
+  return undefined;
+}
+
+function putCacheControl(message: Record<string, unknown>, marker: unknown): boolean {
+  const role = message.role;
+  if (role === "system" || role === "developer") return false;
+  const content = message.content;
+  if (typeof content === "string") {
+    if (content.trim().length === 0) return false;
+    message.content = [{ type: "text", text: content, cache_control: marker }];
+    return true;
+  }
+  if (!Array.isArray(content)) return false;
+  for (let i = content.length - 1; i >= 0; i--) {
+    const block = content[i];
+    if (block === null || typeof block !== "object") continue;
+    const type = (block as Record<string, unknown>).type;
+    if (typeof type !== "string" || !CACHEABLE_BLOCK_TYPES.has(type)) continue;
+    if ((block as Record<string, unknown>).cache_control === undefined) {
+      (block as Record<string, unknown>).cache_control = marker;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isEmptySystemShell(message: Record<string, unknown> | undefined): boolean {
+  return (
+    message?.role === "system" && Array.isArray(message.content) && message.content.length === 0
+  );
+}
+
+/**
+ * Moves a provider's trailing `cache_control` breakpoint off ephemeral tail notes (per-turn memory
+ * recall, fold nudges) onto the last persisted conversation message before them. Without this,
+ * breakpoint-based providers (Anthropic) place the sole history breakpoint on a note that vanishes
+ * or changes next request, missing the entire conversation cache on every turn with memory or a
+ * nudge. Payloads without a trailing `cache_control` (plain OpenAI/DeepSeek) are returned intact.
+ */
+export function reanchorPayloadCache(payload: unknown, ephemeralTail: number): unknown {
+  if (ephemeralTail <= 0 || payload === null || typeof payload !== "object") return payload;
+  const body = payload as { messages?: unknown };
+  if (!Array.isArray(body.messages)) return payload;
+  const messages = body.messages as Record<string, unknown>[];
+  let tailIdx = messages.length - 1;
+  while (tailIdx >= 0 && isEmptySystemShell(messages[tailIdx])) tailIdx--;
+  if (tailIdx < ephemeralTail) return payload;
+  const tail = messages[tailIdx];
+  const marker = takeCacheControl(tail);
+  if (marker === undefined) return payload;
+  for (let i = tailIdx - ephemeralTail; i >= 0; i--) {
+    const target = messages[i];
+    if (target !== undefined && putCacheControl(target, marker)) return payload;
+  }
+  if (tail !== undefined) putCacheControl(tail, marker);
+  return payload;
+}
+
 /** A fold row without its save time, to see whether it changed. */
 function foldKey(f: HerderFoldRecord): string {
   const { updatedAt: _, ...rest } = f;
@@ -615,6 +701,8 @@ export class HerderContext {
   private lastTokens = 0;
   /** What the last request was made of (ADR 0093). */
   snapshot: HerderContextSnapshot | undefined;
+  /** How many ephemeral trailing notes (turn memory, fold nudge) were appended to the last view. */
+  ephemeralTail = 0;
 
   /** Who made the folds AgentHerd made (the Herder's own have a compress call). */
   private readonly foldBy = new Map<string, HerderFoldBy>();
@@ -784,20 +872,27 @@ export class HerderContext {
 
   /**
    * Builds what the model sees (`transformContext`): folded parts become their summaries, every
-   * message gets a ref tag, and a nudge to fold is added when the context has grown. Should the
-   * engine fail, the newest whole turns that fit half the window go instead, so the Herder still
-   * answers.
+   * message gets a ref tag, and ephemeral per-turn notes (recalled memory, fold nudge) ride at the
+   * tail without mutating persisted history. Should the engine fail, the newest whole turns that
+   * fit half the window go instead, so the Herder still answers.
    */
-  project(messages: readonly AgentMessage[]): AgentMessage[] {
+  project(messages: readonly AgentMessage[], options?: { turnMemory?: string }): AgentMessage[] {
+    const turnMemory = options?.turnMemory ?? "";
+    this.ephemeralTail = 0;
     let out: AgentMessage[];
     try {
-      out = this.view(messages);
+      out = this.view(messages, turnMemory);
     } catch (error) {
       this.hooks.audit("herder.context.error", {
         during: "project",
         message: (error as Error).message,
       });
+      this.ephemeralTail = 0;
       out = this.tail(messages);
+      if (turnMemory !== "") {
+        out.push(note(turnMemory));
+        this.ephemeralTail = 1;
+      }
     }
     try {
       this.snapshot = measureContext(out, this.config().modelContextLimit);
@@ -824,7 +919,7 @@ export class HerderContext {
     ]);
   }
 
-  private view(messages: readonly AgentMessage[]): AgentMessage[] {
+  private view(messages: readonly AgentMessage[], turnMemory: string): AgentMessage[] {
     const lead = leadingSystem(messages);
     const head = messages.slice(0, lead);
     const log = messages.slice(lead);
@@ -856,10 +951,19 @@ export class HerderContext {
       this.hooks.audit("herder.context.full", { message: turn.terminalEscape.message });
     }
     const out = [...head, ...fromCore(turn.messages, log)];
+    let ephemeral = 0;
+    if (turnMemory !== "") {
+      out.push(note(turnMemory));
+      ephemeral++;
+    }
     if (turn.nudge?.shouldInject) {
       const text = renderNudgeText(turn.nudge, this.prompts).text;
-      if (text !== "") out.push(note(text));
+      if (text !== "") {
+        out.push(note(text));
+        ephemeral++;
+      }
     }
+    this.ephemeralTail = ephemeral;
     return out;
   }
 
