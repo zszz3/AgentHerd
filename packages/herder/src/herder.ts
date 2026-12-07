@@ -26,6 +26,7 @@ import {
   HerderContext,
   leadingSystem,
   promptOf,
+  reanchorPayloadCache,
   withoutContextMarks,
   withoutMarksDeep,
 } from "./context.ts";
@@ -115,6 +116,8 @@ const HELD_WORDS_MAX = 30;
 
 /** Where the owner's messages and answers wait until their turn ran (ADR 0062). */
 export const PENDING_STATE_KEY = "herder.pending";
+/** Stable session id forwarded to providers for prompt-cache routing (OpenAI/gateways). */
+export const SESSION_ID_STATE_KEY = "herder.sessionId";
 /** A message older than this is not taken up after a restart: it is no longer what they want. */
 export const PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
 
@@ -161,6 +164,10 @@ export class Herder implements HerderPort {
   private lastOwnerImages: OwnerImage[] = [];
   /** Whether the model reads images; otherwise it gets where they are saved. */
   private readonly seesImages: boolean;
+  /** Stable id sent to providers so prompt-cache routing stays pinned across turns and restarts. */
+  private readonly sessionId: string;
+  /** Recalled memory for the active turn, appended as an ephemeral tail note in transformContext. */
+  private activeTurnMemory = "";
   /** The whole conversation and its folds (ADR 0045). */
   private readonly context: HerderContext;
   /** The log as last written to the store, to write only what changed. */
@@ -209,6 +216,7 @@ export class Herder implements HerderPort {
     this.ownKey = ownKey;
     this.seesImages = opts.model.input.includes("image");
     this.now = opts.now ?? (() => Date.now());
+    this.sessionId = this.resolveSessionId();
     const log = this.host.herderLog() as AgentMessage[];
     this.context = new HerderContext(
       {
@@ -224,10 +232,12 @@ export class Herder implements HerderPort {
     );
     this.agent = new Agent({
       streamFn: opts.streamFn,
+      sessionId: this.sessionId,
       getApiKey: async (provider) => this.current.apiKey ?? (await ownKey?.(provider)),
       beforeToolCall: async ({ toolCall, args }) => this.check(toolCall.name, args),
+      onPayload: (payload) => reanchorPayloadCache(payload, this.context.ephemeralTail),
       transformContext: async (messages) => {
-        const view = await this.context.project(messages);
+        const view = await this.context.project(messages, { turnMemory: this.activeTurnMemory });
         this.lastView = { input: messages.length, view };
         const prompt = this.keepPrompt(view);
         if (this.context.snapshot !== undefined) {
@@ -267,6 +277,15 @@ export class Herder implements HerderPort {
       folds: this.context.state.blocks.filter((b) => b.active).length,
       repaired: this.context.repaired,
     });
+  }
+
+  /** Persists a stable session id so prompt-cache routing survives turns and restarts. */
+  private resolveSessionId(): string {
+    const saved = this.host.getState<string>(SESSION_ID_STATE_KEY);
+    if (typeof saved === "string" && saved.trim() !== "") return saved;
+    const created = `herder-${randomUUID()}`;
+    this.host.setState(SESSION_ID_STATE_KEY, created);
+    return created;
   }
 
   /** Something that happened to the conversation, kept with the round it happened in. */
@@ -618,12 +637,19 @@ export class Herder implements HerderPort {
     }
     // In the message, not the system prompt, so the cached prefix stays the same.
     prompt = `${nowLine(this.now())}\n${prompt}`;
-    // What memory has on this turn's subject, for this turn only (ADR 0101).
+    // What memory has on this turn's subject, for this turn only (ADR 0101). Carried as a separate
+    // ephemeral tail note in transformContext instead of mutating this user message on save, so the
+    // prefix through this turn's user message and tool loop stays cached on the next turn.
     const memory = await this.memoryFor(job);
-    if (memory !== "") prompt = `${prompt}\n\n${memory}`;
     this.refreshSystemPrompt();
     this.host.audit("herder.turn", { kind: job.kind });
-    const done = await this.runWithRetries(job, prompt, images);
+    this.activeTurnMemory = memory;
+    let done: boolean;
+    try {
+      done = await this.runWithRetries(job, prompt, images);
+    } finally {
+      this.activeTurnMemory = "";
+    }
     this.countForReview(prompt, done ? this.lastReply() : "");
     if (!done) {
       if (job.kind === "voice") job.done(undefined);
@@ -762,6 +788,7 @@ export class Herder implements HerderPort {
         streamFn: this.streamFn,
         model,
         ...(apiKey === undefined ? {} : { apiKey }),
+        sessionId: this.sessionId,
         messages: input,
         locale: this.host.locale,
         signal: abort.signal,

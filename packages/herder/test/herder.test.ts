@@ -18,6 +18,7 @@ import {
   IMAGE_SEEN_NOTE,
   PENDING_MAX_AGE_MS,
   PENDING_STATE_KEY,
+  SESSION_ID_STATE_KEY,
 } from "../src/herder.ts";
 import { QUIET } from "../src/prompt.ts";
 import { fakeHost, task } from "./helpers.ts";
@@ -1057,5 +1058,32 @@ describe("Herder after a restart (ADR 0062)", () => {
     expect(rec.said).toEqual([]);
     expect(rec.state.get(PENDING_STATE_KEY)).toEqual([]);
     expect(types(rec)).toContain("herder.pending.dropped");
+  });
+
+  it("persists a stable sessionId across restarts and forwards it on every request", async () => {
+    const seenSessionIds: (string | undefined)[] = [];
+    const { herder, make, rec, faux } = setup(
+      {},
+      {
+        streamFn: (model, context, options) => {
+          seenSessionIds.push(options?.sessionId);
+          return streamSimple(model, context, options);
+        },
+      },
+    );
+    const saved = rec.state.get(SESSION_ID_STATE_KEY);
+    expect(typeof saved).toBe("string");
+    expect((saved as string).startsWith("herder-")).toBe(true);
+
+    faux.setResponses([fauxAssistantMessage("第一轮"), fauxAssistantMessage("第二轮")]);
+    herder.ownerMessage("你好");
+    await herder.idle();
+
+    const restarted = make();
+    restarted.ownerMessage("重启后还在吗");
+    await restarted.idle();
+
+    expect(seenSessionIds).toEqual([saved, saved]);
+    expect(rec.state.get(SESSION_ID_STATE_KEY)).toBe(saved);
   });
 });

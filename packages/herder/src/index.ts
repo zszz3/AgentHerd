@@ -30,6 +30,7 @@ export {
   measureContext,
   promptMessage,
   promptPartText,
+  reanchorPayloadCache,
   withoutContextMarks,
   workingWindow,
 } from "./context.ts";
@@ -38,6 +39,7 @@ export {
   type HerderOptions,
   REVIEW_IDLE_MS,
   REVIEW_TOKENS,
+  SESSION_ID_STATE_KEY,
 } from "./herder.ts";
 export {
   failedStream,

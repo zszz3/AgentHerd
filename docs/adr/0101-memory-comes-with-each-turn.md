@@ -1,6 +1,6 @@
 # 0101. Memory comes with each turn, and is kept from the conversation by role
 
-- Status: Accepted
+- Status: Accepted; where a turn's memory sits superseded by [0113](0113-turn-memory-rides-after-the-conversation.md)
 - Date: 2026-11-22
 - Changes: [0038](0038-herder-memory.md) (no resident snapshot; reviews by tokens and by role;
   preferences need no lasting marker), [0090](0090-memory-jobs-use-a-model-that-answers.md)

@@ -98,6 +98,37 @@ describe("what the Herder's requests are made of (ADR 0093)", () => {
     expect(memory?.text).toMatch(/^\[记忆召回 · [\s\S]*称呼：火哥$/);
   });
 
+  it("counts a standalone ephemeral turn-memory note as memory instead of a fold", () => {
+    const snapshot = measureContext(
+      [
+        { role: "system", content: "你是主管。" } as never,
+        {
+          role: "user",
+          content: [{ type: "text", text: "[Owner's message]\n小王那边呢" }],
+          timestamp: 5,
+        } as never,
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "[记忆召回 · 只在这一轮带着；仅供参考]\n主人画像：\n- 称呼：火哥",
+            },
+          ],
+          timestamp: 0,
+        } as never,
+      ],
+      128_000,
+    );
+    expect(snapshot.parts.folds).toBe(0);
+    expect(snapshot.items.find((i) => i.part === "owner")?.text).toBe(
+      "[Owner's message]\n小王那边呢",
+    );
+    const memory = snapshot.items.find((i) => i.part === "memory");
+    expect(memory?.label).toBe("这一轮的记忆");
+    expect(memory?.text).toContain("称呼：火哥");
+  });
+
   it("counts a compress call and its receipt as a fold, since the model reads the summary there (ADR 0096)", () => {
     const summary = "m00002–m00040 三月发票\n- 发票都整理好了，存在 ~/发票/三月";
     const snapshot = measureContext(
@@ -149,7 +180,11 @@ describe("what the Herder's requests are made of (ADR 0093)", () => {
 
     expect(records).toHaveLength(2);
     expect(records[0]?.model).toContain("/");
-    expect(records[0]?.input).toBeGreaterThan(0);
+    const firstRead =
+      (records[0]?.input ?? 0) + (records[0]?.cacheRead ?? 0) + (records[0]?.cacheWrite ?? 0);
+    expect(firstRead).toBeGreaterThan(0);
+    // Persistent sessionId keeps the provider's prompt cache warm across steps of the turn.
+    expect(records[1]?.cacheRead).toBeGreaterThan(0);
     expect(records[1]?.tokens).toBeGreaterThan(records[0]?.tokens ?? 0);
     expect(records[1]?.parts?.results).toBeGreaterThan(0);
     expect(records.map((r) => r.round)).toEqual([0, 0]);
