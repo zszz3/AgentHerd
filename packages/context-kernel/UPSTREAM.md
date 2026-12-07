@@ -1,12 +1,12 @@
 # Upstream: billion-context's acp-kernel
 
 This package is a copy of `kernel/` from [billion-context](https://github.com/ranxianglei/billion-context)
-(`acp-kernel` 0.0.185, MIT with an attribution term, see [LICENSE](LICENSE)). AgentHerd owns the
+(`acp-kernel` 0.0.226, MIT with an attribution term, see [LICENSE](LICENSE)). AgentHerd owns the
 copy: it is not an npm dependency, and we change it when the Herder needs it
 ([ADR 0045](../../docs/adr/0045-herder-context-folded-by-the-model.md)). The Herder uses it through
 `packages/herder/src/context.ts`.
 
-Base: master (6945a354d4565602007f0c0ae8607b035110afc7), 2026-11-07
+Base: master (a87b70e212b40da93187e6cb121741056de60693), 2026-12-07
 
 ## Path mapping
 
@@ -35,8 +35,10 @@ Every edit to a file under `src/` or `tests/` is listed here, with the reason.
 
 | File | Change | Reason | Since |
 | --- | --- | --- | --- |
-| all `src/`, `tests/` files (210) | Relative import specifiers end in `.ts` instead of `.js` | The sources run without a build step (`allowImportingTsExtensions`) | 2026-11-07 |
+| all `src/`, `tests/` files (236) | Relative import specifiers end in `.ts` instead of `.js` | The sources run without a build step (`allowImportingTsExtensions`) | 2026-11-07 |
 | `src/wire/bili-message.ts` | `import type { CoreMessage } from "../types.ts"` instead of `"acp-kernel"` | The package is not installed under its upstream name | 2026-11-07 |
+| `src/media-refs.ts`, `src/parse-compress-input.ts`, tests | Split on `/\r?\n/` for CRLF tolerance | Windows line-ending compatibility (commit `119f3a3`) | 2026-11-16 |
+| `src/packs.ts`, `tests/packs.test.ts` | `pathToFileURL(file).href` for absolute pack paths | Valid `file:///` URI on Windows paths (commit `119f3a3`) | 2026-11-16 |
 
 ## Taking an upstream fix
 

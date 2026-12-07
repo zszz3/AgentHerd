@@ -860,7 +860,6 @@ export class HerderContext {
       const text = renderNudgeText(turn.nudge, this.prompts).text;
       if (text !== "") out.push(note(text));
     }
-    if (turn.statusLine !== undefined) out.push(note(turn.statusLine));
     return out;
   }
 
