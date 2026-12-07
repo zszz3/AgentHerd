@@ -71,6 +71,106 @@ export const WINDOW_OPTIONS = [
   { value: "0", label: "用满模型" },
 ] as const;
 
+export const WINDOW_CHOICES_META: readonly {
+  value: string;
+  label: string;
+  tag: string;
+  hint: string;
+}[] = [
+  { value: "64000", label: "64k", tag: "更快更省", hint: "自动折叠线 57.6k · 折叠更勤，响应更快" },
+  {
+    value: "128000",
+    label: "128k",
+    tag: "推荐",
+    hint: "自动折叠线 115.2k · 原文保留与速度费用均衡",
+  },
+  {
+    value: "256000",
+    label: "256k",
+    tag: "长上下文",
+    hint: "自动折叠线 230.4k · 保留更多原文，回复稍慢更贵",
+  },
+  {
+    value: "0",
+    label: "用满模型",
+    tag: "不设上限",
+    hint: "按当前模型最大窗口运行，触达 90% 自动折叠",
+  },
+];
+
+export const HERDER_SPLIT_STORAGE_KEY = "agentherd.herder.splitPct";
+export const HERDER_SPLIT_DEFAULT = 54;
+export const HERDER_SPLIT_MIN = 30;
+export const HERDER_SPLIT_MAX = 72;
+
+/** Clamps the left-pane width percentage of the 主管 context split workspace. */
+export function fitHerderSplit(pct: number): number {
+  if (!Number.isFinite(pct)) return HERDER_SPLIT_DEFAULT;
+  return Math.max(HERDER_SPLIT_MIN, Math.min(HERDER_SPLIT_MAX, Math.round(pct * 10) / 10));
+}
+
+/** Parts present in `now`, in the model's reading order. */
+export function partsInOrder(now: HerderContextNow): HerderContextPart[] {
+  const sized = new Set(partsBySize(now.parts));
+  return CONTEXT_PARTS.filter((p) => sized.has(p));
+}
+
+/** Unique selection key shared across map, tree, records, and right inspector. */
+export function nodeSelectionKey(n: ContextNode): string {
+  if (n.kind === "part" && n.part !== undefined) return `part:${n.part}`;
+  if (n.kind === "fold" && n.fold !== undefined) return `fold:${n.fold.blockId}`;
+  if (n.kind === "raw" && n.startSeq !== undefined) return `raw:${n.startSeq}`;
+  if (n.kind === "round" && n.round !== undefined) return `round:${n.round.seq}`;
+  return n.id;
+}
+
+/** Filters top-level context tree nodes by kind and keyword (matching children too). */
+export function filterTreeNodes(
+  nodes: readonly ContextNode[],
+  kindFilter: "all" | "fold" | "raw",
+  query: string,
+): ContextNode[] {
+  const q = query.trim().toLowerCase();
+  const matchesText = (n: ContextNode): boolean => {
+    if (q === "") return true;
+    const hay =
+      `${n.title} ${n.meta ?? ""} ${n.fold?.topic ?? ""} ${n.fold?.blockId ?? ""}`.toLowerCase();
+    return hay.includes(q) || n.children.some(matchesText);
+  };
+  return nodes.filter((n) => {
+    if (kindFilter === "fold" && n.kind !== "fold") return false;
+    if (kindFilter === "raw" && n.kind !== "raw") return false;
+    return matchesText(n);
+  });
+}
+
+/** Summary stats of fold health: how many were folded proactively by Herder vs forced at 90%. */
+export function foldHealth(folds: readonly HerderFoldView[]): {
+  total: number;
+  byHerder: number;
+  forced: number;
+  avgSavedRate: number;
+} {
+  let byHerder = 0;
+  let forced = 0;
+  let beforeSum = 0;
+  let savedSum = 0;
+  for (const f of folds) {
+    if (f.by === "herder") byHerder++;
+    else forced++;
+    if (f.tokensBefore > 0) {
+      beforeSum += f.tokensBefore;
+      savedSum += Math.max(0, f.tokensBefore - f.tokensAfter);
+    }
+  }
+  return {
+    total: folds.length,
+    byHerder,
+    forced,
+    avgSavedRate: beforeSum === 0 ? 0 : savedSum / beforeSum,
+  };
+}
+
 /** 「128k（模型最多 1M）」: the window the Herder works in, and the model's when bigger. */
 export function windowLine(now: { window: number; modelWindow?: number }): string {
   const model = now.modelWindow ?? 0;

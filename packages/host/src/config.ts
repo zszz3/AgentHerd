@@ -58,6 +58,8 @@ export interface CliConfig {
   pet?: Partial<import("./api.ts").PetSettings>;
   /** The Herder's working window (ADR 0097); missing is DEFAULT_HERDER_WINDOW. */
   herderWindow?: number;
+  /** Local hour (0–23) when the daily mailbox digest goes out; missing is DIGEST_HOUR (9). */
+  mailboxDigestHour?: number;
   /** Found model services the owner put away with × (ADR 0107): marks from `foundMark`. */
   foundHidden?: string[];
 }

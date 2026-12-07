@@ -444,7 +444,7 @@ the same 信箱 ([ADR 0099](../adr/0099-a-mailbox-for-the-herder.md),
   turn, quoted under `[Letters, not from the owner]` with the source's sentence. The Herder files
   each with `letters_file` as `now`, `digest` or `noted` and a reason, tells only the `now` ones,
   or replies `[quiet]`; unfiled letters are noted. The turn cannot start, steer or end tasks. Once
-  a day after 9:00 the `digest` letters come back for one short digest. `offer` (default for
+  a day after the configured digest hour (default 9:00, `mailboxDigestHour` via `updateSettings`) the `digest` letters come back for one short digest. `offer` (default for
   `work`): each letter is a question card 「信箱「x」来了：…要开任务吗？」 with 「开任务」「忽略」;
   「开任务」 gives the Herder an intake turn with the letter's line. `auto`: first a trial run
   (`trial`, ADR 0064): offered as above and the Herder says in one line what it would have

@@ -6,12 +6,19 @@ import {
   contextTree,
   dollars,
   drawnTree,
+  filterTreeNodes,
+  fitHerderSplit,
+  foldHealth,
   foldMarks,
   formatTokens,
+  HERDER_SPLIT_DEFAULT,
+  HERDER_SPLIT_MAX,
+  HERDER_SPLIT_MIN,
   itemsOf,
   kindsLine,
   mapLayout,
   messageLine,
+  nodeSelectionKey,
   PART_LABELS,
   partsBySize,
   percent,
@@ -184,5 +191,38 @@ describe("the working window (ADR 0097)", () => {
     expect(WINDOW_OPTIONS.map((o) => o.label)).toEqual(["64k", "128k", "256k", "用满模型"]);
     const view = sampleHerderContext(256_000);
     expect(view.now).toMatchObject({ window: 256_000, choice: 256_000, foldAt: 230_400 });
+  });
+});
+
+describe("the redesigned 主管 workspace helpers", () => {
+  it("clamps split width percentage and falls back on NaN", () => {
+    expect(fitHerderSplit(Number.NaN)).toBe(HERDER_SPLIT_DEFAULT);
+    expect(fitHerderSplit(10)).toBe(HERDER_SPLIT_MIN);
+    expect(fitHerderSplit(95)).toBe(HERDER_SPLIT_MAX);
+    expect(fitHerderSplit(52.34)).toBe(52.3);
+  });
+
+  it("filters context tree nodes by kind and keyword and derives selection keys", () => {
+    const view = sampleHerderContext();
+    const tree = contextTree(view);
+    expect(tree.map(nodeSelectionKey)).toEqual([
+      "part:system",
+      "part:tools",
+      "part:memory",
+      "fold:b4",
+      "fold:b3",
+      "raw:191",
+    ]);
+    expect(filterTreeNodes(tree, "fold", "").map((n) => n.id)).toEqual(["fold:b4", "fold:b3"]);
+    expect(filterTreeNodes(tree, "raw", "").map((n) => n.id)).toEqual(["raw:191"]);
+    expect(filterTreeNodes(tree, "all", "b1").map((n) => n.id)).toEqual(["fold:b4"]);
+  });
+
+  it("summarizes proactive vs forced folds and average compression rate", () => {
+    const view = sampleHerderContext();
+    const stats = foldHealth(view.folds);
+    expect(stats.total).toBe(view.folds.length);
+    expect(stats.byHerder + stats.forced).toBe(stats.total);
+    expect(stats.avgSavedRate).toBeGreaterThan(0.5);
   });
 });

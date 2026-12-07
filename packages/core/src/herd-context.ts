@@ -142,7 +142,7 @@ export interface HerdOptions {
    * Looks at the owner's mailbox sources (ADR 0099, 0100): GitHub, feeds, Hacker News, scripts,
    * GitHub work, mail and 小红书/知乎 notices; timers need no looking. Without it there is no mailbox.
    */
-  mailbox?: { check: MailboxCheck; tickMs?: number; digestHour?: number };
+  mailbox?: { check: MailboxCheck; tickMs?: number; digestHour?: number | (() => number) };
   /** Called when mailbox sources or letters changed, for the app. */
   mailboxChanged?: () => void;
   /** A watched source failing this long is told to the owner (default 30, ADR 0050). */

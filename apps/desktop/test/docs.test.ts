@@ -5,8 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { docHtml, docPicture, insideDocs } from "../src/main/docs-files";
 import { sampleDocs } from "../src/renderer/src/dev-fixtures";
 import {
+  DOCS_MAIN_MIN,
+  DOCS_SIDE_DEFAULT,
+  DOCS_SIDE_MAX,
+  DOCS_SIDE_MIN,
   docTarget,
   embedHtml,
+  fitDocsSide,
   foldersOf,
   libraryTree,
   readingText,
@@ -67,6 +72,15 @@ describe("the 文档 page (ADR 0108)", () => {
     expect(whenText(new Date(2026, 9, 3).toISOString(), now)).toBe("10-03");
     expect(readingText(1400)).toBe("约 4 分钟读完");
     expect(embedHtml("<b>x</b>", false)).toContain("ahDocHeight");
+  });
+
+  it("clamps the library sidebar width within readable bounds and page width", () => {
+    expect(fitDocsSide(Number.NaN)).toBe(DOCS_SIDE_DEFAULT);
+    expect(fitDocsSide(80)).toBe(DOCS_SIDE_MIN);
+    expect(fitDocsSide(900)).toBe(DOCS_SIDE_MAX);
+    expect(fitDocsSide(310.4, 1000)).toBe(310);
+    // Leaves at least DOCS_MAIN_MIN for the article on narrower windows.
+    expect(fitDocsSide(400, 620)).toBe(620 - DOCS_MAIN_MIN);
   });
 
   it("main reads only files inside the docs folder", () => {

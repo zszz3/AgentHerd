@@ -2,10 +2,17 @@
 
 .ah-docs {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: var(--ah-docs-side, 228px) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   color: var(--color-ink);
+}
+.ah-docs.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.ah-docs.resizing .ah-docs-main iframe {
+  pointer-events: none;
 }
 .ah-docs.folded {
   grid-template-columns: 0 minmax(0, 1fr);
@@ -19,11 +26,42 @@
 /* ---------------------------------------------------------------- library */
 
 .ah-docs-side {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--color-line);
   padding: 16px 10px 10px;
+}
+.ah-docs-resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  z-index: 10;
+  width: 9px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ah-docs-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.ah-docs-resizer:hover::after,
+.ah-docs-resizer.active::after,
+.ah-docs-resizer:focus-visible::after {
+  background: var(--color-accent);
 }
 .ah-docs-head {
   display: flex;

@@ -77,14 +77,14 @@ function Sidebar() {
   const waiting = useApp((s) => s.tasks?.items.length ?? 0);
   const herderOff = useApp((s) => s.status?.herder.on === false);
   return (
-    <aside className="relative z-10 flex w-(--ah-sidebar-width) shrink-0 flex-col">
+    <aside className="app-drag relative z-10 flex w-(--ah-sidebar-width) shrink-0 flex-col">
       {/* The traffic lights of the hiddenInset title bar sit in this strip on macOS;
           Windows/Linux reserve 36px to align with the top caption frame strip. */}
-      <div className={`app-drag shrink-0 ${mac ? "h-(--ah-titlebar-height)" : "h-9"}`} />
-      <div className="app-drag px-4 pt-1 pb-5">
+      <div className={`shrink-0 ${mac ? "h-(--ah-titlebar-height)" : "h-9"}`} />
+      <div className="flex justify-center pt-1 pb-3.5">
         <Logo size={28} />
       </div>
-      <nav className="flex flex-col gap-px px-2">
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5">
         {NAV.map(({ page: p, label, icon: Icon }) => {
           const active = page === p;
           return (
@@ -94,24 +94,30 @@ function Sidebar() {
               data-nav={p}
               aria-current={active ? "page" : undefined}
               onClick={() => setPage(p)}
-              className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-md ${
+              className={`flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-center text-xs ${
                 active
                   ? "bg-selected font-medium text-ink"
                   : "text-ink-2 hover:bg-hover hover:text-ink"
               }`}
             >
-              <Icon
-                size={18}
-                strokeWidth={1.75}
-                className={active ? "text-accent-text" : "text-ink-muted"}
-              />
-              <span className="flex-1">{label}</span>
-              {p === "tasks" && waiting > 0 && (
-                <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning px-1.5 font-semibold text-white text-xs">
-                  {waiting}
-                </span>
-              )}
-              {p === "herders" && herderOff && <Dot tone="amber" />}
+              <span className="relative flex items-center justify-center">
+                <Icon
+                  size={19}
+                  strokeWidth={1.75}
+                  className={active ? "text-accent-text" : "text-ink-muted"}
+                />
+                {p === "tasks" && waiting > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 font-semibold text-[10px] text-white leading-none">
+                    {waiting}
+                  </span>
+                )}
+                {p === "herders" && herderOff && (
+                  <span className="absolute -top-0.5 -right-1.5">
+                    <Dot tone="amber" />
+                  </span>
+                )}
+              </span>
+              <span className="whitespace-nowrap">{label}</span>
             </button>
           );
         })}
@@ -190,12 +196,16 @@ export function App() {
         <div className="flex min-w-0 flex-1 flex-col pr-2 pb-2">
           <div className={`app-drag shrink-0 ${mac ? "h-2" : "h-9"}`} />
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-canvas">
-            {page === "docs" ? (
-              // 文档 uses the whole card: a library tree and the article (ADR 0108).
+            {page === "docs" ||
+            page === "herders" ||
+            page === "mailbox" ||
+            page === "tasks" ||
+            page === "connections" ? (
+              // 文档 (ADR 0108), 主管, 信箱, 任务, and 应用连接 use the whole card for wide workspaces.
               <>
                 <ConnectionBanner />
                 <div className="app-no-drag min-h-0 flex-1">
-                  {loaded ? <DocsPage /> : <CurrentPage />}
+                  {loaded ? <PageBody page={page} /> : <CurrentPage />}
                 </div>
               </>
             ) : (

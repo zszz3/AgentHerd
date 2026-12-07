@@ -89,6 +89,7 @@ import type {
   FoundServicesView,
   HerderActivityView,
   HerderContextSame,
+  HerderContextTextTarget,
   HerderContextView,
   HerderMessageView,
   HostApi,
@@ -161,7 +162,12 @@ import { dingtalkCapabilities, dingtalkTools } from "./dingtalk-tools.ts";
 import { Docs, docReadyText } from "./docs.ts";
 import { LocalEmbedder } from "./embedder.ts";
 import { FEED_NAMES, Feeds } from "./feeds.ts";
-import { foldText, herderContextView, herderMessages } from "./herder-context-view.ts";
+import {
+  foldText,
+  herderContextText,
+  herderContextView,
+  herderMessages,
+} from "./herder-context-view.ts";
 import {
   alreadyAdded,
   type FoundScan,
@@ -791,7 +797,7 @@ export class Host implements HostApi {
   }
 
   mailbox(): MailboxView {
-    return mailboxView(this.herd?.mailbox);
+    return mailboxView(this.herd?.mailbox, this.mailboxDigestHour());
   }
 
   async mailboxAdd(draft: MailboxDraft): Promise<MailboxView> {
@@ -1115,6 +1121,7 @@ export class Host implements HostApi {
           ...(this.opts.fetch === undefined ? {} : { fetchFn: this.opts.fetch }),
           ...(this.opts.mailboxScript === undefined ? {} : { script: this.opts.mailboxScript }),
         }),
+        digestHour: () => this.mailboxDigestHour(),
         ...(this.opts.mailboxTickMs === undefined ? {} : { tickMs: this.opts.mailboxTickMs }),
       },
       mailboxChanged: () => this.emit({ topic: "mailbox", data: this.mailbox() }),
@@ -1418,6 +1425,12 @@ export class Host implements HostApi {
       : DEFAULT_HERDER_WINDOW;
   }
 
+  /** Local hour (0–23) when the daily mailbox digest goes out; defaults to DIGEST_HOUR (9). */
+  private mailboxDigestHour(): number {
+    const h = this.config().mailboxDigestHour;
+    return typeof h === "number" && Number.isInteger(h) && h >= 0 && h <= 23 ? h : DIGEST_HOUR;
+  }
+
   /** The Herder's model's own context window, 0 when unknown. */
   private herderModelWindow(): number {
     const choice = modelFor(this.settings(), "herder");
@@ -1543,6 +1556,12 @@ export class Host implements HostApi {
     const store = this.herd?.store;
     if (store === undefined) throw new Error("AgentHerd is not running yet");
     return foldText(store, blockId);
+  }
+
+  herderContextText(target: HerderContextTextTarget): string {
+    const store = this.herd?.store;
+    if (store === undefined) throw new Error("AgentHerd is not running yet");
+    return herderContextText(store, target);
   }
 
   memories(): MemoryView {
@@ -2015,6 +2034,17 @@ export class Host implements HostApi {
       }
       next.herderWindow = patch.herderWindow;
     }
+    if (patch.mailboxDigestHour !== undefined) {
+      if (
+        typeof patch.mailboxDigestHour !== "number" ||
+        !Number.isInteger(patch.mailboxDigestHour) ||
+        patch.mailboxDigestHour < 0 ||
+        patch.mailboxDigestHour > 23
+      ) {
+        throw new Error("mailboxDigestHour must be an integer between 0 and 23");
+      }
+      next.mailboxDigestHour = patch.mailboxDigestHour;
+    }
     if (patch.pet !== undefined) {
       const pet: PetSettings = { ...petSettings(config), ...patch.pet };
       for (const key of ["on", "notify", "sound", "overFullscreen", "suggest", "roam"] as const) {
@@ -2057,6 +2087,9 @@ export class Host implements HostApi {
     }
     writeConfig(this.opts.home, next);
     this.emitStatus();
+    if (patch.mailboxDigestHour !== undefined) {
+      this.emit({ topic: "mailbox", data: this.mailbox() });
+    }
     return this.status();
   }
 
@@ -2250,12 +2283,11 @@ function petSettings(config: CliConfig): PetSettings {
 export const MAILBOX_LETTERS_SHOWN = 300;
 
 /** The 信箱 page: sources and the newest letters, each with its source's name (ADR 0099). */
-export function mailboxView(box: Mailbox | undefined): MailboxView {
+export function mailboxView(box: Mailbox | undefined, digestHour = DIGEST_HOUR): MailboxView {
   const every = Object.fromEntries(
     MAILBOX_KINDS.map((k) => [k, { min: MAILBOX_EVERY_MIN[k], default: MAILBOX_EVERY_DEFAULT[k] }]),
   ) as Record<MailboxKind, { min: number; default: number }>;
-  if (box === undefined)
-    return { on: false, sources: [], letters: [], every, digestHour: DIGEST_HOUR };
+  if (box === undefined) return { on: false, sources: [], letters: [], every, digestHour };
   const sources: MailboxSourceView[] = box.list().map((s) => {
     const nextAt = s.kind === "timer" ? box.nextAt(s) : undefined;
     return nextAt === undefined ? s : { ...s, nextAt };
@@ -2267,5 +2299,5 @@ export function mailboxView(box: Mailbox | undefined): MailboxView {
     if (s === undefined) continue;
     letters.push({ ...l, source: s.name, kind: s.kind });
   }
-  return { on: true, sources, letters, every, digestHour: DIGEST_HOUR };
+  return { on: true, sources, letters, every, digestHour };
 }

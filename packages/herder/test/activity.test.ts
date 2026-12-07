@@ -155,7 +155,7 @@ describe("the Herder's action log", () => {
     ];
     const turns = activityTurns(log);
     expect(turns).toHaveLength(1);
-    expect(turns[0]).toMatchObject({ trigger: "scheduled", text: "日报", reply: "" });
+    expect(turns[0]).toMatchObject({ seq: 2, trigger: "scheduled", text: "日报", reply: "" });
     expect(turns[0]?.steps[0]?.result).toHaveLength(ACTIVITY_RESULT_MAX + 1);
     expect(turns[0]?.steps[0]?.ms).toBe(40);
   });

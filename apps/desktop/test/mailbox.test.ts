@@ -5,13 +5,20 @@ import { sampleMailbox } from "../src/renderer/src/dev-fixtures.ts";
 import {
   actChoice,
   actText,
+  dayGroupOf,
   draftOf,
   draftProblem,
   editPatch,
   everyText,
+  extendedFateCounts,
   fateCounts,
   fateOf,
   filterLetters,
+  fitMailboxSplit,
+  formatDigestHour,
+  groupLettersByDay,
+  searchAndFilterLetters,
+  sortMonitorSources,
   sourceLine,
   sourceState,
   startsOver,
@@ -205,5 +212,52 @@ describe("changing a source (信箱)", () => {
     });
     expect(later.fields?.when).toEqual({ kind: "daily", at: "09:30", days: [1, 2, 3, 4, 5] });
     expect(startsOver(later, "timer")).toBe(false);
+  });
+
+  it("supports split clamping, digest formatting, extended filters, search, day grouping, and source sorting", () => {
+    expect(fitMailboxSplit(10)).toBe(28);
+    expect(fitMailboxSplit(90)).toBe(62);
+    expect(fitMailboxSplit(Number.NaN)).toBe(43);
+    expect(formatDigestHour(9)).toBe("09:00");
+    expect(formatDigestHour(21)).toBe("21:00");
+    expect(formatDigestHour(99)).toBe("09:00");
+
+    expect(extendedFateCounts(view.letters)).toEqual({
+      all: 9,
+      now: 3,
+      "digest-pending": 2,
+      "digest-done": 1,
+      noted: 2,
+      waiting: 1,
+    });
+    expect(searchAndFilterLetters(view.letters, "digest-pending", "").length).toBe(2);
+    expect(searchAndFilterLetters(view.letters, "digest-done", "").length).toBe(1);
+    const first = view.letters[0];
+    if (first === undefined) throw new Error("no first letter");
+    expect(
+      searchAndFilterLetters(view.letters, "all", first.title.slice(0, 6)).some(
+        (l) => l.id === first.id,
+      ),
+    ).toBe(true);
+
+    const now = new Date(2026, 10, 22, 15, 0);
+    expect(dayGroupOf(new Date(2026, 10, 22, 9, 0).toISOString(), now)).toBe("今天");
+    expect(dayGroupOf(new Date(2026, 10, 21, 23, 0).toISOString(), now)).toBe("昨天");
+    expect(dayGroupOf(new Date(2026, 10, 19, 12, 0).toISOString(), now)).toBe("更早");
+    const grouped = groupLettersByDay(
+      [
+        { ...first, id: 101, at: new Date(2026, 10, 22, 10, 0).toISOString() },
+        { ...first, id: 102, at: new Date(2026, 10, 21, 10, 0).toISOString() },
+        { ...first, id: 103, at: new Date(2026, 10, 18, 10, 0).toISOString() },
+      ],
+      now,
+    );
+    expect(grouped.map((g) => g.day)).toEqual(["今天", "昨天", "更早"]);
+
+    const sorted = sortMonitorSources(view.sources);
+    expect(sorted.some((s) => s.kind === "timer")).toBe(false);
+    // Failing active source floats first; paused source goes last.
+    expect(sorted[0]?.fails).toBeGreaterThan(0);
+    expect(sorted[sorted.length - 1]?.paused).toBe(true);
   });
 });

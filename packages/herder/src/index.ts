@@ -29,6 +29,7 @@ export {
   HerderContext,
   measureContext,
   promptMessage,
+  promptPartText,
   withoutContextMarks,
   workingWindow,
 } from "./context.ts";

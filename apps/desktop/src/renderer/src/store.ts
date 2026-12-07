@@ -14,6 +14,7 @@ import type {
   LoginView,
   MailboxView,
   ModelsView,
+  PetView,
   PluginView,
   ProviderView,
   RemoteHost,
@@ -61,6 +62,8 @@ interface AppState {
   loaded: boolean;
   status: HostStatus | undefined;
   tasks: TasksView | undefined;
+  /** Latest pet view (open approval cards & pending actions), synced by "pet" events. */
+  pet: PetView | undefined;
   models: ModelsView | undefined;
   agents: AgentView[];
   /** 应用连接 › 应用 (Composio); loaded when the section shows. */
@@ -138,6 +141,7 @@ export const useApp = create<AppState>()((set, get) => ({
   loaded: false,
   status: undefined,
   tasks: undefined,
+  pet: undefined,
   models: undefined,
   agents: [],
   apps: undefined,
@@ -228,6 +232,9 @@ function applyEvent(event: HostEvent): void {
       break;
     case "tasks":
       useApp.setState({ tasks: event.data });
+      break;
+    case "pet":
+      useApp.setState({ pet: event.data });
       break;
     case "models":
       useApp.setState({ models: event.data });

@@ -6,6 +6,7 @@ import { CONTEXT_STATE_KEY, HerderContext, promptMessage } from "@agentherd/herd
 import { describe, expect, it } from "vitest";
 import {
   foldText,
+  herderContextText,
   herderContextView,
   herderMessages,
   MESSAGE_TEXT_MAX,
@@ -238,5 +239,24 @@ describe("the 上下文 tab from herd.db (ADR 0095)", () => {
     expect(originals).toContain("#1 主管\n发票整理好了。");
     expect(() => foldText(store, "b9")).toThrow("no fold b9");
     expect(messageText(promptMessage({ system: "rules", tools: [] }))).toBe("rules");
+
+    // On-demand full text returns uncut message text and prompt parts beyond CONTEXT_ITEM_CHARS.
+    const fullMsg = herderContextText(store, { kind: "message", seq: 0 });
+    expect(fullMsg.length).toBeGreaterThan(MESSAGE_TEXT_MAX);
+    expect(fullMsg).toContain("甲甲甲");
+    expect(() => herderContextText(store, { kind: "message", seq: 999 })).toThrow(
+      "no message #999",
+    );
+    store.putHerderPrompt({
+      hash: "p2",
+      system: "主管规则正文\n\n[记忆 · 关于你 — 用量 12/100 字]\n偏好中文",
+      tools: [{ name: "session_start", description: "启动任务" }],
+      tokens: 20,
+    });
+    expect(herderContextText(store, { kind: "prompt", part: "system" })).toBe("主管规则正文");
+    expect(herderContextText(store, { kind: "prompt", part: "memory" })).toContain("偏好中文");
+    expect(
+      herderContextText(store, { kind: "prompt", part: "tools", label: "session_start" }),
+    ).toContain('"启动任务"');
   });
 });
