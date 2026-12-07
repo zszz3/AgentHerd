@@ -659,7 +659,7 @@ export function DocArticle({
 
   return (
     <div className="ah-doc-pane">
-      <div className="ah-doc-topbar">
+      <div className="app-drag ah-doc-topbar">
         {onShowLibrary !== undefined && (
           <button
             type="button"

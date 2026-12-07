@@ -2,6 +2,22 @@
 
 import type { DocEntry, DocFolder, DocsTree } from "@agentherd/host/api";
 
+export const DOCS_SIDE_DEFAULT = 228;
+export const DOCS_SIDE_MIN = 160;
+export const DOCS_SIDE_MAX = 440;
+/** Minimum room kept for the article pane beside the library tree. */
+export const DOCS_MAIN_MIN = 360;
+
+/** Clamps the 文档 library sidebar width to a readable range inside the page width. */
+export function fitDocsSide(width: number, totalWidth?: number): number {
+  if (!Number.isFinite(width)) return DOCS_SIDE_DEFAULT;
+  const max =
+    totalWidth === undefined
+      ? DOCS_SIDE_MAX
+      : Math.max(DOCS_SIDE_MIN, Math.min(DOCS_SIDE_MAX, Math.round(totalWidth - DOCS_MAIN_MIN)));
+  return Math.max(DOCS_SIDE_MIN, Math.min(max, Math.round(width)));
+}
+
 export interface FolderNode {
   path: string;
   name: string;

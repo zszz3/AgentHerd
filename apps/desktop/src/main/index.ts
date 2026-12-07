@@ -340,7 +340,7 @@ function createWindow(): void {
     ...(process.platform === "darwin"
       ? {
           titleBarStyle: "hiddenInset" as const,
-          trafficLightPosition: { x: 18, y: 18 },
+          trafficLightPosition: { x: 10, y: 18 },
           vibrancy: "sidebar" as const,
           visualEffectState: "followWindow" as const,
           backgroundColor: "#00000000",

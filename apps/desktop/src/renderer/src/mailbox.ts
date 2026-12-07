@@ -367,3 +367,132 @@ export function editPatch(s: MailboxSource, d: MailboxDraft): MailboxSourcePatch
 export function startsOver(patch: MailboxSourcePatch, kind: MailboxKind): boolean {
   return patch.fields !== undefined && kind !== "timer";
 }
+
+export const MAILBOX_SPLIT_STORAGE_KEY = "agentherd.mailbox.splitPct";
+export const MAILBOX_SPLIT_DEFAULT = 43;
+export const MAILBOX_SPLIT_MIN = 28;
+export const MAILBOX_SPLIT_MAX = 62;
+
+/** Clamps the letter-list split percentage inside the usable range. */
+export function fitMailboxSplit(pct: number): number {
+  if (!Number.isFinite(pct)) return MAILBOX_SPLIT_DEFAULT;
+  return Math.max(MAILBOX_SPLIT_MIN, Math.min(MAILBOX_SPLIT_MAX, Math.round(pct)));
+}
+
+export const DIGEST_HOUR_CHOICES = [7, 8, 9, 10, 11, 12, 18, 20, 21] as const;
+
+export function formatDigestHour(hour: number): string {
+  const safe = Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 9;
+  return `${pad(safe)}:00`;
+}
+
+export type ExtendedLetterFilter =
+  | "all"
+  | "now"
+  | "digest-pending"
+  | "digest-done"
+  | "noted"
+  | "waiting";
+
+export const EXTENDED_LETTER_FILTERS: readonly { value: ExtendedLetterFilter; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "now", label: "告诉你了" },
+  { value: "digest-pending", label: "待汇总" },
+  { value: "digest-done", label: "已汇总" },
+  { value: "noted", label: "记下了" },
+  { value: "waiting", label: "等主管看" },
+];
+
+export type LetterFateKey = Exclude<ExtendedLetterFilter, "all">;
+
+export function letterFateKey(l: MailboxLetterView): LetterFateKey {
+  if (l.fate === "now") return "now";
+  if (l.fate === "digest") return l.digestedAt === undefined ? "digest-pending" : "digest-done";
+  if (l.fate === "noted") return "noted";
+  return "waiting";
+}
+
+export function extendedFateCounts(
+  letters: readonly MailboxLetterView[],
+): Record<ExtendedLetterFilter, number> {
+  const counts: Record<ExtendedLetterFilter, number> = {
+    all: letters.length,
+    now: 0,
+    "digest-pending": 0,
+    "digest-done": 0,
+    noted: 0,
+    waiting: 0,
+  };
+  for (const l of letters) {
+    counts[letterFateKey(l)] += 1;
+  }
+  return counts;
+}
+
+export function searchAndFilterLetters(
+  letters: readonly MailboxLetterView[],
+  filter: ExtendedLetterFilter,
+  query: string,
+  sourceId?: string,
+): MailboxLetterView[] {
+  const q = query.trim().toLowerCase();
+  return letters.filter((l) => {
+    if (sourceId !== undefined && l.sourceId !== sourceId) return false;
+    if (filter !== "all" && letterFateKey(l) !== filter) return false;
+    if (q === "") return true;
+    return (
+      l.title.toLowerCase().includes(q) ||
+      l.body.toLowerCase().includes(q) ||
+      (l.why ?? "").toLowerCase().includes(q) ||
+      l.source.toLowerCase().includes(q)
+    );
+  });
+}
+
+export type DayGroupLabel = "今天" | "昨天" | "更早";
+
+export function dayGroupOf(iso: string, now: Date = new Date()): DayGroupLabel {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "更早";
+  const key = (x: Date) => `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`;
+  if (key(d) === key(now)) return "今天";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (key(d) === key(yesterday)) return "昨天";
+  return "更早";
+}
+
+export interface LetterDayGroup {
+  day: DayGroupLabel;
+  items: MailboxLetterView[];
+}
+
+export function groupLettersByDay(
+  letters: readonly MailboxLetterView[],
+  now: Date = new Date(),
+): LetterDayGroup[] {
+  const groups: LetterDayGroup[] = [];
+  for (const l of letters) {
+    const day = dayGroupOf(l.at, now);
+    let group = groups.find((g) => g.day === day);
+    if (group === undefined) {
+      group = { day, items: [] };
+      groups.push(group);
+    }
+    group.items.push(l);
+  }
+  return groups;
+}
+
+/** Failing active sources float to top, then active sources, then paused sources. */
+export function sortMonitorSources(sources: readonly MailboxSourceView[]): MailboxSourceView[] {
+  return sources
+    .filter((s) => s.kind !== "timer")
+    .sort((a, b) => {
+      const aErr = !a.paused && a.fails > 0 ? 1 : 0;
+      const bErr = !b.paused && b.fails > 0 ? 1 : 0;
+      if (aErr !== bErr) return bErr - aErr;
+      if (a.paused !== b.paused) return a.paused ? 1 : -1;
+      return 0;
+    });
+}

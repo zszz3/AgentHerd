@@ -1,280 +1,287 @@
-// 任务: tasks only, grouped by what the owner should do about them. An open request shows inside
-// its task; a request whose task the board does not have goes to 其他请求 at the top.
+// 任务: full-card 2-pane workspace with a priority-grouped task queue on the left, a draggable
+// divider, and an inline live transcript + direct approval panel on the right.
 
-import { AlertTriangle, ChevronRight, ListTodo } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { hhmm, RISK_LABEL, STAGE_LABEL, STAGE_ORDER } from "../components/labels";
-import { TaskTranscript } from "../components/TaskTranscript";
-import { Badge, Dot, EmptyState, Group, Section, Segmented, type Tone } from "../components/ui";
+import { ListTodo } from "lucide-react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { EmptyState } from "../components/ui";
 import { devOpen } from "../dev-bridge";
-import { plainText } from "../markdown";
-import { pathLeaf } from "../platform";
-import { type ItemSummary, type Task, useApp } from "../store";
+import { call, type ItemSummary, useApp } from "../store";
+import {
+  filterTasks,
+  fitTasksSplit,
+  partitionTasks,
+  realProjectsOf,
+  TASKS_SPLIT_DEFAULT,
+  TASKS_SPLIT_MAX,
+  TASKS_SPLIT_MIN,
+  TASKS_SPLIT_STORAGE_KEY,
+  type TaskFilter,
+} from "../tasks";
+import { OrphanItemDetailPane, TaskDetailPane } from "./tasks/TaskDetailPane";
+import { type TaskSelection, TasksQueuePane } from "./tasks/TasksQueuePane";
+import { TasksTopBar } from "./tasks/TasksTopBar";
 
-type Filter = "all" | "owner" | "active";
-
-const FILTERS: readonly { value: Filter; label: string }[] = [
-  { value: "all", label: "全部" },
-  { value: "owner", label: "等你处理" },
-  { value: "active", label: "进行中" },
-];
-
-const FILTER_EMPTY: Record<Filter, string> = {
-  all: "",
-  owner: "现在没有等你处理的任务。",
-  active: "现在没有进行中的任务。",
-};
-
-function projectOf(cwd: string): string {
-  return pathLeaf(cwd) ?? cwd;
+function readSplit(): number {
+  try {
+    const raw = window.localStorage.getItem(TASKS_SPLIT_STORAGE_KEY);
+    return raw === null ? TASKS_SPLIT_DEFAULT : fitTasksSplit(Number(raw));
+  } catch {
+    return TASKS_SPLIT_DEFAULT;
+  }
 }
 
-/** A dot, a title with the time on the right, one line of details, and open requests below. */
-function BoardRow({
-  dot,
-  pulse = false,
-  title,
-  badge,
-  time,
-  details,
-  items,
-  onOpen,
-}: {
-  dot: Tone;
-  pulse?: boolean;
-  title: string;
-  badge?: ReactNode;
-  time: string;
-  details: readonly string[];
-  items: readonly ItemSummary[];
-  /** Opens the task's conversation; rows without one are not clickable. */
-  onOpen?: () => void;
-}) {
-  const line = details.filter((d) => d !== "");
-  const body = (
-    <>
-      <span className="flex h-[18px] items-center">
-        <Dot tone={dot} pulse={pulse} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate font-medium text-ink" title={title}>
-            {title}
-          </span>
-          {badge}
-          <span className="ml-auto shrink-0 text-ink-muted text-sm tabular-nums" title={time}>
-            {hhmm(time)}
-          </span>
-        </div>
-        <div className="selectable mt-0.5 truncate text-ink-muted text-sm" title={line.join(" · ")}>
-          {line.join(" · ")}
-        </div>
-        {items.length > 0 && (
-          <div className="mt-2 flex flex-col gap-1">
-            {items.map((item) => (
-              <RequestLine key={item.id} item={item} />
-            ))}
-          </div>
-        )}
-      </div>
-    </>
-  );
-  if (onOpen === undefined) return <div className="flex items-start gap-3 px-4 py-2.5">{body}</div>;
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title="查看对话"
-      className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-hover"
-    >
-      {body}
-    </button>
-  );
-}
-
-function RequestLine({ item }: { item: ItemSummary }) {
-  const risk = RISK_LABEL[item.risk];
-  return (
-    <div className="flex min-h-7 items-center gap-2 rounded-md bg-inset py-1 pr-2.5 pl-1.5">
-      <Badge tone={risk.tone}>{risk.text}</Badge>
-      <span
-        className="selectable min-w-0 flex-1 truncate font-mono text-ink-2 text-sm"
-        title={`${item.title}\n${item.body}`}
-      >
-        {item.body === "" ? item.title : item.body}
-      </span>
-    </div>
-  );
-}
-
-function TaskRow({
-  task,
-  items,
-  onOpen,
-}: {
-  task: Task;
-  items: readonly ItemSummary[];
-  onOpen: (task: Task) => void;
-}) {
-  const stage = STAGE_LABEL[task.stage];
-  // The group already says the stage; a badge only tells apart stages that share a group.
-  const badge =
-    task.stage === "queued" || task.stage === "failed" ? (
-      <Badge tone={stage.tone}>{stage.text}</Badge>
-    ) : undefined;
-  return (
-    <BoardRow
-      dot={items.length > 0 ? "amber" : stage.tone}
-      pulse={task.stage === "working"}
-      title={task.title}
-      badge={badge}
-      time={task.updatedAt}
-      details={[task.project, task.agent, plainText(task.lastReport)]}
-      items={items}
-      onOpen={() => onOpen(task)}
-    />
-  );
-}
-
-function CountTitle({ title, count }: { title: string; count: number }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      {title}
-      <span className="font-normal text-ink-muted text-sm tabular-nums">{count}</span>
-    </span>
-  );
+function saveSplit(pct: number): void {
+  try {
+    window.localStorage.setItem(TASKS_SPLIT_STORAGE_KEY, String(pct));
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
 }
 
 export function TasksPage() {
   const view = useApp((s) => s.tasks);
+  const pet = useApp((s) => s.pet);
   const noAgent = useApp((s) => s.status?.profiles.length === 0);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [showEnded, setShowEnded] = useState(false);
-  const [openId, setOpenId] = useState<string | undefined>(() => devOpen()?.replace(/^task-/, ""));
-  // The pet asked to show a task (ADR 0072).
+  const setPage = useApp((s) => s.setPage);
   const asked = useApp((s) => s.openTask);
+
+  const [filter, setFilter] = useState<TaskFilter>("all");
+  const [projectFilter, setProjectFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
+  const [endedManual, setEndedManual] = useState<boolean | undefined>();
+  const [selection, setSelection] = useState<TaskSelection | undefined>(() => {
+    const id = devOpen()?.replace(/^task-/, "");
+    return id !== undefined && id !== "" ? { kind: "task", id } : undefined;
+  });
+
+  const [splitPct, setSplitPct] = useState<number>(readSplit);
+  const [resizing, setResizing] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; startPct: number; width: number } | undefined>(
+    undefined,
+  );
+
+  // Load pet view once so open approval cards expose direct approve/deny buttons right here.
+  useEffect(() => {
+    void call((h) => h.pet()).then((next) => next !== undefined && useApp.setState({ pet: next }));
+  }, []);
+
+  // The pet asked to show a specific task (ADR 0072).
   useEffect(() => {
     if (asked === undefined) return;
-    setOpenId(asked);
+    setFilter("all");
+    setProjectFilter("all");
+    setQuery("");
+    setSelection({ kind: "task", id: asked });
     useApp.setState({ openTask: undefined });
   }, [asked]);
 
+  const applySplit = useCallback((next: number, persist: boolean) => {
+    const clamped = fitTasksSplit(next);
+    setSplitPct(clamped);
+    if (persist) saveSplit(clamped);
+  }, []);
+
+  const onResizeDown = (e: ReactPointerEvent<HTMLHRElement>) => {
+    if (e.button !== 0 || splitRef.current === null) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in tests do not need capture.
+    }
+    dragRef.current = {
+      startX: e.clientX,
+      startPct: splitPct,
+      width: Math.max(1, splitRef.current.clientWidth),
+    };
+    setResizing(true);
+  };
+
+  const onResizeMove = (e: ReactPointerEvent<HTMLHRElement>) => {
+    const d = dragRef.current;
+    if (d === undefined) return;
+    applySplit(d.startPct + ((e.clientX - d.startX) / d.width) * 100, false);
+  };
+
+  const onResizeUp = (e: ReactPointerEvent<HTMLHRElement>) => {
+    const d = dragRef.current;
+    if (d === undefined) return;
+    dragRef.current = undefined;
+    setResizing(false);
+    applySplit(d.startPct + ((e.clientX - d.startX) / d.width) * 100, true);
+    e.currentTarget.blur();
+  };
+
   const tasks = view?.tasks ?? [];
   const items = view?.items ?? [];
-  const known = new Set(tasks.map((t) => t.id));
-  const itemsOf = (task: Task) => items.filter((i) => i.sessionId === task.id);
-  const others = items.filter((i) => !known.has(i.sessionId));
 
-  const recent = (a: Task, b: Task) => b.updatedAt.localeCompare(a.updatedAt);
-  const byStage = (a: Task, b: Task) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] || recent(a, b);
-  // A task with an open request waits for the owner whatever its stage says.
-  const waiting = (t: Task) => t.stage === "needs-owner" || itemsOf(t).length > 0;
-  const owner = tasks.filter(waiting).sort(recent);
-  const rest = tasks.filter((t) => !waiting(t));
-  const active = rest.filter((t) => t.stage === "working" || t.stage === "queued").sort(byStage);
-  const stuck = rest.filter((t) => t.stage === "stuck").sort(recent);
-  const ended = rest.filter((t) => t.stage === "done" || t.stage === "failed").sort(recent);
-
-  const warning = noAgent && (
-    <div className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-ink-2 text-md">
-      <AlertTriangle size={14} className="shrink-0 text-warning-text" />
-      没有可用的 Agent：请安装 DeepSeek Harness
-    </div>
+  const allBuckets = useMemo(() => partitionTasks(tasks, items), [tasks, items]);
+  const realProjects = useMemo(() => realProjectsOf(tasks), [tasks]);
+  const filteredTasks = useMemo(
+    () => filterTasks(tasks, query, projectFilter),
+    [tasks, query, projectFilter],
   );
+  const filteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((item) => {
+      if (q === "") return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.body.toLowerCase().includes(q) ||
+        (item.taskTitle ?? "").toLowerCase().includes(q) ||
+        item.cwd.toLowerCase().includes(q)
+      );
+    });
+  }, [items, query]);
+
+  const buckets = useMemo(
+    () => partitionTasks(filteredTasks, filteredItems),
+    [filteredTasks, filteredItems],
+  );
+
+  const itemsByTask = useMemo(() => {
+    const map = new Map<string, ItemSummary[]>();
+    for (const item of items) {
+      const list = map.get(item.sessionId);
+      if (list === undefined) map.set(item.sessionId, [item]);
+      else list.push(item);
+    }
+    return map;
+  }, [items]);
+
+  const hasLive =
+    buckets.owner.length + buckets.active.length + buckets.stuck.length + buckets.others.length > 0;
+  const endedExpanded = endedManual ?? !hasLive;
+
+  const activeSelection = useMemo<TaskSelection | undefined>(() => {
+    if (selection?.kind === "task" && tasks.some((t) => t.id === selection.id)) {
+      return selection;
+    }
+    if (selection?.kind === "item" && items.some((i) => i.id === selection.id)) {
+      return selection;
+    }
+    const firstTask =
+      buckets.owner[0] ?? buckets.active[0] ?? buckets.stuck[0] ?? buckets.ended[0] ?? tasks[0];
+    if (firstTask !== undefined) return { kind: "task", id: firstTask.id };
+    const firstOther = buckets.others[0] ?? items[0];
+    return firstOther !== undefined ? { kind: "item", id: firstOther.id } : undefined;
+  }, [selection, tasks, items, buckets]);
+
+  const selectedTask =
+    activeSelection?.kind === "task" ? tasks.find((t) => t.id === activeSelection.id) : undefined;
+  const selectedOrphan =
+    activeSelection?.kind === "item" ? items.find((i) => i.id === activeSelection.id) : undefined;
 
   if (tasks.length === 0 && items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col gap-3">
-        {warning}
-        <div className="flex flex-1 items-center justify-center pb-14">
+      <div className="flex h-full min-h-0 flex-col bg-canvas">
+        <TasksTopBar
+          ownerCount={0}
+          activeCount={0}
+          stuckCount={0}
+          totalCount={0}
+          noAgent={noAgent}
+          onFilter={setFilter}
+          onJumpStuck={() => {}}
+          onGoAgents={() => setPage("agents")}
+        />
+        <div className="flex flex-1 items-center justify-center p-8">
           <EmptyState
-            icon={<ListTodo size={18} strokeWidth={1.75} />}
+            icon={<ListTodo size={20} strokeWidth={1.75} />}
             title="还没有任务"
-            text="在飞书里跟主管说要做什么，它会替你开任务。"
+            text="在飞书或桌宠里跟主管说要做什么，它会替你开任务，进度和对话会实时显示在这里。"
           />
         </div>
       </div>
     );
   }
 
-  const taskGroup = (title: string, list: readonly Task[], hint?: string) =>
-    list.length > 0 && (
-      <Section title={<CountTitle title={title} count={list.length} />} hint={hint}>
-        <Group>
-          {list.map((t) => (
-            <TaskRow key={t.id} task={t} items={itemsOf(t)} onOpen={(x) => setOpenId(x.id)} />
-          ))}
-        </Group>
-      </Section>
-    );
-
-  const opened = tasks.find((t) => t.id === openId);
-  const showOwner = filter !== "active";
-  const showActive = filter !== "owner";
-  const showRest = filter === "all";
-  const nothing =
-    (filter === "owner" && owner.length === 0 && others.length === 0) ||
-    (filter === "active" && active.length === 0);
-
   return (
-    <div className="flex flex-col gap-6">
-      {opened !== undefined && (
-        <TaskTranscript task={opened} onClose={() => setOpenId(undefined)} />
-      )}
-      {warning}
-      <Segmented label="筛选任务" options={FILTERS} value={filter} onChange={setFilter} />
-      {nothing && <p className="px-0.5 text-ink-muted text-md">{FILTER_EMPTY[filter]}</p>}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas">
+      <TasksTopBar
+        ownerCount={allBuckets.owner.length + allBuckets.others.length}
+        activeCount={allBuckets.active.length}
+        stuckCount={allBuckets.stuck.length}
+        totalCount={tasks.length}
+        noAgent={noAgent}
+        onFilter={setFilter}
+        onJumpStuck={() => {
+          setFilter("all");
+          const firstStuck = allBuckets.stuck[0];
+          if (firstStuck !== undefined) setSelection({ kind: "task", id: firstStuck.id });
+        }}
+        onGoAgents={() => setPage("agents")}
+      />
 
-      {showOwner && taskGroup("等你处理", owner, "在飞书里批准或拒绝")}
-      {showOwner && others.length > 0 && (
-        <Section
-          title={<CountTitle title="其他请求" count={others.length} />}
-          hint="不属于哪个任务的请求，也在飞书里批准或拒绝"
-        >
-          <Group>
-            {others.map((item) => (
-              <BoardRow
-                key={item.id}
-                dot="amber"
-                title={item.taskTitle ?? item.title}
-                time={item.createdAt}
-                details={[projectOf(item.cwd), item.profileId]}
-                items={[item]}
-              />
-            ))}
-          </Group>
-        </Section>
-      )}
-      {showActive && taskGroup("进行中", active)}
-      {showRest && taskGroup("卡住", stuck)}
-      {showRest && ended.length > 0 && (
-        <Section
-          title={
-            <button
-              type="button"
-              aria-expanded={showEnded}
-              onClick={() => setShowEnded(!showEnded)}
-              className="-ml-1 flex items-center gap-1 rounded-sm pr-1 hover:text-ink"
-            >
-              <ChevronRight
-                size={14}
-                className={`text-ink-muted transition-transform duration-150 ${
-                  showEnded ? "rotate-90" : ""
-                }`}
-              />
-              <CountTitle title="已结束" count={ended.length} />
-            </button>
-          }
-        >
-          {showEnded && (
-            <Group>
-              {ended.map((t) => (
-                <TaskRow key={t.id} task={t} items={[]} onOpen={(x) => setOpenId(x.id)} />
-              ))}
-            </Group>
-          )}
-        </Section>
-      )}
+      <div ref={splitRef} className="flex min-h-0 flex-1 overflow-hidden">
+        <TasksQueuePane
+          widthPct={splitPct}
+          buckets={buckets}
+          itemsByTask={itemsByTask}
+          realProjects={realProjects}
+          filter={filter}
+          onFilter={setFilter}
+          projectFilter={projectFilter}
+          onProjectFilter={setProjectFilter}
+          query={query}
+          onQuery={setQuery}
+          endedExpanded={endedExpanded}
+          onToggleEnded={() => setEndedManual(!endedExpanded)}
+          selection={activeSelection}
+          onSelect={setSelection}
+          onResetFilters={() => {
+            setFilter("all");
+            setProjectFilter("all");
+            setQuery("");
+          }}
+        />
+
+        <hr
+          aria-orientation="vertical"
+          aria-label="拖动调整任务列表宽度"
+          aria-valuemin={TASKS_SPLIT_MIN}
+          aria-valuemax={TASKS_SPLIT_MAX}
+          aria-valuenow={splitPct}
+          tabIndex={0}
+          title="左右拖动调整宽度，双击恢复默认"
+          onPointerDown={onResizeDown}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+          onPointerCancel={onResizeUp}
+          onDoubleClick={() => applySplit(TASKS_SPLIT_DEFAULT, true)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              applySplit(splitPct - 3, true);
+            } else if (e.key === "ArrowRight") {
+              e.preventDefault();
+              applySplit(splitPct + 3, true);
+            }
+          }}
+          className={`relative m-0 h-full w-[9px] shrink-0 cursor-col-resize select-none border-0 bg-transparent outline-none after:absolute after:inset-y-0 after:left-[4px] after:w-px after:bg-line after:transition-colors after:content-[''] hover:after:left-[3.5px] hover:after:w-[2px] hover:after:bg-accent focus-visible:after:left-[3.5px] focus-visible:after:w-[2px] focus-visible:after:bg-accent ${
+            resizing ? "after:left-[3.5px] after:w-[2px] after:bg-accent" : ""
+          }`}
+        />
+
+        {selectedOrphan !== undefined ? (
+          <OrphanItemDetailPane key={selectedOrphan.id} item={selectedOrphan} pet={pet} />
+        ) : (
+          <TaskDetailPane
+            key={selectedTask?.id ?? "none"}
+            task={selectedTask}
+            items={selectedTask !== undefined ? (itemsByTask.get(selectedTask.id) ?? []) : []}
+            pet={pet}
+          />
+        )}
+      </div>
     </div>
   );
 }

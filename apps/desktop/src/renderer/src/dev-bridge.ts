@@ -1062,6 +1062,7 @@ function installFakeBridge(): void {
                 ...(patch.act === undefined
                   ? {}
                   : { act: patch.act === "auto" ? ("trial" as const) : patch.act }),
+                ...(patch.trial === false && s.act === "trial" ? { act: "auto" as const } : {}),
                 ...(patch.fields === undefined
                   ? {}
                   : {
@@ -1408,6 +1409,17 @@ function installFakeBridge(): void {
       delay(
         `${blockId} 原文\n\n[Owner's message]\n帮我看看别人的搜索方案\n\n主管：Codex 和 Claude Code 都只有一个 web_search……`,
       ),
+    herderContextText: (target) => {
+      if (target.kind === "message") {
+        const msg = sampleHerderMessages(target.seq, target.seq)[0];
+        return delay(msg?.text ?? `消息 #${target.seq}`);
+      }
+      const now = sampleHerderContext(status.herderWindow).now;
+      const hit = now?.items.find(
+        (i) => i.part === target.part && (target.label === undefined || i.label === target.label),
+      );
+      return delay(hit?.text ?? "");
+    },
     memories: () => delay(memory),
     editMemory: (id, text) => {
       memory = {
@@ -1637,7 +1649,7 @@ function installFakeBridge(): void {
       return delay(tiersView());
     },
     updateSettings: (patch) => {
-      const { obsidianVault, ...rest } = patch;
+      const { obsidianVault, mailboxDigestHour, ...rest } = patch;
       if (obsidianVault !== undefined) {
         // The preview has no file system: paths with "missing" in them do not exist.
         if (obsidianVault.includes("missing")) {
@@ -1645,6 +1657,10 @@ function installFakeBridge(): void {
         }
         const { obsidianVault: _, ...kept } = status;
         status = obsidianVault === "" ? kept : { ...kept, obsidianVault };
+      }
+      if (mailboxDigestHour !== undefined) {
+        mailbox = { ...mailbox, digestHour: mailboxDigestHour };
+        emit({ topic: "mailbox", data: structuredClone(mailbox) });
       }
       const { pet: petPatch, ...others } = rest;
       status = { ...status, ...others, pet: { ...status.pet, ...petPatch } };

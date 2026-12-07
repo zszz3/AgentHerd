@@ -13,17 +13,36 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DocArticle } from "../components/DocArticle";
 import { Modal } from "../components/Modal";
 import { Button, inputClass } from "../components/ui";
-import { type FolderNode, foldersOf, libraryTree, searchDocs } from "../docs";
+import {
+  DOCS_SIDE_DEFAULT,
+  DOCS_SIDE_MAX,
+  DOCS_SIDE_MIN,
+  type FolderNode,
+  fitDocsSide,
+  foldersOf,
+  libraryTree,
+  searchDocs,
+} from "../docs";
 import { call, useApp } from "../store";
 import "./docs.css";
 
 const OPEN_KEY = "agentherd.docs.open";
 const LAST_KEY = "agentherd.docs.last";
 const FOLDED_KEY = "agentherd.docs.folded";
+const SIDE_WIDTH_KEY = "agentherd.docs.sideWidth";
 
 function saved<T>(key: string, fallback: T): T {
   try {
@@ -109,6 +128,41 @@ export function DocsPage() {
     setFolded(on);
     keep(FOLDED_KEY, on);
   };
+  const [sideWidth, setSideWidth] = useState(() =>
+    fitDocsSide(saved<number>(SIDE_WIDTH_KEY, DOCS_SIDE_DEFAULT)),
+  );
+  const [resizing, setResizing] = useState(false);
+  const docsEl = useRef<HTMLDivElement>(null);
+  const resizeRef = useRef<{ startX: number; startWidth: number } | undefined>(undefined);
+  const applySideWidth = useCallback((next: number, persist = true) => {
+    const clamped = fitDocsSide(next, docsEl.current?.clientWidth);
+    setSideWidth(clamped);
+    if (persist) keep(SIDE_WIDTH_KEY, clamped);
+  }, []);
+  const onResizeDown = (e: ReactPointerEvent<HTMLHRElement>) => {
+    if (e.button !== 0 || folded) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // synthetic pointer event in tests: no capture needed
+    }
+    resizeRef.current = { startX: e.clientX, startWidth: sideWidth };
+    setResizing(true);
+  };
+  const onResizeMove = (e: ReactPointerEvent<HTMLHRElement>) => {
+    const r = resizeRef.current;
+    if (r === undefined) return;
+    applySideWidth(r.startWidth + (e.clientX - r.startX), false);
+  };
+  const onResizeUp = (e: ReactPointerEvent<HTMLHRElement>) => {
+    const r = resizeRef.current;
+    if (r === undefined) return;
+    resizeRef.current = undefined;
+    setResizing(false);
+    applySideWidth(r.startWidth + (e.clientX - r.startX), true);
+  };
+  const resetSideWidth = () => applySideWidth(DOCS_SIDE_DEFAULT, true);
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<Menu | undefined>(undefined);
   const [ask, setAsk] = useState<Ask | undefined>(undefined);
@@ -345,9 +399,13 @@ export function DocsPage() {
   const menuFolder = menu?.kind === "folder" ? menu.id : (menuEntry?.folder ?? "");
 
   return (
-    <div className={`ah-docs${folded ? " folded" : ""}`}>
+    <div
+      ref={docsEl}
+      className={`ah-docs${folded ? " folded" : ""}${resizing ? " resizing" : ""}`}
+      style={{ "--ah-docs-side": `${sideWidth}px` } as CSSProperties}
+    >
       <aside className="ah-docs-side">
-        <div className="ah-docs-head">
+        <div className="app-drag ah-docs-head">
           <b>文档</b>
           <button type="button" title="收起文档列表" onClick={() => fold(true)}>
             <PanelLeftClose size={15} />
@@ -403,8 +461,34 @@ export function DocsPage() {
         {tree !== undefined && !tree.versioned && (
           <p className="ah-docs-note">没装 Git，改动不会留版本。</p>
         )}
+        {!folded && (
+          <hr
+            aria-orientation="vertical"
+            aria-label="拖动调整文档列表宽度"
+            aria-valuemin={DOCS_SIDE_MIN}
+            aria-valuemax={DOCS_SIDE_MAX}
+            aria-valuenow={sideWidth}
+            tabIndex={0}
+            title="左右拖动调整宽度，双击恢复默认"
+            className={`app-no-drag ah-docs-resizer${resizing ? " active" : ""}`}
+            onPointerDown={onResizeDown}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+            onPointerCancel={onResizeUp}
+            onDoubleClick={resetSideWidth}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                applySideWidth(sideWidth - 16);
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                applySideWidth(sideWidth + 16);
+              }
+            }}
+          />
+        )}
       </aside>
-      <section className="ah-docs-main">
+      <section className="ah-docs-main relative">
         {doc !== undefined && tree !== undefined ? (
           <DocArticle
             key={doc.id}
@@ -417,17 +501,20 @@ export function DocsPage() {
             onShowLibrary={folded ? () => fold(false) : undefined}
           />
         ) : (
-          <div className="ah-docs-blank">
-            <FileText size={28} strokeWidth={1.5} />
-            <p>{tree === undefined ? "正在读文档…" : "选一篇文档来读"}</p>
-            {tree !== undefined && (
-              <span>文档都放在 {tree.root}，Agent 写的就是普通的 Markdown 文件</span>
-            )}
-          </div>
+          <>
+            <div className="app-drag absolute inset-x-0 top-0 h-12" aria-hidden="true" />
+            <div className="ah-docs-blank">
+              <FileText size={28} strokeWidth={1.5} />
+              <p>{tree === undefined ? "正在读文档…" : "选一篇文档来读"}</p>
+              {tree !== undefined && (
+                <span>文档都放在 {tree.root}，Agent 写的就是普通的 Markdown 文件</span>
+              )}
+            </div>
+          </>
         )}
       </section>
       {menu?.kind === "new" && (
-        <div className="ah-docs-menu" style={{ left: menu.x, top: menu.y }}>
+        <div className="app-no-drag ah-docs-menu" style={{ left: menu.x, top: menu.y }}>
           <button type="button" onClick={() => setAsk({ kind: "new-doc", folder: menu.id })}>
             新建文档
             {menu.id === "" ? "" : `（放在「${menu.id.slice(menu.id.lastIndexOf("/") + 1)}」里）`}
@@ -438,7 +525,7 @@ export function DocsPage() {
         </div>
       )}
       {menu !== undefined && menu.kind !== "new" && (
-        <div className="ah-docs-menu" style={{ left: menu.x, top: menu.y }}>
+        <div className="app-no-drag ah-docs-menu" style={{ left: menu.x, top: menu.y }}>
           <button type="button" onClick={() => setAsk({ kind: "new-doc", folder: menuFolder })}>
             新建文档
           </button>

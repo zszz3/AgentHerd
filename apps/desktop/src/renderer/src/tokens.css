@@ -105,9 +105,9 @@
   --ah-control-xs: 24px;
   --ah-control-sm: 28px;
   --ah-control-md: 32px;
-  /* As narrow as the longest label (「应用连接」, four characters) allows at the owner's font
-     size: paddings, the 18 px icon and its gap, then the label. */
-  --ah-sidebar-width: calc(66px + 52px * var(--ah-font-scale));
+  /* Narrow vertical icon-over-label rail: 72 px at standard size (centered under the macOS
+     traffic lights at x=10..62), growing with the owner's font size so labels never clip. */
+  --ah-sidebar-width: max(72px, calc(28px + 44px * var(--ah-font-scale)));
   --ah-titlebar-height: 48px;
   /* Width of the window controls drawn over the title bar on Windows and Linux (the main
      process sets titleBarOverlay); 0 on macOS, where the traffic lights sit on the left. */
