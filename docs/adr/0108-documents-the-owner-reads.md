@@ -241,3 +241,15 @@ found the line unneeded (「我觉得完全没必要」).
 - Tasks are no longer asked for `by` and `agent`. Old articles keep them; the page ignores them.
   An article the owner makes on the page still gets `by: 你`, so it is not told as an agent's.
 
+## Changed 2026-12-08: the line under the title only says when it changed
+
+With the writer gone the line still read 「写于 … 更新于 … 约 20 分钟读完 6 个版本」. The owner
+wanted only the last change (「就写最新更新时间不就好了」) and could not tell what the version count
+meant (「六个版本又是啥意思」): it counted the Git commits of the file, and the page has no way to
+show them.
+
+- The line shows 「更新于 …」 (the file's last change), the 还在写 mark of a draft and the tags.
+  It no longer shows the written time, the reading time or the number of versions.
+- Tasks are no longer asked for `created`. The folder is still a Git repository and every change
+  is still a commit; this replaces "the article shows how many versions it has" in decision 2.
+

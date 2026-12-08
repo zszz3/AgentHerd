@@ -15,7 +15,6 @@ import {
   foldersOf,
   libraryTree,
   pictureSource,
-  readingText,
   searchDocs,
   slug,
   whenText,
@@ -88,7 +87,6 @@ describe("the 文档 page (ADR 0108)", () => {
     expect(whenText(new Date(2026, 10, 30, 9, 5).toISOString(), now)).toBe("今天 09:05");
     expect(whenText(new Date(2026, 10, 29, 22, 0).toISOString(), now)).toBe("昨天 22:00");
     expect(whenText(new Date(2026, 9, 3).toISOString(), now)).toBe("10-03");
-    expect(readingText(1400)).toBe("约 4 分钟读完");
     expect(embedHtml("<b>x</b>", false)).toContain("ahDocHeight");
   });
 
