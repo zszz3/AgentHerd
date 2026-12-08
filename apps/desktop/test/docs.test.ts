@@ -108,7 +108,8 @@ describe("the 文档 page (ADR 0108)", () => {
   it("names the article a file is, as the library lists it", () => {
     const root = "/u/.agentherd/docs";
     const articles = new Set([`${root}/调研/构建常驻型智能体`]);
-    const hasIndex = (dir: string) => articles.has(dir);
+    // docIdOf joins with the platform's separator; compare with `/` so this runs on Windows too.
+    const hasIndex = (dir: string) => articles.has(dir.replaceAll("\\", "/"));
     expect(docIdOf(`${root}/调研/构建常驻型智能体/index.md`, root, hasIndex)).toBe(
       "调研/构建常驻型智能体",
     );
