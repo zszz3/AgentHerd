@@ -26,6 +26,50 @@ export type BlockKind =
 /** Blocks that hold text, so they can turn into another kind. */
 export const TURNABLE = new Set(["paragraph", "heading", "blockquote", "code_block", "list_item"]);
 
+/** Crepe's picture nodes: a picture on its own line, and one inside a line of text. */
+export const PICTURES = new Set(["image-block", "image"]);
+
+/**
+ * The picture whose drawing starts at `pos` (what `posAtDOM` gives for it), as a block the menu
+ * can act on. ProseMirror may give the position inside the node, so the one before counts too.
+ */
+export function pictureAt(doc: PmNode, pos: number): Block | undefined {
+  for (const at of [pos, pos - 1]) {
+    if (at < 0 || at >= doc.content.size) continue;
+    const node = doc.nodeAt(at);
+    if (node !== null && PICTURES.has(node.type.name)) return { pos: at, node };
+  }
+  return undefined;
+}
+
+/**
+ * Puts a picture on the clipboard as PNG, from the <img> that draws it, so it pastes into a chat
+ * or another document as a picture. Pictures are drawn from data URLs, so the canvas is never
+ * tainted. False when the picture has no size yet or the clipboard refused it.
+ */
+export async function copyPicture(img: HTMLImageElement): Promise<boolean> {
+  try {
+    await img.decode();
+  } catch {
+    // A picture that cannot be decoded has no size: it is caught below.
+  }
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  if (width === 0 || height === 0) return false;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.drawImage(img, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+  if (blob === null) return false;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function kindOf(view: EditorView, block: Block): BlockKind | undefined {
   const { node } = block;
   switch (node.type.name) {

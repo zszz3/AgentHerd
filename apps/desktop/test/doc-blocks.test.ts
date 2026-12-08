@@ -8,6 +8,7 @@ import {
   duplicateBlock,
   insertBelow,
   kindOf,
+  pictureAt,
   turnInto,
 } from "../src/renderer/src/doc-blocks";
 
@@ -22,6 +23,8 @@ const schema = new Schema({
     bullet_list: { group: "block", content: "list_item+" },
     ordered_list: { group: "block", content: "list_item+", attrs: { order: { default: 1 } } },
     list_item: { content: "paragraph block*", attrs: { checked: { default: null } } },
+    "image-block": { group: "block", atom: true, attrs: { src: { default: "" } } },
+    image: { group: "inline", inline: true, atom: true, attrs: { src: { default: "" } } },
     text: { group: "inline" },
   },
 });
@@ -136,5 +139,25 @@ describe("block menu commands", () => {
     expect(view.state.selection.$from.node(-1).type).toBe(n.list_item);
     deleteBlock(view, top(view, 1));
     expect(shape(view)).toEqual(["paragraph:keep", "bullet_list:[x]todo|[ ]"]);
+  });
+});
+
+describe("the picture menu (ADR 0108)", () => {
+  it("finds the picture a right-click lands on, on its own line or inside text", () => {
+    const pic = n["image-block"].create({ src: "./images/a.png" });
+    const line = n.paragraph.create(null, [
+      schema.text("see "),
+      n.image.create({ src: "./images/b.png" }),
+    ]);
+    const doc = n.doc.create(null, [p("intro"), pic, line]);
+    const at = p("intro").nodeSize;
+    expect(pictureAt(doc, at)).toEqual({ pos: at, node: pic });
+    // ProseMirror may name the position just inside the picture.
+    expect(pictureAt(doc, at + 1)?.pos).toBe(at);
+    const inline = at + pic.nodeSize + 1 + "see ".length;
+    expect(pictureAt(doc, inline)?.node.attrs.src).toBe("./images/b.png");
+    // Text is not a picture.
+    expect(pictureAt(doc, 1)).toBeUndefined();
+    expect(pictureAt(doc, doc.content.size)).toBeUndefined();
   });
 });
