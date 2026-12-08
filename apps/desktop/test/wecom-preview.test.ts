@@ -48,7 +48,7 @@ it("renders the active QR as an image and offers cancellation without showing cr
   });
   expect(html).toMatch(/<img[^>]*alt="企业微信登录二维码"/);
   expect(html).toContain("取消登录");
-  expect(html).toContain("写入操作须在飞书审批");
+  expect(html).toContain("要先问你的操作，会在飞书等你确认");
   expect(html).not.toMatch(/<input|复制/);
 });
 
