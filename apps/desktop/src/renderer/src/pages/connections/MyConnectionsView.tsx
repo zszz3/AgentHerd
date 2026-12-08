@@ -11,13 +11,22 @@ function ConnectionListRow({
   busyKey,
   onOpen,
   onQuickAction,
+  onDisconnect,
 }: {
   item: MyConnectionItem;
   busyKey: string | undefined;
   onOpen: (target: DrawerTarget) => void;
   onQuickAction: (item: MyConnectionItem, nextChecked?: boolean) => void;
+  onDisconnect: (item: MyConnectionItem) => void;
 }) {
   const busy = busyKey === item.key;
+
+  // Every connection can be turned off from its row, not only from the drawer behind 管理.
+  const disconnect = item.disconnectable === true && (
+    <Button variant="ghost" size="sm" disabled={busy} onClick={() => onDisconnect(item)}>
+      断开
+    </Button>
+  );
 
   const renderAction = () => {
     switch (item.quickAction) {
@@ -45,6 +54,7 @@ function ConnectionListRow({
         );
       case "toggle-westock":
       case "toggle-plugin":
+      case "toggle-feeds":
         return (
           <>
             <Switch
@@ -91,7 +101,10 @@ function ConnectionListRow({
           <div className="mt-0.5 truncate text-ink-muted text-xs">{item.subtitle}</div>
         </div>
       </button>
-      <div className="flex shrink-0 items-center gap-2">{renderAction()}</div>
+      <div className="flex shrink-0 items-center gap-2">
+        {disconnect}
+        {renderAction()}
+      </div>
     </div>
   );
 }
@@ -103,6 +116,7 @@ export function MyConnectionsView({
   busyKey,
   onOpen,
   onQuickAction,
+  onDisconnect,
   onBrowse,
 }: {
   attention: readonly MyConnectionItem[];
@@ -111,6 +125,7 @@ export function MyConnectionsView({
   busyKey: string | undefined;
   onOpen: (target: DrawerTarget) => void;
   onQuickAction: (item: MyConnectionItem, nextChecked?: boolean) => void;
+  onDisconnect: (item: MyConnectionItem) => void;
   onBrowse: () => void;
 }) {
   return (
@@ -136,6 +151,7 @@ export function MyConnectionsView({
                       busyKey={busyKey}
                       onOpen={onOpen}
                       onQuickAction={onQuickAction}
+                      onDisconnect={onDisconnect}
                     />
                   ))}
                 </div>
@@ -157,6 +173,7 @@ export function MyConnectionsView({
                       busyKey={busyKey}
                       onOpen={onOpen}
                       onQuickAction={onQuickAction}
+                      onDisconnect={onDisconnect}
                     />
                   ))}
                 </div>

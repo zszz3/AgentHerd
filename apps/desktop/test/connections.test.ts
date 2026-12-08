@@ -144,6 +144,48 @@ describe("connections workspace helpers", () => {
     expect(res.active.map((i) => i.name)).not.toContain("Gmail");
   });
 
+  it("lets the owner turn off every connection from its row in 我的连接", () => {
+    const snap: ConnectionsSnapshot = {
+      ...baseSnap,
+      wecom: { state: "connected", capabilities: [] },
+      obsidianVault: "/Users/me/Vault",
+      danjuan: { available: true, accepted: true, enabled: true, state: "signed-out" },
+      apps: {
+        hasKey: true,
+        apps: [
+          { slug: "notion", name: "Notion", connected: true, connecting: false },
+          { slug: "gmail", name: "Gmail", connected: false, connecting: true },
+        ],
+      },
+      plugins: [{ ...samplePlugin, keys: [] }],
+    };
+    const res = buildMyConnections(snap);
+    const rows = [...res.attention, ...res.active];
+    const off = (name: string) => rows.find((i) => i.name === name)?.disconnectable === true;
+    // 断开 on rows that sign in, whether they work or ran out.
+    for (const name of ["飞书", "小红书", "知乎", "企业微信", "Obsidian", "雪球基金", "Notion"]) {
+      expect(off(name), name).toBe(true);
+    }
+    // A pending Composio sign-in has no account to drop yet.
+    expect(off("Gmail")).toBe(false);
+    // Switch rows turn off through the switch, 公开资讯 included.
+    expect(off("腾讯自选股")).toBe(false);
+    expect(off("github")).toBe(false);
+    const feeds = res.active.find((i) => i.name === "公开资讯");
+    expect(feeds?.quickAction).toBe("toggle-feeds");
+    expect(feeds?.checked).toBe(true);
+  });
+
+  it("keeps 飞书 errors on 重新扫码 only, since signing out would not clear them", () => {
+    const res = buildMyConnections({
+      ...baseSnap,
+      lark: { state: "failed", problem: "lark-cli 出错" },
+    });
+    const lark = res.attention.find((i) => i.name === "飞书");
+    expect(lark?.quickAction).toBe("reconnect-lark");
+    expect(lark?.disconnectable).not.toBe(true);
+  });
+
   it("returns featured cloud apps before Composio key is set and merges live + remote search after", () => {
     const featured = composioAppsList(appsNoKey, undefined);
     expect(featured.map((a) => a.slug)).toContain("notion");

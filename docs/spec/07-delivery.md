@@ -51,6 +51,7 @@ Each milestone is split into plans under [`plans/`](../../plans/README.md).
 | E2E-DUPLICATE-ACTION | Owner taps Allow twice; the decision is applied once | M1 | `packages/core/test/e2e/approval.e2e.test.ts` |
 | E2E-APP-SEARCH | In app connections, typing filters names/slugs immediately; unrelated Composio matches, late replies and connection events do not bring back nonmatching apps; clearing restores the default list before the remote refresh answers | M2 | `apps/desktop/test/apps-search.test.ts`, `packages/host/test/apps.test.ts` |
 | E2E-APP-BATCHES | App lists show five rows, connected first; show-more reveals five without fetching, disappears at the end; changing or clearing search resets to five | M2 | `apps/desktop/test/apps-search.test.ts` |
+| E2E-MY-CONNECTIONS-OFF | In 我的连接 every row that signs in, working or under 需要处理, has 「断开」 (a working one asks first) and leaves the list after it; 腾讯自选股, 公开资讯 and plugins turn off by their switch; a 飞书 error keeps only 重新扫码 and a Composio app still signing in has no 断开 (spec 09 §3i) | M2 | `apps/desktop/test/connections.test.ts` |
 | E2E-EXPORT-NARROW | A rule the target cannot express exactly is exported narrower or skipped, never wider, and shows its export status | M3 | |
 | E2E-EXPORT-REMOVE | `remove` restores the agent config byte-for-byte except for content the user added | M3 | |
 | E2E-ALWAYS-RULE | Owner taps "Always do this"; the next equal request is allowed by rule in `assist` mode | M3 | |

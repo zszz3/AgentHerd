@@ -374,6 +374,25 @@ transfer or DingTalk control channel; the Herder reads through the catalog (`too
 writes to tasks. For local desktop development, stage the binary with
 `pnpm --filter @agentherd/desktop fetch-dws`; restart the desktop-owned host to pick it up. The macOS bundle includes it. An unstaged build displays 不可用.
 
+## 3i. Turning a connection off from 我的连接
+
+应用连接 → 我的连接 lists the connections in use, under 需要处理 (sign-in ran out or failed) and
+已启用. The owner can turn each one off from its row, without opening the drawer behind 管理:
+
+- Rows that sign in show 「断开」: 小红书 and 知乎 (`socialLogout`, then `disableSocial`), 飞书
+  (`logoutLark`), 雪球基金 (`logoutDanjuan`), 企业微信 (`disconnectWecom`), 钉钉
+  (`disconnectDingTalk`), Obsidian (clears `obsidianVault`) and connected Composio apps
+  (`disconnectApp`). These are the same calls as the drawer buttons.
+- On a working row 断开 asks for confirmation first, since getting it back needs a new sign-in.
+  On a 需要处理 row it does not ask: the connection already does not work.
+- 腾讯自选股, 公开资讯 and plugins have a switch instead. The 公开资讯 switch turns every source
+  off; the drawer still turns single sources on and off.
+- A 飞书 error comes from `lark-cli auth status` itself, so signing out would not clear it. That
+  row keeps only 重新扫码. A Composio app still waiting for its browser sign-in has no account to
+  drop, so it has no 断开 either.
+
+After 断开 the connection leaves the list; it can be turned on again from 发现与扩展.
+
 ## 4. Failure behavior
 
 | Case | Behavior |

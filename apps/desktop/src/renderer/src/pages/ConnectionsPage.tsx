@@ -336,6 +336,16 @@ export function ConnectionsPage() {
             if (next !== undefined) useApp.setState({ plugins: next });
           }
           break;
+        case "toggle-feeds": {
+          const on = nextChecked === true;
+          for (const feed of useApp.getState().feeds ?? []) {
+            if (feed.on === on) continue;
+            const next = await call((h) => h.setFeed(feed.source, on));
+            if (next === undefined) break;
+            useApp.setState({ feeds: next });
+          }
+          break;
+        }
         default:
           setDrawer(item.target);
       }
@@ -343,6 +353,65 @@ export function ConnectionsPage() {
       setBusyKey(undefined);
     }
   }, []);
+
+  // Same steps as 断开 / 退出登录 / 清除路径 in the drawers: the connection is turned off and
+  // leaves 我的连接. A working connection asks first, since getting it back needs a new sign-in.
+  const handleDisconnect = useCallback(
+    async (item: MyConnectionItem) => {
+      if (!item.attention && !window.confirm(`断开${item.name}？之后要重新连接才能再用。`)) return;
+      setBusyKey(item.key);
+      try {
+        switch (item.target.kind) {
+          case "social": {
+            const platform = item.target.platform;
+            await call((h) => h.socialLogout(platform));
+            const next = await call((h) => h.disableSocial(platform));
+            if (next === undefined) return;
+            useApp.setState({ socials: next });
+            break;
+          }
+          case "lark": {
+            const next = await call((h) => h.logoutLark());
+            if (next === undefined) return;
+            useApp.setState({ lark: next });
+            break;
+          }
+          case "danjuan": {
+            const next = await call((h) => h.logoutDanjuan());
+            if (next === undefined) return;
+            useApp.setState({ danjuan: next });
+            break;
+          }
+          case "wecom":
+            // runWecom and runDingTalk show their own errors; a failed reset stays listed.
+            await runWecom((h) => h.disconnectWecom(), "无法断开企业微信连接，请重试。");
+            return;
+          case "dingtalk":
+            await runDingTalk((h) => h.disconnectDingTalk());
+            return;
+          case "obsidian": {
+            const status = await call((h) => h.updateSettings({ obsidianVault: "" }));
+            if (status === undefined) return;
+            useApp.setState({ status });
+            break;
+          }
+          case "composio": {
+            const slug = item.target.slug;
+            const next = await call((h) => h.disconnectApp(slug));
+            if (next === undefined) return;
+            useApp.setState({ apps: next });
+            break;
+          }
+          default:
+            return;
+        }
+        useApp.getState().toast(`已断开${item.name}`, "info");
+      } finally {
+        setBusyKey(undefined);
+      }
+    },
+    [runWecom, runDingTalk],
+  );
 
   const handleDirectoryConnect = useCallback(
     (entry: DirectoryEntry) => {
@@ -413,6 +482,7 @@ export function ConnectionsPage() {
           busyKey={busyKey}
           onOpen={setDrawer}
           onQuickAction={(item, checked) => void handleQuickAction(item, checked)}
+          onDisconnect={(item) => void handleDisconnect(item)}
           onBrowse={() => setMode("discover")}
         />
       ) : (
