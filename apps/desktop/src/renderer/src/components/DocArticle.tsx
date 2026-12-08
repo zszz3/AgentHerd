@@ -20,7 +20,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { docTarget, embedHtml, readingText, slug, whenText } from "../docs";
+import { pictureAt } from "../doc-blocks";
+import { docTarget, embedHtml, pictureSource, readingText, slug, whenText } from "../docs";
 import { errorText, host } from "../store";
 import { type Block, BlockMenu } from "./DocBlockMenu";
 
@@ -91,6 +92,9 @@ function useDark(): boolean {
   return dark;
 }
 
+/** The grey cards drawn so far, so the picture menu does not offer to copy one as the picture. */
+const notePictures = new Set<string>();
+
 /** A grey card with a line of text, shown where a picture cannot be. */
 function notePicture(text: string, dark: boolean): string {
   const shown = text.length > 60 ? `${text.slice(0, 59)}…` : text;
@@ -98,7 +102,15 @@ function notePicture(text: string, dark: boolean): string {
   const fill = dark ? "#2a2a2c" : "#f0f0f2";
   const ink = dark ? "#9a9aa0" : "#6b6b70";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="88"><rect width="560" height="88" rx="8" fill="${fill}"/><text x="280" y="49" text-anchor="middle" font-family="-apple-system,PingFang SC,sans-serif" font-size="14" fill="${ink}">${safe}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  notePictures.add(url);
+  return url;
+}
+
+/** Whether an <img> on the page shows its picture, not a grey card saying it cannot. */
+function showsPicture(img: HTMLImageElement): boolean {
+  const src = img.getAttribute("src") ?? "";
+  return src !== "" && !notePictures.has(src) && img.complete && img.naturalWidth > 0;
 }
 
 /**
@@ -483,6 +495,25 @@ export function DocArticle({
         sel instanceof NodeSelection ? { pos: sel.from, node: sel.node } : handleBlock.current;
       if (block !== undefined) setMenu({ block, anchor: target.getBoundingClientRect() });
     };
+    // A right-click on a picture opens its menu there (copy the picture, its address), as in
+    // Feishu. The window has no menu of its own, so without this a picture could not be copied.
+    const onContext = (e: MouseEvent) => {
+      const shown = (e.target as Element | null)?.closest?.(
+        ".milkdown-image-block, .milkdown-image-inline",
+      );
+      const v = view.current;
+      if (!shown || v === undefined) return;
+      let block: Block | undefined;
+      try {
+        block = pictureAt(v.state.doc, v.posAtDOM(shown, 0));
+      } catch {
+        return;
+      }
+      if (block === undefined) return;
+      e.preventDefault();
+      v.dispatch(v.state.tr.setSelection(NodeSelection.create(v.state.doc, block.pos)));
+      setMenu({ block, anchor: new DOMRect(e.clientX, e.clientY, 0, 0) });
+    };
     // A double click on a drawing shows its code.
     const onDouble = (e: MouseEvent) => {
       const target = e.target as Element | null;
@@ -498,6 +529,7 @@ export function DocArticle({
       if (target?.closest?.(".milkdown-code-block")) pointAt(view.current, e.clientX, e.clientY);
     };
     el.addEventListener("click", onHandle);
+    el.addEventListener("contextmenu", onContext);
     el.addEventListener("dblclick", onDouble);
     el.addEventListener("pointermove", onMove, true);
     void editor.create().then(() => {
@@ -513,6 +545,7 @@ export function DocArticle({
       live = false;
       frames.stop();
       el.removeEventListener("click", onHandle);
+      el.removeEventListener("contextmenu", onContext);
       el.removeEventListener("dblclick", onDouble);
       el.removeEventListener("pointermove", onMove, true);
       view.current = undefined;
@@ -794,6 +827,10 @@ export function DocArticle({
           view={view.current}
           block={menu.block}
           anchor={menu.anchor}
+          picture={{
+            source: (src) => pictureSource(src, latest.current.base, root),
+            shows: showsPicture,
+          }}
           onClose={closeMenu}
         />
       )}

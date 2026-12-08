@@ -14,6 +14,7 @@ import {
   fitDocsSide,
   foldersOf,
   libraryTree,
+  pictureSource,
   readingText,
   searchDocs,
   slug,
@@ -62,6 +63,23 @@ describe("the 文档 page (ADR 0108)", () => {
     expect(docTarget("#先做这两个", base, root)).toEqual({ kind: "anchor", id: "先做这两个" });
     expect(docTarget("javascript:alert(1)", base, root)).toBeUndefined();
     expect(slug("先做 这两个!")).toBe("先做-这两个");
+  });
+
+  it("gives a picture's menu the file beside the article or the web address", () => {
+    const root = "/u/.agentherd/docs";
+    const base = `${root}/AI-Agent/野心`;
+    expect(pictureSource("./images/img03.jpg", base, root)).toEqual({
+      kind: "file",
+      path: `${base}/images/img03.jpg`,
+    });
+    expect(pictureSource("https://x.com/a.png", base, root)).toEqual({
+      kind: "web",
+      url: "https://x.com/a.png",
+    });
+    // No address to show or copy for data URLs, mail links or other schemes.
+    expect(pictureSource("data:image/png;base64,AAAA", base, root)).toBeUndefined();
+    expect(pictureSource("mailto:a@b.c", base, root)).toBeUndefined();
+    expect(pictureSource("javascript:alert(1)", base, root)).toBeUndefined();
   });
 
   it("writes times and reading time the owner reads", () => {

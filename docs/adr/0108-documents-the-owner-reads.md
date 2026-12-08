@@ -208,3 +208,22 @@ real path is an article in `~/.agentherd/docs` (`<folder>/<title>/index.md` or a
 article selected (`app:open-doc` with the article's id; the page keeps the id until it shows).
 Any other file opens in its app or shows in Finder as before (ADR 0073). Tested in
 `apps/desktop/test/docs.test.ts` (which files are articles, and their ids).
+
+## Changed 2026-12-08: a picture can be copied and shows its address
+
+The owner could not copy a picture in an article and could not see where it was
+(「这个图片无法复制，也看不到链接」). The main window has no right-click menu, and the block menu
+had nothing for pictures.
+
+- A right-click on a picture (on its own line or inside text) opens the block menu at the
+  pointer, with the picture picked. The ⋮⋮ handle of a picture opens the same menu.
+- A picture's menu starts with its address as the Markdown writes it (the full path on hover),
+  then 「复制图片」, 「复制图片路径」 (the full path of the file beside the article) or
+  「复制图片链接」 (a web address), 「在 Finder 中显示」 and 「用默认应用打开」 (「在浏览器中打开」 for a web
+  address). The block items follow; a picture inside text has no 创建副本 or 在下方插入一行.
+- 复制图片 puts a PNG on the clipboard, drawn from the picture on the page, so it pastes into a
+  chat or another document as a picture. It is offered only when the picture itself shows, not
+  the grey card for a missing or web picture.
+
+Tested in `apps/desktop/test/doc-blocks.test.ts` (which picture a right-click lands on) and
+`apps/desktop/test/docs.test.ts` (which address a picture's menu offers).

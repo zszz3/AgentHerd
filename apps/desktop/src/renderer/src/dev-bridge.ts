@@ -1718,7 +1718,7 @@ function installFakeBridge(): void {
       pause: () => {},
     },
     docs: {
-      readImage: async () => undefined,
+      readImage: async (path) => (path.includes("missing") ? undefined : fakePicture()),
       readHtml: async () => undefined,
       reveal: () => {},
       open: () => {},

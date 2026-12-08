@@ -1141,6 +1141,16 @@
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
 }
+/* A picture's address, as the Markdown writes it, above its items. */
+.ah-block-menu-where {
+  overflow: hidden;
+  padding: 4px 8px 6px;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--ah-font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ah-block-menu-line {
   height: 1px;
   margin: 6px 2px;
