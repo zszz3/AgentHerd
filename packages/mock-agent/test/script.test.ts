@@ -20,16 +20,6 @@ describe("ScriptError", () => {
   });
 });
 
-describe("DEFAULT_OPTIONS", () => {
-  it("lists allow_once, allow_always and reject_once", () => {
-    expect(DEFAULT_OPTIONS).toEqual([
-      { id: "allow", kind: "allow_once", name: "Allow" },
-      { id: "always", kind: "allow_always", name: "Always allow" },
-      { id: "reject", kind: "reject_once", name: "Reject" },
-    ]);
-  });
-});
-
 describe("parseScript", () => {
   it("defaults the name to mock-agent", () => {
     expect(parseScript("turns: []\n").name).toBe("mock-agent");

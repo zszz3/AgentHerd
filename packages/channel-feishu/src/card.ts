@@ -10,7 +10,7 @@ import type {
   View,
 } from "@agentherd/protocol";
 import { DEFAULT_LOCALE } from "@agentherd/protocol";
-import { hasHerdUi, herdUiPlain } from "@agentherd/protocol/herd-ui";
+import { hasHerdUi } from "@agentherd/protocol/herd-ui";
 import {
   actionRow,
   answerElement,
@@ -344,16 +344,4 @@ export function renderCard(
       return makeCard(undefined, elements);
     }
   }
-}
-
-/**
- * Render a text view as a plain line, e.g. "[label] text". Herd-ui fences are written as
- * Markdown, so a plain message never shows their JSON (ADR 0074).
- */
-export function renderText(view: TextView): string {
-  const text = herdUiPlain(view.text);
-  if (view.taskLabel !== undefined) {
-    return `[${view.taskLabel}] ${text}`;
-  }
-  return text;
 }

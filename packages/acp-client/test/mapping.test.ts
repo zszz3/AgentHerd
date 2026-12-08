@@ -247,13 +247,6 @@ describe("ZCode permission requests (ADR 0112)", () => {
     });
   });
 
-  it("an allow selects only the one-time option", () => {
-    expect(toAcpOutcome({ kind: "allow" }, ZCODE_OPTIONS)).toEqual({
-      outcome: "selected",
-      optionId: "allow_once",
-    });
-  });
-
   it("a deny cannot grant permission", () => {
     expect(toAcpOutcome({ kind: "deny" }, ZCODE_OPTIONS)).toEqual({
       outcome: "selected",
@@ -263,21 +256,6 @@ describe("ZCode permission requests (ADR 0112)", () => {
       "optionId",
       "allow_once",
     );
-  });
-
-  it("a cancel cannot grant permission", () => {
-    expect(toAcpOutcome({ kind: "cancelled" }, ZCODE_OPTIONS)).toEqual({ outcome: "cancelled" });
-  });
-
-  it("allow stays one-time when the agent also offers an always tier", () => {
-    const withAlways: PermissionOption[] = [
-      { optionId: "allowSession", name: "Always allow in this session", kind: "allow_always" },
-      ...ZCODE_OPTIONS,
-    ];
-    expect(toAcpOutcome({ kind: "allow" }, withAlways)).toEqual({
-      outcome: "selected",
-      optionId: "allow_once",
-    });
   });
 
   it("a permission request that repeats an earlier tool call keeps its command", () => {

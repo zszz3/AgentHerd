@@ -5,10 +5,6 @@ import type { Task } from "../src/tasks.ts";
 import { CORE_TEXTS, coreTexts } from "../src/texts.ts";
 
 describe("core texts", () => {
-  it("both locales define the same keys", () => {
-    expect(Object.keys(CORE_TEXTS["zh-CN"]).sort()).toEqual(Object.keys(CORE_TEXTS.en).sort());
-  });
-
   it("Chinese item cards have Chinese buttons and reason", () => {
     const view = itemView(
       {

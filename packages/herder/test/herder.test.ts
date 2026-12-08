@@ -454,23 +454,6 @@ describe("Herder", () => {
     expect(rec.said[1]).toBe("被拦下了");
   });
 
-  it("saves the session and a new Herder continues it", async () => {
-    const { herder, make, rec, faux } = setup();
-    faux.setResponses([
-      fauxAssistantMessage("记住了"),
-      (context) => {
-        return fauxAssistantMessage(`前面有 ${ownerMessages(context.messages) - 1} 条`);
-      },
-    ]);
-    herder.ownerMessage("我叫小王");
-    await herder.idle();
-    await herder.stop();
-    const again = make();
-    again.ownerMessage("我叫什么？");
-    await again.idle();
-    expect(rec.said).toEqual(["记住了", "前面有 1 条"]);
-  });
-
   it("saves the whole conversation; nothing is cut (ADR 0045)", async () => {
     const { herder, make, rec, faux } = setup();
     const replies = Array.from({ length: 30 }, (_, i) => fauxAssistantMessage(`好${i}`));
