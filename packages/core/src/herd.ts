@@ -396,6 +396,20 @@ export class Herd {
     return allTasks(this.ctx);
   }
 
+  /**
+   * Whether a task may still name, in a report not sent yet, a document it wrote: one is starting,
+   * in a turn (an approval in it included) or its report is being written (ADR 0108). The stage
+   * alone does not say it: a `herd_report` makes it done before the turn ends.
+   */
+  busy(): boolean {
+    for (const f of this.ctx.following.values()) {
+      if (f.reporting === true || f.starting === true || f.task.stage === "queued") return true;
+      const state = this.ctx.registry.get(f.task.id)?.state;
+      if (state === "starting" || state === "working" || state === "waiting-approval") return true;
+    }
+    return false;
+  }
+
   /** A task's conversation; `live` is reply text still being written. */
   transcript(taskId: string): { entries: TranscriptEntry[]; live: string } {
     const f = this.ctx.following.get(taskId);

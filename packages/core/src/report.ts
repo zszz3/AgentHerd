@@ -4,6 +4,7 @@
 // automatic decisions; the full reply stays one tap away.
 
 import type { ReportResult, ReportView, Stage } from "@agentherd/protocol";
+import { herdUiFence, splitHerdUi } from "@agentherd/protocol/herd-ui";
 import { cutWords, fitsOwner, OWNER_WORDS_MAX } from "./owner-text.ts";
 import type { Task } from "./tasks.ts";
 import { CORE_TEXTS, type CoreTexts } from "./texts.ts";
@@ -22,6 +23,43 @@ export function summaryPrompt(maxWords: number, texts: CoreTexts = CORE_TEXTS.en
 /** The note added before the owner's words in the first prompt of a session. */
 export function replyHint(hintChars: number, texts: CoreTexts = CORE_TEXTS.en): string {
   return texts.replyHint(hintChars);
+}
+
+/** A file shown on a task's report with an 打开 button: a document it finished (ADR 0108). */
+export interface ReportFile {
+  /** Full path. */
+  path: string;
+  title: string;
+  desc?: string;
+}
+
+/** Paths of the herd-ui `file` items already in a text. */
+function filePaths(text: string): Set<string> {
+  const paths = new Set<string>();
+  for (const part of splitHerdUi(text)) {
+    if (part.kind !== "ui") continue;
+    for (const node of part.spec.items) if (node.type === "file") paths.add(node.path);
+  }
+  return paths;
+}
+
+/**
+ * The report body with the files as one herd-ui fence of `file` items at the end, leaving out
+ * files the body already shows as a `file` item (the Herder may have put one in its words).
+ */
+export function withFiles(body: string, files: readonly ReportFile[]): string {
+  const shown = filePaths(body);
+  const items = files
+    .filter((f) => !shown.has(f.path))
+    .map((f) => ({
+      type: "file" as const,
+      path: f.path,
+      title: f.title,
+      ...(f.desc === undefined ? {} : { desc: f.desc }),
+    }));
+  if (items.length === 0) return body;
+  const fence = herdUiFence({ items });
+  return body.trim() === "" ? fence : `${body.trimEnd()}\n\n${fence}`;
 }
 
 /** Answer of the summary turn. */

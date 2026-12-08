@@ -257,19 +257,6 @@ export function reportHead(view: ReportView): {
   }
 }
 
-/** Longer bodies are folded behind 展开全部, as in Feishu. */
-export const FOLD_CHARS = 400;
-
-/** The start of a long body, cut at a line end after half of `FOLD_CHARS` when there is one. */
-export function foldBody(body: string): { head: string; folded: boolean } {
-  if (body.length <= FOLD_CHARS) return { head: body, folded: false };
-  const cutAt = body.lastIndexOf("\n", FOLD_CHARS);
-  return {
-    head: body.slice(0, cutAt > FOLD_CHARS / 2 ? cutAt : FOLD_CHARS).trimEnd(),
-    folded: true,
-  };
-}
-
 /** A reply longer than this is folded behind 「展开全文」. */
 export const FOLD_LINES = 12;
 export const FOLD_TEXT = 600;

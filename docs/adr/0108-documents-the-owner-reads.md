@@ -48,7 +48,7 @@ out (「太丑了」).
    Herder's conversation without a model call: 「📄 文档写好了：「title」」, its conclusion, and
    the file as a herd-ui `file` item, so the pet shows an 打开 button and Feishu shows the path.
    Articles already there when the app starts, the owner's own, and renames or moves are not
-   told.
+   told. *Changed 2026-12-08:* see "a task's article is told on its report" below.
 5. **Files beside an article are read by main, only inside the docs folder.** The page cannot
    read the disk; main serves pictures (png, jpeg, gif, webp, svg as data URLs, at most 10 MB)
    and HTML files (at most 2 MB) whose real path is inside `~/.agentherd/docs`, and opens or
@@ -176,3 +176,24 @@ The causes, and what changed:
   into a list next to a list of the same kind joins it. While the menu is open the block is
   picked; a key that types first puts the caret at the end of the block, so typing never
   replaces it.
+
+## Changed 2026-12-08: a task's article is told on its report
+
+A task wrote an article and the pet showed it twice: 「📄 文档写好了」 from the docs watcher, then
+the task's report, which named the same file. The owner: 「合并成一条。如果文档是一个还在跑的任务写的，
+先不发「文档写好了」，等这个任务的报告出来时，在代码里把这个文件附到报告卡片上。没有任务对应的文档照旧马上通知。」
+
+- While a task may still report (it is starting, in a turn, waiting on an approval, or its report
+  is being written: `Herd.busy()`), a finished article is held, not told (`packages/host/src/doc-hold.ts`).
+- When a report goes to the owner, the host looks for finished articles whose path the agent's
+  reply or the report names (`~/` allowed) and the report gets one herd-ui `file` item per
+  article (`withFiles` in `packages/core/src/report.ts`), so the pet shows 打开 and Feishu the
+  path. Those articles count as told.
+- Held articles no report named are told as before once no task is busy at two looks in a row
+  (1.5 s apart), so the gap between a turn's end and its report does not count as idle.
+- Articles written while no task runs are told at once, as before.
+- The pet draws a report's body like a Herder reply (`ReplyBody`), so the item is a button, not
+  raw JSON (ADR 0072).
+
+Tests: `packages/core/test/e2e/report-files.e2e.test.ts`, `packages/core/test/report.test.ts`,
+`packages/host/test/docs.test.ts`, `packages/host/test/doc-hold.test.ts`.

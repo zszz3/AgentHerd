@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReportBody, SummaryAnswer } from "../src/report.ts";
-import { formatDuration, replyHint, reportBody, reportView, summaryPrompt } from "../src/report.ts";
+import {
+  formatDuration,
+  replyHint,
+  reportBody,
+  reportView,
+  summaryPrompt,
+  withFiles,
+} from "../src/report.ts";
 import type { Task } from "../src/tasks.ts";
 
 function task(over: Partial<Task> = {}): Task {
@@ -167,5 +174,28 @@ describe("reportView", () => {
     expect("fullReply" in reportView(task(), body, now)).toBe(false);
     const withFull = reportView(task(), { body: "b", summarized: true, fullReply: "full" }, now);
     expect(withFull.fullReply).toBe("full");
+  });
+});
+
+describe("withFiles (ADR 0108)", () => {
+  const doc = { path: "/d/a/index.md", title: "A", desc: "在 App 的「文档」页也能看" };
+
+  it("adds the files as one herd-ui fence of file items after the body", () => {
+    expect(withFiles("写好了", [doc, { path: "/d/b.md", title: "B" }])).toBe(
+      `写好了\n\n\`\`\`herd-ui\n${JSON.stringify({
+        items: [
+          { type: "file", ...doc },
+          { type: "file", path: "/d/b.md", title: "B" },
+        ],
+      })}\n\`\`\``,
+    );
+    expect(withFiles("写好了", [])).toBe("写好了");
+  });
+
+  it("leaves out a file the body already shows as a file item", () => {
+    const body = `写好了\n\n\`\`\`herd-ui\n{"items":[{"type":"file","path":"/d/a/index.md","title":"A"}]}\n\`\`\`\n\n要不要同步到飞书？`;
+    expect(withFiles(body, [doc])).toBe(body);
+    // A path only named in the words still gets its item.
+    expect(withFiles("在 /d/a/index.md", [doc])).toContain('"type":"file"');
   });
 });

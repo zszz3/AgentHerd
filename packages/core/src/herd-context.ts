@@ -32,6 +32,7 @@ import type { AppTools, HerdReport, McpGateway } from "./mcp-gateway.ts";
 import type { Completer, Embedder } from "./memory-store.ts";
 import type { Outbox } from "./outbox.ts";
 import type { Registry } from "./registry.ts";
+import type { ReportFile } from "./report.ts";
 import type { SocialSource } from "./social-watch.ts";
 import type { SourceHealth } from "./source-health.ts";
 import type { Store } from "./store.ts";
@@ -72,6 +73,12 @@ export interface HerdOptions {
   store?: Store;
   /** Words in a report body (ADR 0049); default OWNER_WORDS_MAX. */
   reportMaxWords?: number;
+  /**
+   * Documents a task finished and names in `text` (its reply and the report's words), shown on
+   * its report as herd-ui `file` items, so the owner hears about them once (ADR 0108). Called
+   * only when the report goes to the owner; the host counts what it returns as told.
+   */
+  reportFiles?: (text: string) => ReportFile[];
   replyHintChars?: number;
   watchdogSeconds?: number;
   maxQuietMinutes?: number;
@@ -220,6 +227,8 @@ export interface Following {
   starting?: boolean;
   /** Set while an ended task is being started again. */
   reopening?: Promise<void>;
+  /** Set while the report of a turn is being written and sent (the Herder may take a while). */
+  reporting?: boolean;
   /** The agent's last `herd_report` in the current turn. */
   report?: HerdReport;
   /** Tool calls of the turn when `report` came: later calls mean the agent went on working. */
