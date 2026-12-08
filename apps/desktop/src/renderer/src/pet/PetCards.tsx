@@ -12,7 +12,6 @@ import {
   clockOf,
   cut,
   elapsedOf,
-  foldBody,
   reportHead,
   runnerOf,
   stepOf,
@@ -97,21 +96,6 @@ function Buttons(props: {
   );
 }
 
-function Body(props: { text: string }) {
-  const [all, setAll] = useState(false);
-  const { head, folded } = foldBody(props.text);
-  return (
-    <>
-      <PetMarkdown text={all || !folded ? props.text : `${head}…`} />
-      {folded && (
-        <button type="button" className="pet-fold-btn" onClick={() => setAll((x) => !x)}>
-          {all ? "收起" : "展开全部"}
-        </button>
-      )}
-    </>
-  );
-}
-
 function Code(props: { text: string }) {
   return props.text === "" ? null : <pre className="pet-code">{props.text}</pre>;
 }
@@ -176,7 +160,8 @@ export function CardView(props: { card: PetCard; actions: Actions }) {
       const { icon, tone } = reportHead(view);
       return (
         <Shell tone={tone} head={`${icon} ${view.title}`} sub={view.subtitle} at={card.at}>
-          <Body text={view.body} />
+          {/* The Herder's words, with the herd-ui fences in them drawn (a document's 打开). */}
+          <ReplyBody text={view.body} openFile={actions.openFile} />
           {view.fullReply !== undefined && (
             <Fold
               label={view.fullReplyBy === undefined ? "完整回复" : `${view.fullReplyBy} 的原话`}

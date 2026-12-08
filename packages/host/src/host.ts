@@ -30,6 +30,7 @@ import {
   profileField,
   putService,
   RESIDENT_CAPS,
+  type ReportFile,
   removeService,
   runGh,
   type SecretStore,
@@ -159,7 +160,8 @@ import { Danjuan, type DanjuanBrowser } from "./danjuan.ts";
 import { DingTalkAccount } from "./dingtalk-account.ts";
 import { type DingTalkCliPort, dingtalkCli } from "./dingtalk-cli.ts";
 import { dingtalkCapabilities, dingtalkTools } from "./dingtalk-tools.ts";
-import { Docs, docReadyText } from "./docs.ts";
+import { DocHold } from "./doc-hold.ts";
+import { DOC_FILE_DESC, Docs, docReadyText } from "./docs.ts";
 import { LocalEmbedder } from "./embedder.ts";
 import { FEED_NAMES, Feeds } from "./feeds.ts";
 import {
@@ -317,6 +319,11 @@ export class Host implements HostApi {
   private readonly pluginList: PluginStore;
   /** Articles in ~/.agentherd/docs (ADR 0108). */
   private readonly docList: Docs;
+  /** Finished articles waiting for the report of the task that may have written them (ADR 0108). */
+  private readonly docHold = new DocHold({
+    busy: () => this.herd?.busy() === true,
+    tell: (docs) => void this.tellDocs(docs),
+  });
   private readonly wecomApps: WecomAccount;
   private readonly dingTalkAccount: DingTalkAccount | undefined;
   /** The Herder's guess at the owner's next message, and when it came (ADR 0084). */
@@ -387,7 +394,7 @@ export class Host implements HostApi {
       pinned: () => this.config().docsPinned ?? [],
       setPinned: (ids) => writeConfig(this.opts.home, { ...this.config(), docsPinned: ids }),
       changed: () => this.emit({ topic: "docs", data: this.docList.tree() }),
-      finished: (docs) => void this.tellDocs(docs),
+      finished: (docs) => this.docHold.finished(docs),
       log: (line) => this.log(line),
     });
     this.wecomApps = new WecomAccount(opts.wecomCli ?? new WecomCli(join(opts.home, "wecom-cli")));
@@ -509,7 +516,10 @@ export class Host implements HostApi {
 
   // ------------------------------------------------------------ documents (ADR 0108)
 
-  /** An agent finished an article: the owner hears it in the Herder's conversation (ADR 0108). */
+  /**
+   * An agent finished an article: the owner hears it in the Herder's conversation (ADR 0108).
+   * While a task may still report it, it waits: the report shows it, so it is told once.
+   */
   private async tellDocs(docs: DocEntry[]): Promise<void> {
     for (const doc of docs) {
       try {
@@ -518,6 +528,17 @@ export class Host implements HostApi {
         this.log(`[docs] could not tell about ${doc.id}: ${(err as Error).message}`);
       }
     }
+  }
+
+  /** The finished articles a task's report names: shown on the report, not told apart (ADR 0108). */
+  private reportFiles(text: string): ReportFile[] {
+    const docs = this.docList.named(text);
+    this.docHold.shown(docs.map((d) => d.id));
+    return docs.map((doc) => ({
+      path: this.docList.pathOf(doc.id),
+      title: doc.title,
+      desc: DOC_FILE_DESC,
+    }));
   }
 
   docs(): DocsTree {
@@ -1027,6 +1048,7 @@ export class Host implements HostApi {
     this.danjuanCli.stop();
     this.pluginList.stopAll();
     this.docList.stop();
+    this.docHold.stop();
     this.wecomApps.close();
     this.setupRun++;
     await this.dingTalkAccount?.stop();
@@ -1096,6 +1118,7 @@ export class Host implements HostApi {
         call: (name: string, args: unknown) => this.pluginList.herderCall(name, args),
         skill: (name: string) => this.pluginList.skillText(name),
       },
+      reportFiles: (text: string) => this.reportFiles(text),
       herderTurnAdded: () => {
         // Anything said makes the last guess stale (ADR 0084).
         this.petSuggestion = undefined;

@@ -224,7 +224,7 @@ export type { PipelineContext, PipelineResult } from "./pipeline.ts";
 export { decide, LEAVES_MAC, PR_TURN } from "./pipeline.ts";
 export type { SessionListener } from "./registry.ts";
 export { Registry } from "./registry.ts";
-export type { ReportBody, ReportBodyOptions, SummaryAnswer } from "./report.ts";
+export type { ReportBody, ReportBodyOptions, ReportFile, SummaryAnswer } from "./report.ts";
 export {
   formatDuration,
   REPLY_HINT_CHARS,
@@ -233,6 +233,7 @@ export {
   reportBody,
   reportView,
   summaryPrompt,
+  withFiles,
 } from "./report.ts";
 export type { Schedule, ScheduleWhen } from "./schedules.ts";
 export { checkWhen, describeWhen, EVERY_HOURS_MAX, EVERY_HOURS_MIN, nextRun } from "./schedules.ts";
