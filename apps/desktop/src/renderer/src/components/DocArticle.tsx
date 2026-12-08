@@ -681,9 +681,9 @@ export function DocArticle({
     });
   };
 
+  // No writer: the library is the owner's alone, and agents filled `by` and `agent` with
+  // guesses (the owner's Feishu name, a model that did not write it).
   const meta = [
-    doc.by,
-    doc.meta.agent,
     doc.created === undefined ? undefined : `写于 ${doc.created}`,
     `更新于 ${whenText(doc.updated)}`,
     readingText(doc.chars),
