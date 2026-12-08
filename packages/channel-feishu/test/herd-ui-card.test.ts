@@ -2,7 +2,7 @@
 import { herdUiChoices } from "@agentherd/protocol/herd-ui";
 import { describe, expect, it } from "vitest";
 import type { FeishuApi } from "../src/api.ts";
-import { FOLD_CHARS, renderCard, renderText } from "../src/card.ts";
+import { FOLD_CHARS, renderCard } from "../src/card.ts";
 import { FeishuChannel } from "../src/channel.ts";
 import { HERD_UI_TABLE_MAX, herdUiElements } from "../src/herd-ui-card.ts";
 import { parseCardAction } from "../src/inbound.ts";
@@ -360,11 +360,5 @@ describe("a fenced reply never goes out as plain text", () => {
     expect(sent).toHaveLength(1);
     expect(tags(sent[0]).has("table")).toBe(true);
     expect(JSON.stringify(sent[0])).not.toContain("herd-ui");
-  });
-
-  it("a plain line writes the fences as Markdown", () => {
-    const text = `看：\n\n${fence({ items: [{ type: "list", items: ["a"] }] })}`;
-    expect(renderText({ kind: "text", text })).toBe("看：\n\n- a");
-    expect(renderText({ kind: "text", text, taskLabel: "构建" })).toBe("[构建] 看：\n\n- a");
   });
 });

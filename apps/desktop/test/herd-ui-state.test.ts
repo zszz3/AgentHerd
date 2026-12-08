@@ -4,6 +4,7 @@ import {
   answersIn,
   choiceStarts,
   FOLD_HEIGHT,
+  fileOpenNote,
   hostOf,
   offersAnswer,
   replyFold,
@@ -122,5 +123,12 @@ describe("small helpers", () => {
 
   it("lays stats out in rows of up to three, four as two by two", () => {
     expect([0, 1, 2, 3, 4, 5, 6].map(statColumns)).toEqual([1, 1, 2, 3, 2, 3, 3]);
+  });
+
+  it("tells the owner when 打开 found no file or no app opened it", () => {
+    expect(fileOpenNote("missing")).toBe("找不到这个文件了，可能已被移走或删除");
+    expect(fileOpenNote("failed")).toBe("没能打开这个文件");
+    expect(fileOpenNote("opened")).toBeUndefined();
+    expect(fileOpenNote("shown")).toBeUndefined();
   });
 });

@@ -208,3 +208,48 @@ real path is an article in `~/.agentherd/docs` (`<folder>/<title>/index.md` or a
 article selected (`app:open-doc` with the article's id; the page keeps the id until it shows).
 Any other file opens in its app or shows in Finder as before (ADR 0073). Tested in
 `apps/desktop/test/docs.test.ts` (which files are articles, and their ids).
+
+## Changed 2026-12-08: a picture can be copied and shows its address
+
+The owner could not copy a picture in an article and could not see where it was
+(「这个图片无法复制，也看不到链接」). The main window has no right-click menu, and the block menu
+had nothing for pictures.
+
+- A right-click on a picture (on its own line or inside text) opens the block menu at the
+  pointer, with the picture picked. The ⋮⋮ handle of a picture opens the same menu.
+- A picture's menu starts with its address as the Markdown writes it (the full path on hover),
+  then 「复制图片」, 「复制图片路径」 (the full path of the file beside the article) or
+  「复制图片链接」 (a web address), 「在 Finder 中显示」 and 「用默认应用打开」 (「在浏览器中打开」 for a web
+  address). The block items follow; a picture inside text has no 创建副本 or 在下方插入一行.
+- 复制图片 puts a PNG on the clipboard, drawn from the picture on the page, so it pastes into a
+  chat or another document as a picture. It is offered only when the picture itself shows, not
+  the grey card for a missing or web picture.
+
+Tested in `apps/desktop/test/doc-blocks.test.ts` (which picture a right-click lands on) and
+`apps/desktop/test/docs.test.ts` (which address a picture's menu offers).
+
+## Changed 2026-12-08: the article does not say who wrote it
+
+The line under an article's title began with `by` and `agent` from its YAML, so an article read
+「<the owner's name> Claude 写于 …」. Both were guesses: a task was told to fill `by` with "who asked or who
+wrote" and the Feishu note gave the owner's name, and the agent named a model that did not write
+it (the article was written by Pi on deepseek-flash). The owner asked why the name was there and
+found the line unneeded (「我觉得完全没必要」).
+
+- The line under the title shows only when the article was written and changed, its reading
+  time and its versions.
+- Tasks are no longer asked for `by` and `agent`. Old articles keep them; the page ignores them.
+  An article the owner makes on the page still gets `by: 你`, so it is not told as an agent's.
+
+## Changed 2026-12-08: the line under the title only says when it changed
+
+With the writer gone the line still read 「写于 … 更新于 … 约 20 分钟读完 6 个版本」. The owner
+wanted only the last change (「就写最新更新时间不就好了」) and could not tell what the version count
+meant (「六个版本又是啥意思」): it counted the Git commits of the file, and the page has no way to
+show them.
+
+- The line shows 「更新于 …」 (the file's last change), the 还在写 mark of a draft and the tags.
+  It no longer shows the written time, the reading time or the number of versions.
+- Tasks are no longer asked for `created`. The folder is still a Git repository and every change
+  is still a commit; this replaces "the article shows how many versions it has" in decision 2.
+

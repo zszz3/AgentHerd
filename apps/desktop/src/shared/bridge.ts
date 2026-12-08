@@ -37,6 +37,12 @@ export function hitPetRegion(
 }
 
 /** The desktop pet window's own calls (ADR 0070); main ignores them from other windows. */
+/**
+ * What 打开 did: opened in its app, shown in Finder, no file there any more, or no app could
+ * open it.
+ */
+export type PetFileOpened = "opened" | "shown" | "missing" | "failed";
+
 export interface PetBridge {
   /** A drag on the figure began; main follows the cursor from here. */
   dragStart(): void;
@@ -65,9 +71,10 @@ export interface PetBridge {
   openApp(taskId?: string): void;
   /**
    * Opens a file a message names, or shows it in Finder when it is not a document (ADR 0073). An
-   * article in the docs folder opens on the main window's 文档 page instead (ADR 0108).
+   * article in the docs folder opens on the main window's 文档 page instead (ADR 0108). Says what
+   * happened.
    */
-  openFile(path: string): void;
+  openFile(path: string): Promise<PetFileOpened>;
   /**
    * A picture the Herder shows, as a data URL; undefined when it is not a picture main will read
    * (ADR 0075). Missing in older builds.

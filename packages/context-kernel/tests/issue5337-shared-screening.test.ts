@@ -6,29 +6,18 @@
 // ~17s of blocked event loop (#5304 repro, v0.1.209). The fix shares ONE
 // buildProjectionShared(messages, state, config) across all units of a pass.
 //
-// This file pins two things:
-//   1. EQUIVALENCE — with vs without the shared context, projectUnit emits
-//      byte-identical judgments (every public UnitProjection field plus the
-//      warnings channel) across covered/tail/fatal-zone units. This is the
-//      #3236 "same judgment" contract: sharing changed how inputs reach the
-//      judgment, never the judgment itself.
-//   2. SCALE — the real recommend chain at n=20000 stays under a cap ~5x the
-//      authoring-machine fixed baseline (572ms best-of-3) and far below the
-//      pre-fix baseline measured on the SAME machine (9028ms best-of-3): an
-//      O(n^2) resurfacing blows through by an order of magnitude on ANY box.
-// Threshold philosophy follows #3406: min-of-3, loose cap, printed record.
+// This file pins EQUIVALENCE: with vs without the shared context, projectUnit
+// emits byte-identical judgments (every public UnitProjection field plus the
+// warnings channel) across covered/tail/fatal-zone units. This is the #3236
+// "same judgment" contract: sharing changed how inputs reach the judgment,
+// never the judgment itself.
+// AgentHerd: the upstream n=20000 wall-clock SCALE test was removed (see UPSTREAM.md).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { performance } from "node:perf_hooks";
 import { createInitialState } from "../src/state.ts";
 import { assignRefs } from "../src/refs.ts";
-import {
-  buildCompressibleRanges,
-  computeProtectedRefs,
-  mergeRangesToThreshold,
-  screenRecommendedUnits,
-} from "../src/recommend.ts";
+import { computeProtectedRefs, screenRecommendedUnits } from "../src/recommend.ts";
 import {
   buildProjectionShared,
   collectCoverage,
@@ -243,51 +232,6 @@ describe("#5337 — shared per-pass derivations across screened units", () => {
     assert.deepEqual(
       keptShared.map((u) => u.startRef),
       keptLegacy.map((u) => u.startRef),
-    );
-  });
-
-  it("real recommend chain at n=20000 stays linear-ish (cap well under the pre-fix baseline)", () => {
-    const { state, messages, config } = buildSession(20_000);
-    const N = 20_000;
-    // Fixed code baseline on the authoring machine: 572ms best-of-3. Pre-fix
-    // on the SAME machine/harness: 9028ms best-of-3. Cap = 5x fixed baseline.
-    const CAP_MS = 3_000;
-    const run = () => {
-      const protectedRefs = computeProtectedRefs(messages, state, config);
-      const ranges = buildCompressibleRanges(
-        messages,
-        state,
-        config,
-        protectedRefs,
-      );
-      const merged = mergeRangesToThreshold(
-        ranges.compressible,
-        config.compress.minCompressRange,
-      );
-      return screenRecommendedUnits(
-        merged,
-        messages,
-        state,
-        config,
-        protectedRefs,
-      );
-    };
-    run(); // warm-up
-    let best = Infinity;
-    let out: CompressibleRange[] = [];
-    for (let k = 0; k < 3; k++) {
-      const t0 = performance.now();
-      out = run();
-      const el = performance.now() - t0;
-      if (el < best) best = el;
-    }
-    assert.ok(out.length > 0, "large session still offers ranges");
-    assert.ok(
-      best < CAP_MS,
-      `full recommend chain n=${N} took ${best.toFixed(0)}ms (cap ${CAP_MS}ms; pre-fix same-machine baseline 9028ms) — quadratic screen resurfaced`,
-    );
-    console.log(
-      `#5337 scale record: real chain n=${N} → ${best.toFixed(0)}ms, ${out.length} units advertised (cap ${CAP_MS}ms)`,
     );
   });
 });

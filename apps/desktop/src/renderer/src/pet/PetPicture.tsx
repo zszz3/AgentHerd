@@ -43,7 +43,7 @@ export function PetPicture({ path, alt }: { path: string; alt: string }) {
       alt={name}
       title={`${name}（点一下用预览打开，右键可复制）`}
       draggable={false}
-      onClick={() => window.agentherd?.pet?.openFile(path)}
+      onClick={() => void window.agentherd?.pet?.openFile(path)}
     />
   );
 }

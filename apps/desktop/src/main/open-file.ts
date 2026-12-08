@@ -4,6 +4,7 @@
 
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
+import type { PetFileOpened } from "../shared/bridge.ts";
 
 /** Kinds that open in a viewer: text, documents, pictures, data. */
 const VIEWABLE = new Set([
@@ -63,6 +64,40 @@ export function fileToOpen(
   const resolved = resolvePetPath(raw, home);
   if (resolved === undefined || !isFile(resolved.path)) return undefined;
   return { path: resolved.path, how: VIEWABLE.has(resolved.ext) ? "open" : "reveal" };
+}
+
+/** What the Mac needs to open a file from the pet. */
+export interface FileOpener {
+  isFile(path: string): boolean;
+  /** Shows an article of the docs folder on the 文档 page (ADR 0108); false for any other file. */
+  openDoc?(path: string): boolean;
+  /** Opens the file in its app; resolves "" or the reason it could not. */
+  openPath(path: string): Promise<string>;
+  reveal(path: string): void;
+}
+
+/**
+ * Opens a file the pet names and says what happened, so the pet can tell the owner instead of
+ * doing nothing: "opened" in its app, "shown" in Finder, "missing" when no file is there (moved
+ * or deleted since the message), "failed" when no app could open it.
+ */
+export async function openFromPet(
+  raw: unknown,
+  mac: FileOpener,
+  home = homedir(),
+): Promise<PetFileOpened> {
+  const file = fileToOpen(raw, (p) => mac.isFile(p), home);
+  if (file === undefined) return "missing";
+  if (file.how === "reveal") {
+    mac.reveal(file.path);
+    return "shown";
+  }
+  if (mac.openDoc?.(file.path) === true) return "opened";
+  try {
+    return (await mac.openPath(file.path)) === "" ? "opened" : "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 /** The pet shows pictures up to this size (ADR 0075); Feishu takes the same. */

@@ -199,13 +199,6 @@ describe("parseCommand", () => {
   });
 
   describe("/relay, /interrupt and /herder", () => {
-    it("parses /relay with a trimmed query", () => {
-      expect(parseCommand("/relay fix the login")).toEqual({
-        kind: "relay",
-        query: "fix the login",
-      });
-    });
-
     it("trims the /relay query", () => {
       expect(parseCommand("/relay   fix the login   ")).toEqual({
         kind: "relay",

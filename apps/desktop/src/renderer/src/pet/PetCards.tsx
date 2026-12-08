@@ -5,6 +5,7 @@
 import type { PetCard, PetCardView, TasksView } from "@agentherd/host/api";
 import { hasHerdUi } from "@agentherd/protocol/herd-ui";
 import { type ReactNode, useState } from "react";
+import type { OpenFile } from "./HerdUi";
 import { ReplyBody } from "./PetConversation";
 import { PetMarkdown } from "./PetMarkdown";
 import {
@@ -33,7 +34,7 @@ interface Actions {
   offline: boolean;
   press(target: string, action: string): void;
   openTask(taskId: string): void;
-  openFile(path: string): void;
+  openFile: OpenFile;
 }
 
 function Shell(props: {

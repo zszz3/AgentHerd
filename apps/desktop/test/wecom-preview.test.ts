@@ -2,20 +2,41 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
+vi.mock("../src/renderer/src/store", () => ({
+  host: vi.fn(),
+  call: vi.fn(),
+  errorText: vi.fn(),
+  useApp: (pick: (s: object) => unknown) => pick({}),
+}));
+
+/** The 应用连接 drawer the owner sees for WeCom. */
 async function renderWecom(view: object) {
-  vi.stubGlobal("window", { location: { hash: "#connections" } });
-  const { WecomRow } = await import("../src/renderer/src/components/WecomSection.js");
+  const { ConnectionDrawer } = await import(
+    "../src/renderer/src/pages/connections/ConnectionDrawer.js"
+  );
   return renderToStaticMarkup(
-    createElement(WecomRow, {
-      view: view as Parameters<typeof WecomRow>[0]["view"],
-      onView: () => {},
+    createElement(ConnectionDrawer, {
+      target: { kind: "wecom" },
+      wecom: view as Parameters<typeof ConnectionDrawer>[0]["wecom"],
+      wecomBusy: false,
+      wecomError: "",
+      onWecomRun: () => {},
+      dingtalk: undefined,
+      dingtalkBusy: false,
+      dingtalkProblem: "",
+      onDingTalkRun: () => {},
+      onOpenSocialModal: () => {},
+      onOpenLarkModal: () => {},
+      onOpenDanjuanModal: () => {},
+      onManageComposioKey: () => {},
+      onClose: () => {},
     }),
   );
 }
 
 it("renders a scan-login button by default", async () => {
   const html = await renderWecom({ state: "disconnected", capabilities: [] });
-  expect(html).toMatch(/<button[^>]*>[^<]*扫码登录<\/button>/);
+  expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*扫码登录<\/button>/);
   expect(html).not.toMatch(/MCP|<input/);
 });
 

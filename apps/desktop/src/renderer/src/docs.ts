@@ -123,6 +123,24 @@ export function docTarget(href: string, base: string, docsRoot: string): DocTarg
   return { kind: "file", path: full };
 }
 
+/** Where a picture of an article is: a file beside it (full path) or a web address. */
+export type PictureSource = { kind: "file"; path: string } | { kind: "web"; url: string };
+
+/**
+ * Where a picture's address in the Markdown points, for the picture menu. Undefined for a data
+ * URL or anything else.
+ */
+export function pictureSource(
+  src: string,
+  base: string,
+  docsRoot: string,
+): PictureSource | undefined {
+  const target = docTarget(src, base, docsRoot);
+  if (target?.kind === "web" && /^https?:\/\//i.test(target.url)) return target;
+  if (target?.kind === "file") return target;
+  return undefined;
+}
+
 /** A heading's anchor: its text, lower case, spaces as dashes. */
 export function slug(text: string): string {
   return text
@@ -148,11 +166,6 @@ export function whenText(iso: string, now = new Date()): string {
   if (days === 1) return `昨天 ${clock}`;
   if (t.getFullYear() === now.getFullYear()) return `${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-}
-
-/** 「约 N 分钟读完」 from the character count (about 400 Chinese characters a minute). */
-export function readingText(chars: number): string {
-  return `约 ${Math.max(1, Math.round(chars / 400))} 分钟读完`;
 }
 
 /** An HTML block drawn in a sandboxed frame: it reports its height to the page. */

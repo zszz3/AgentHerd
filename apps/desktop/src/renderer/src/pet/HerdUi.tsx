@@ -3,7 +3,9 @@
 // answer for the owner while their card is open, as a tap in Feishu does.
 
 import type { HerdUiNode, HerdUiSpec } from "@agentherd/protocol/herd-ui";
-import { choiceStarts, hostOf, statColumns } from "./herd-ui-state";
+import { useState } from "react";
+import type { PetFileOpened } from "../../../shared/bridge";
+import { choiceStarts, fileOpenNote, hostOf, statColumns } from "./herd-ui-state";
 import { PetInline, PetMarkdown } from "./PetMarkdown";
 import { PetPicture } from "./PetPicture";
 
@@ -21,28 +23,33 @@ export interface ChoiceBinding {
   press(action: string): void;
 }
 
-/** A file with a button that opens it (or shows it in Finder): the chip under messages. */
-export function FileChip(props: {
-  path: string;
-  name: string;
-  sub: string;
-  openFile(path: string): void;
-}) {
+/** Opens a file a message names and says what happened (see `PetBridge.openFile`). */
+export type OpenFile = (path: string) => Promise<PetFileOpened>;
+
+/**
+ * A file with a button that opens it (or shows it in Finder): the chip under messages. When the
+ * file is gone or will not open, the chip says so in place of its line, until the next try.
+ */
+export function FileChip(props: { path: string; name: string; sub: string; openFile: OpenFile }) {
+  const [note, setNote] = useState<string>();
+  const open = async () => {
+    setNote(fileOpenNote(await props.openFile(props.path)));
+  };
   return (
     <button
       type="button"
-      className="pet-file"
+      className={note === undefined ? "pet-file" : "pet-file pet-file-gone"}
       title={props.path}
-      onClick={() => props.openFile(props.path)}
+      onClick={() => void open()}
     >
       <span className="pet-file-icon" aria-hidden="true">
         📄
       </span>
       <span className="pet-file-name">
         <b>{props.name}</b>
-        <small>{props.sub}</small>
+        <small>{note ?? props.sub}</small>
       </span>
-      <span className="pet-file-open">打开</span>
+      <span className="pet-file-open">{note === undefined ? "打开" : "再试"}</span>
     </button>
   );
 }
@@ -207,7 +214,7 @@ function LinkCard({ node }: { node: Of<"link"> }) {
   );
 }
 
-function FileCard({ node, openFile }: { node: Of<"file">; openFile(path: string): void }) {
+function FileCard({ node, openFile }: { node: Of<"file">; openFile: OpenFile }) {
   const cut = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"));
   const name = node.title ?? node.path.slice(cut + 1);
   const sub =
@@ -277,7 +284,7 @@ function NodeView(props: {
   node: HerdUiNode;
   start: number | undefined;
   choices?: ChoiceBinding | undefined;
-  openFile(path: string): void;
+  openFile: OpenFile;
 }) {
   const { node } = props;
   switch (node.type) {
@@ -318,7 +325,7 @@ export function HerdUiView(props: {
   spec: HerdUiSpec;
   firstAction: number;
   choices?: ChoiceBinding | undefined;
-  openFile(path: string): void;
+  openFile: OpenFile;
 }) {
   const { spec } = props;
   const starts = choiceStarts(spec, props.firstAction);
