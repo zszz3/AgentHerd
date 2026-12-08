@@ -212,6 +212,13 @@ export {
   noticeLevels,
   setNoticeLevel,
 } from "./notices.ts";
+export {
+  ActionStore,
+  type OutsideAction,
+  type OutsideActionEnd,
+  type OutsideActionKind,
+  type OutsideActionState,
+} from "./outside-actions.ts";
 export { OWNER_TEXT_MAX } from "./owner-commands.ts";
 export {
   ACK_WORDS_MAX,

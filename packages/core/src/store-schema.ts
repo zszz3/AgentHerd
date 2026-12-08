@@ -1,4 +1,5 @@
 import { MEMORY_TABLES_SQL } from "./memory-store.ts";
+import { ACTIONS_TABLE_SQL } from "./outside-actions.ts";
 
 // herd.db schema text and version. The Store applies it on open.
 
@@ -290,7 +291,7 @@ export const MAILBOX_V19_SQL = MAILBOX_V19_COLUMNS.map(
   ([table, column, def]) => `ALTER TABLE ${table} ADD COLUMN ${column} ${def};`,
 ).join("\n");
 
-export const LATEST_SCHEMA_VERSION = 19;
+export const LATEST_SCHEMA_VERSION = 20;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -356,4 +357,5 @@ ${OWNER_CARDS_TABLE_SQL}
 ${HERDER_TABLES_SQL}
 ${MAILBOX_TABLES_SQL}
 ${MAILBOX_V19_SQL}
+${ACTIONS_TABLE_SQL}
 `;

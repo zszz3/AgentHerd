@@ -15,6 +15,7 @@ import type {
   MailboxView,
   MemoryView,
   ModelsView,
+  OutsideActionView,
   ProviderView,
   SocialView,
   SubscriptionView,
@@ -82,6 +83,56 @@ const task = (
 
 /** The sample tasks and approval items; none for the empty states. */
 /** A sample conversation for the task view (`?open=task-<id>`). */
+/** Outside actions of the sample tasks (ADR 0115). */
+export function sampleActions(taskId: string): OutsideActionView[] {
+  const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  if (taskId === "s1") {
+    return [
+      {
+        id: "a1",
+        kind: "command",
+        title: "lark-cli im +messages-send --chat-id oc_team --text 登录页修好了，next 版本稍后发",
+        state: "done",
+        startedAt: at(8),
+        endedAt: at(8),
+      },
+      {
+        id: "a2",
+        kind: "app",
+        title: 'Gmail: Send email {"to":"qa@example.com","subject":"Safari 白屏已修复"}',
+        state: "unsure",
+        startedAt: at(5),
+        endedAt: at(4),
+      },
+    ];
+  }
+  if (taskId === "s5") {
+    return [
+      {
+        id: "a3",
+        kind: "publish",
+        title: "git push origin agentherd/readme-install",
+        state: "done",
+        startedAt: at(60),
+        endedAt: at(60),
+      },
+    ];
+  }
+  if (taskId === "s6") {
+    return [
+      {
+        id: "a4",
+        kind: "command",
+        title: "gh pr comment 412 --body 迁移脚本外键冲突，先停一下",
+        state: "failed",
+        startedAt: at(125),
+        endedAt: at(125),
+      },
+    ];
+  }
+  return [];
+}
+
 export function sampleTranscript(taskId: string): TranscriptView {
   const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
   if (taskId !== "s2") return { entries: [], live: "" };

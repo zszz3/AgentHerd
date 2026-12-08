@@ -20,10 +20,13 @@ export interface FeishuHandlers {
 export interface FeishuApi {
   connect(handlers: FeishuHandlers): Promise<void>;
   close(): Promise<void>;
-  /** Sends an interactive card to a user; returns the message id. */
-  sendCard(openId: string, card: Record<string, unknown>): Promise<string>;
+  /**
+   * Sends an interactive card to a user; returns the message id. With a `uuid` Feishu sends one
+   * message per uuid within an hour (ADR 0115).
+   */
+  sendCard(openId: string, card: Record<string, unknown>, uuid?: string): Promise<string>;
   /** Sends the card as a reply to a message; returns the new message's id. */
-  replyCard?(messageId: string, card: Record<string, unknown>): Promise<string>;
+  replyCard?(messageId: string, card: Record<string, unknown>, uuid?: string): Promise<string>;
   patchCard(messageId: string, card: Record<string, unknown>): Promise<void>;
   pin(messageId: string): Promise<void>;
   /** Downloads an image of a received message (`im:message` covers it). */
@@ -134,11 +137,16 @@ export function sdkApi(creds: FeishuCredentials): FeishuApi {
       ws?.close();
       ws = null;
     },
-    async sendCard(openId, card) {
+    async sendCard(openId, card, uuid) {
       const res = await call("send", () =>
         client.im.v1.message.create({
           params: { receive_id_type: "open_id" },
-          data: { receive_id: openId, msg_type: "interactive", content: JSON.stringify(card) },
+          data: {
+            receive_id: openId,
+            msg_type: "interactive",
+            content: JSON.stringify(card),
+            ...(uuid === undefined ? {} : { uuid }),
+          },
         }),
       );
       check("send", res);
@@ -146,11 +154,15 @@ export function sdkApi(creds: FeishuCredentials): FeishuApi {
       if (id === undefined) throw new Error("feishu send returned no message_id");
       return id;
     },
-    async replyCard(messageId, card) {
+    async replyCard(messageId, card, uuid) {
       const res = await call("reply", () =>
         client.im.v1.message.reply({
           path: { message_id: messageId },
-          data: { msg_type: "interactive", content: JSON.stringify(card) },
+          data: {
+            msg_type: "interactive",
+            content: JSON.stringify(card),
+            ...(uuid === undefined ? {} : { uuid }),
+          },
         }),
       );
       check("reply", res);

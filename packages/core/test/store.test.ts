@@ -913,3 +913,20 @@ describe("Store (watches and schedules move into the mailbox, ADR 0100)", () => 
     expect(readdirSync(dir).some((f) => f.startsWith("herd.db.v18-"))).toBe(true);
   });
 });
+
+describe("Store (outside actions, ADR 0115)", () => {
+  it("adds the actions table to a version-19 database", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agentherd-core-"));
+    const dbPath = join(dir, "herd.db");
+    Store.open(dbPath).close();
+    const raw = new DatabaseSync(dbPath);
+    raw.exec("DROP TABLE actions");
+    raw.exec("UPDATE schema_version SET version = 19");
+    raw.close();
+
+    const store = Store.open(dbPath);
+    store.actions.start({ taskId: "t", kind: "app", title: "Gmail: Send email", at: NOW });
+    expect(store.actions.forTask("t")).toMatchObject([{ state: "started" }]);
+    store.close();
+  });
+});

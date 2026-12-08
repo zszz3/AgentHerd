@@ -7,6 +7,7 @@ import { type Following, firstLine, type HerdContext, say } from "./herd-context
 import type { VoiceRequest } from "./herder-port.ts";
 import type { HerdReport } from "./mcp-gateway.ts";
 import { type NoticeKind, type NoticeLevel, noticeLevel } from "./notices.ts";
+import { shortTitle, UNSURE_SHOWN } from "./outside-actions.ts";
 import {
   REPORT_MAX_WORDS,
   type ReportBody,
@@ -245,7 +246,7 @@ async function writeReport(
     restage(ctx, f);
   }
   if (stopped) body = { ...body, result: "stopped" };
-  if (toOwner) body = withDocuments(ctx, body, reply);
+  if (toOwner) body = withUnsure(ctx, f.task.id, withDocuments(ctx, body, reply));
   const view = reportView(f.task, body, ctx.clock.now(), ctx.texts);
   if (toOwner) {
     // Kept and retried until the channel takes it; a reply to it goes to the task (ADR 0043).
@@ -266,6 +267,27 @@ async function writeReport(
     title: f.task.title,
     text: body.body,
   });
+}
+
+/**
+ * One line naming the task's outside actions nobody saw end, when the owner was not told yet
+ * (ADR 0115). A failure to read them leaves the body as it is.
+ */
+function withUnsure(ctx: HerdContext, taskId: string, body: ReportBody): ReportBody {
+  try {
+    const unsure = ctx.store.actions.untold(taskId, "owner");
+    if (unsure.length === 0) return body;
+    ctx.store.actions.told(
+      unsure.map((a) => a.id),
+      "owner",
+    );
+    const titles = unsure.slice(0, UNSURE_SHOWN).map((a) => shortTitle(a.title));
+    if (unsure.length > UNSURE_SHOWN) titles.push("…");
+    return { ...body, body: `${body.body}\n\n${ctx.texts.unsureInReport(titles)}` };
+  } catch (error) {
+    ctx.store.audit("actions.error", { taskId, message: (error as Error).message });
+    return body;
+  }
 }
 
 /** The documents the task finished and named, as 打开 items at the end of the body (ADR 0108). */

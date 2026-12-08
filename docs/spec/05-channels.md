@@ -1,6 +1,7 @@
 # 05. Channels
 
-Applied ADRs: [0005](../adr/0005-channel-abstraction-feishu-first.md), [0019](../adr/0019-relay-verbatim-board-and-reports.md).
+Applied ADRs: [0005](../adr/0005-channel-abstraction-feishu-first.md), [0019](../adr/0019-relay-verbatim-board-and-reports.md),
+[0115](../adr/0115-outside-actions-are-recorded.md).
 
 A **channel** is the chat app through which AgentHerd reaches the owner. The core does not
 know which chat app is in use. v1 ships one channel: **Feishu** (the same code serves Lark,
@@ -16,7 +17,7 @@ interface Channel {
   setup(ui: SetupUI): Promise<ChannelBinding>;  // onboarding, e.g. QR scan
   start(binding: ChannelBinding, sink: InboundSink): Promise<void>;
   stop(): Promise<void>;
-  send(view: View): Promise<MessageRef>;
+  send(view: View, opts?: { key?: string }): Promise<MessageRef>; // same key: sent once (ADR 0115)
   update(ref: MessageRef, view: View): Promise<void>; // in place, no new notification
   pin(ref: MessageRef): Promise<void>;
 }

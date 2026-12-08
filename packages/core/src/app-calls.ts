@@ -8,6 +8,7 @@ import { matchRules } from "@agentherd/rules";
 import { readActionChoices } from "./action-choices.ts";
 import { turnPermits } from "./github-watch.ts";
 import type { HerdContext } from "./herd-context.ts";
+import type { OutsideActionEnd } from "./outside-actions.ts";
 import {
   type ActionChoice,
   APP_WRITE,
@@ -279,4 +280,46 @@ export async function approveAppCalls(
     throw new Error(`${officeProvider(call)} call blocked by rule ${ruleId}`);
   }
   return true;
+}
+
+/**
+ * Records the calls that act outside (not read-only) before they run (ADR 0115) and returns what
+ * settles them. Bookkeeping: a failure is only audited and the call still runs.
+ */
+export function recordAppCalls(
+  ctx: HerdContext,
+  taskId: string,
+  calls: readonly AppCall[],
+): ((end: OutsideActionEnd) => void) | undefined {
+  const outside = calls.filter((c) => !isReadOnly(c.hints));
+  if (outside.length === 0) return undefined;
+  const now = () => ctx.clock.now().toISOString();
+  let ids: string[];
+  try {
+    ids = outside.map((c) =>
+      ctx.store.actions.start({ taskId, kind: "app", title: appActionTitle(c), at: now() }),
+    );
+  } catch (error) {
+    ctx.store.audit("actions.error", { taskId, message: (error as Error).message });
+    return undefined;
+  }
+  return (end) => {
+    try {
+      for (const id of ids) ctx.store.actions.settle(id, end, now());
+    } catch (error) {
+      ctx.store.audit("actions.error", { taskId, message: (error as Error).message });
+    }
+  };
+}
+
+/** "Gmail: Send email {"to":…}": what the task needs to check it later (cut by the store). */
+function appActionTitle(call: AppCall): string {
+  if (call.arguments === undefined) return call.title;
+  let args: string;
+  try {
+    args = JSON.stringify(call.arguments) ?? "";
+  } catch {
+    args = "";
+  }
+  return args === "" || args === "{}" ? call.title : `${call.title} ${args}`;
 }

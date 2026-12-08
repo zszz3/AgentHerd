@@ -19,6 +19,7 @@ import {
   taskDurationText,
   taskFullTime,
 } from "../../tasks";
+import { TaskOutsideActions } from "./TaskOutsideActions";
 
 function copyText(text: string, label: string): void {
   void navigator.clipboard
@@ -333,6 +334,8 @@ export function TaskDetailPane({
             )}
           </div>
         )}
+
+        <TaskOutsideActions task={task} />
 
         <TaskTranscriptBody task={task} showToolbar />
       </div>

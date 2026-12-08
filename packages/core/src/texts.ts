@@ -250,6 +250,11 @@ export interface CoreTexts {
   /** Transcript note when an ended task is started again (ADR 0039). */
   taskReopened(agent: string, loaded: boolean): string;
   resumeQuestion(tasks: string): string;
+  /** Under a task in the restart question: an outside action nobody saw end (ADR 0115). */
+  unsureLine(title: string): string;
+  unsureMore(count: number): string;
+  /** The report line when a task has outside actions nobody saw end (ADR 0115). */
+  unsureInReport(titles: string[]): string;
   resumeYes: string;
   resumeAll: string;
   resumeNo: string;
@@ -471,6 +476,10 @@ const zh: CoreTexts = {
   runFinished: "任务已运行结束",
   endedByOwner: "你说这个任务结束了",
   resumeQuestion: (tasks) => `AgentHerd 重启前，这些任务还没做完：\n${tasks}\n要接着做吗？`,
+  unsureLine: (title) => `  不确定做没做成：${title}`,
+  unsureMore: (count) => `  还有 ${count} 项，任务页里能看到`,
+  unsureInReport: (titles) =>
+    `有 ${titles.length} 个对外操作不确定做没做成：${titles.join("；")}。任务页里能看到。`,
   resumeYes: "接着做",
   resumeAll: "全部接着做",
   resumeNo: "不用了",
@@ -702,6 +711,10 @@ const en: CoreTexts = {
   endedByOwner: "the owner said it is finished",
   resumeQuestion: (tasks) =>
     `These tasks were not finished when AgentHerd restarted:\n${tasks}\nContinue them?`,
+  unsureLine: (title) => `  may or may not have happened: ${title}`,
+  unsureMore: (count) => `  ${count} more on the task page`,
+  unsureInReport: (titles) =>
+    `${titles.length} outside step${titles.length === 1 ? "" : "s"} may or may not have happened: ${titles.join("; ")}. The task page lists them.`,
   resumeYes: "Continue",
   resumeAll: "Continue all",
   resumeNo: "No",

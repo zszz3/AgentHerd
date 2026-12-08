@@ -100,7 +100,9 @@ export class Outbox {
     if (this.sending.has(row.id)) return undefined;
     this.sending.add(row.id);
     try {
-      const ref = await this.channel.send(row.view);
+      // The row's id is the message's key: a crash after the channel took it, or a send that
+      // failed after it arrived, does not send it twice (ADR 0115).
+      const ref = await this.channel.send(row.view, { key: row.id });
       this.store.deleteOutbox(row.id);
       if (row.taskId !== undefined && typeof ref?.id === "string") {
         this.store.linkMessage(ref.id, row.taskId);

@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import type { AppHints, ReportState } from "@agentherd/protocol";
 import type { AppCall } from "./app-calls.ts";
+import { appCallEnd, type OutsideActionEnd } from "./outside-actions.ts";
 import { ACK_WORDS_MAX, OWNER_WORDS_MAX, tooLong } from "./owner-text.ts";
 import {
   fileText,
@@ -184,6 +185,11 @@ export interface GatewayOptions {
   approve?: (taskId: string, calls: AppCall[]) => Promise<boolean>;
   /** Tool error text for calls the owner did not allow. */
   denied?: (title: string) => string;
+  /**
+   * Records allowed calls that act outside before they run (ADR 0115); the returned function
+   * settles them. Never throws.
+   */
+  recordApps?: (taskId: string, calls: AppCall[]) => ((end: OutsideActionEnd) => void) | undefined;
   /** Sends an agent's `herd_ack` line to the owner; returns why it was not sent. */
   ack?: (taskId: string, text: string) => string | undefined;
 }
@@ -440,6 +446,7 @@ export class McpGateway {
     try {
       let prepared: AppToolPreflight | undefined;
       let beforeDispatch: (() => void) | undefined;
+      let allowed: AppCall[] = [];
       if (!DIRECT_META.has(name)) {
         const slugs = slugsOf(name, args);
         if (typeof slugs === "string") return toolText(slugs, true);
@@ -496,6 +503,7 @@ export class McpGateway {
           const title = calls.map((c) => c.title).join(", ");
           return toolText(this.opts.denied?.(title) ?? `The owner did not allow ${title}.`, true);
         }
+        allowed = calls;
         const call = calls[0];
         if (reserved?.toolkit === "builtin:dingtalk" && call !== undefined) {
           beforeDispatch = () => {
@@ -505,9 +513,19 @@ export class McpGateway {
         }
       }
       if (ready?.() === false) return toolText("the task session is not ready", true);
-      return prepared === undefined
-        ? await apps.call(name, args)
-        : await prepared.execute(beforeDispatch);
+      const settle = allowed.length === 0 ? undefined : this.opts.recordApps?.(taskId, allowed);
+      let result: unknown;
+      try {
+        result =
+          prepared === undefined
+            ? await apps.call(name, args)
+            : await prepared.execute(beforeDispatch);
+      } catch (error) {
+        settle?.(appCallEnd({ error }));
+        throw error;
+      }
+      settle?.(appCallEnd({ result }));
+      return result;
     } catch (error) {
       return toolText(`app call failed: ${(error as Error).message}`, true);
     }

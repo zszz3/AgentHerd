@@ -7,7 +7,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0077](../adr/0077-xueqiu-danjuan-fund-holdings.md),
 [0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md),
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
-[0114](../adr/0114-the-owner-sets-each-connection-action.md).
+[0114](../adr/0114-the-owner-sets-each-connection-action.md),
+[0115](../adr/0115-outside-actions-are-recorded.md).
 
 AgentHerd has three roles:
 
@@ -200,7 +201,8 @@ later task gets and which counts as the owner allowing that step.
 - Tasks cut off by a stop or crash are not restarted on their own: after the restart the Herder
   asks the owner with buttons whether to continue them ([ADR 0040](../adr/0040-ask-before-continuing-cut-off-tasks.md)).
   The first prompt a cut-off task gets tells it to look at the files, git and its pull requests
-  before it goes on and not to do again what is done (ADR 0062).
+  before it goes on and not to do again what is done (ADR 0062). Outside steps nobody saw end are
+  named in the question and in that prompt ([ADR 0115](../adr/0115-outside-actions-are-recorded.md)).
 - Long text given to a model keeps its start and its end with a note of how much is left out:
   a board-only result the Herder gets (1000 characters), pull request comments in a task's prompt
   (1500), saved transcript entries (20,000), the earlier conversation of a reopened task (newest
@@ -328,8 +330,28 @@ board (`task-ack`, see Notices).
 Messages for the owner (texts, reports, alarms, relay views) go through an outbox in herd.db
 (table `outbox`): stored first, deleted once the channel took them. A failed send is retried
 after 2 s, doubling up to 60 s; after 24 h it is dropped and audited (`send.dropped`). What a
-crash or stop left unsent goes out right after the next start. The board, approval cards and
+crash or stop left unsent goes out right after the next start. Each try carries the row's id as
+a key, and 飞书 sends a key it has seen within an hour only once, so a message that arrived just
+before a crash or a lost answer is not sent twice ([ADR 0115](../adr/0115-outside-actions-are-recorded.md)). The board, approval cards and
 Herder questions are sent on their own paths.
+
+### Outside actions
+
+A task's steps that leave the Mac or change something outside it are recorded in herd.db
+(table `actions`, [ADR 0115](../adr/0115-outside-actions-are-recorded.md)): app tools that are not read-only, called through
+AgentHerd; commands the agent reports over ACP that leave the Mac or make or change a 飞书 file;
+and task branches AgentHerd publishes. A step is recorded before it runs and settled after, as
+`done` or `failed`. A step still running when AgentHerd stops, when its agent exits, or an app
+call that times out or loses its connection becomes `unsure`: nobody saw it end.
+
+- The restart question (ADR 0040) names a task's unsure steps under it, at most three.
+- The next prompt the task gets carries them once, as a labeled part: check whether each one
+  already happened before doing it again.
+- The next report names them in one line when the owner was not told yet.
+- 任务 shows every step of a task under 对外操作, the unsure ones first.
+
+The record is bookkeeping: it never allows or blocks a step, and a failure to write it is only
+audited (`actions.error`).
 
 ### Notices
 

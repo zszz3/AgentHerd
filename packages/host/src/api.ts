@@ -163,6 +163,19 @@ export interface TranscriptView {
   live: string;
 }
 
+/**
+ * A step of a task that left the Mac or changed something outside it (ADR 0115). `unsure`: it
+ * started and nobody saw it end (AgentHerd or the agent stopped, or the call timed out).
+ */
+export interface OutsideActionView {
+  id: string;
+  kind: "app" | "command" | "publish";
+  title: string;
+  state: "started" | "done" | "failed" | "unsure";
+  startedAt: string;
+  endedAt?: string;
+}
+
 /** One tool call the Herder made in a turn (主管 › 行动记录). */
 export interface HerderActivityStep {
   tool: string;
@@ -1210,6 +1223,8 @@ export interface HostApi {
   tasks(): TasksView;
   /** The conversation of one task: prompts, replies and tool calls. */
   transcript(taskId: string): TranscriptView;
+  /** The task's outside actions, oldest first (ADR 0115). */
+  taskActions(taskId: string): OutsideActionView[];
   /** What the Herder did, newest turn first: at most `limit` turns (default 200). */
   herderActivity(limit?: number): HerderActivityView;
   /**
@@ -1412,6 +1427,7 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "status",
   "tasks",
   "transcript",
+  "taskActions",
   "herderActivity",
   "herderContext",
   "herderMessages",
