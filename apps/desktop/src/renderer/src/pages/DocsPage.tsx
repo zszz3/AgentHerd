@@ -187,8 +187,14 @@ export function DocsPage() {
     });
   }, []);
 
-  // The pet or a card asked to show a document.
-  useEffect(() => window.agentherd.docs?.onOpen?.((id) => select(id)), [select]);
+  // The pet asked to show an article (ADR 0108); the store kept it until this page showed.
+  const asked = useApp((s) => s.openDoc);
+  useEffect(() => {
+    if (asked === undefined) return;
+    setQuery("");
+    select(asked);
+    useApp.setState({ openDoc: undefined });
+  }, [asked, select]);
 
   const entry = tree?.docs.find((d) => d.id === selected);
   const current = selected !== undefined && entry !== undefined ? selected : tree?.docs[0]?.id;

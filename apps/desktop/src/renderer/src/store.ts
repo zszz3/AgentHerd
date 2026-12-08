@@ -96,6 +96,8 @@ interface AppState {
   toasts: Toast[];
   /** A task the pet asked to show; the tasks page opens it and clears this (ADR 0072). */
   openTask: string | undefined;
+  /** An article the pet asked to show; the 文档 page selects it and clears this (ADR 0108). */
+  openDoc: string | undefined;
   /** Shows a page. It also closes the first run, without marking it done. */
   setPage(page: Page): void;
   openFirstRun(): void;
@@ -162,6 +164,7 @@ export const useApp = create<AppState>()((set, get) => ({
   firstRun: window.location.hash === "#onboarding",
   toasts: [],
   openTask: undefined,
+  openDoc: undefined,
   setPage: (page) => set({ page, firstRun: false }),
   openFirstRun: () => set({ firstRun: true }),
   finishFirstRun: () => {
@@ -330,6 +333,7 @@ export function startStore(): void {
   const b = bridge();
   b.onEvent(applyEvent);
   b.onOpenTask?.((taskId) => useApp.setState({ page: "tasks", firstRun: false, openTask: taskId }));
+  b.docs?.onOpen?.((id) => useApp.setState({ page: "docs", firstRun: false, openDoc: id }));
   b.onConnection((connected) => {
     const was = useApp.getState().connected;
     useApp.setState({ connected });
