@@ -227,3 +227,17 @@ had nothing for pictures.
 
 Tested in `apps/desktop/test/doc-blocks.test.ts` (which picture a right-click lands on) and
 `apps/desktop/test/docs.test.ts` (which address a picture's menu offers).
+
+## Changed 2026-12-08: the article does not say who wrote it
+
+The line under an article's title began with `by` and `agent` from its YAML, so an article read
+「<the owner's name> Claude 写于 …」. Both were guesses: a task was told to fill `by` with "who asked or who
+wrote" and the Feishu note gave the owner's name, and the agent named a model that did not write
+it (the article was written by Pi on deepseek-flash). The owner asked why the name was there and
+found the line unneeded (「我觉得完全没必要」).
+
+- The line under the title shows only when the article was written and changed, its reading
+  time and its versions.
+- Tasks are no longer asked for `by` and `agent`. Old articles keep them; the page ignores them.
+  An article the owner makes on the page still gets `by: 你`, so it is not told as an agent's.
+
