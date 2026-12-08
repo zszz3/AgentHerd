@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DocEntry } from "../src/api.ts";
 import {
@@ -204,6 +204,61 @@ describe("documents (ADR 0108)", () => {
     expect(text).toContain("📄 文档写好了：「清单」");
     expect(text).toContain("结论");
     expect(text).toContain('"type":"file","path":"/x/a/index.md"');
+  });
+
+  it("finds the finished articles a task's reply names, and then does not tell them apart", () => {
+    const home = mkdtempSync(join(tmpdir(), "ah-docs-"));
+    dirs.push(home);
+    const told: string[] = [];
+    const root = join(home, "docs");
+    const docs = new Docs({
+      home,
+      pinned: () => [],
+      setPinned: () => undefined,
+      finished: (list) => told.push(...list.map((d) => d.title)),
+    });
+    docs.start();
+    try {
+      for (const [id, status] of [
+        ["AI/构建常驻型智能体", ""],
+        ["AI/构建", ""],
+        ["AI/草稿", "status: draft\n"],
+      ] as const) {
+        mkdirSync(join(root, id), { recursive: true });
+        const title = id.split("/")[1];
+        writeFileSync(
+          join(root, id, "index.md"),
+          `---\ntitle: ${title}\nby: 主管\n${status}---\n正文`,
+        );
+      }
+      writeFileSync(join(root, "notes.md"), "---\ntitle: 随手记\nby: 主管\n---\n正文");
+      // `~` is the user's home (the parent of AgentHerd's home); the folder alone counts too.
+      const tilde = `~/${basename(home)}/docs`;
+      const reply = [
+        `译好了，写进了文档库：\`${tilde}/AI/构建常驻型智能体/index.md\`。`,
+        `草稿在 ${root}/AI/草稿，笔记在 ${root}/notes.md。`,
+      ].join("\n");
+      expect(
+        docs
+          .named(reply)
+          .map((d) => d.id)
+          .sort(),
+      ).toEqual(["AI/构建常驻型智能体", "notes.md"]);
+      expect(docs.named(`${root}/AI/构建/index.md`).map((d) => d.id)).toEqual(["AI/构建"]);
+      // Windows paths, written with `\`.
+      expect(docs.named(join(root, "AI", "构建").replaceAll("/", "\\")).map((d) => d.id)).toEqual([
+        "AI/构建",
+      ]);
+      expect(docs.named("没有路径")).toEqual([]);
+      // What a report showed is not told again; the draft, once finished, still is.
+      docs.tellFinished();
+      expect(told).toEqual([]);
+      writeFileSync(join(root, "AI/草稿", "index.md"), "---\ntitle: 草稿\nby: 主管\n---\n写完了");
+      docs.tellFinished();
+      expect(told).toEqual(["草稿"]);
+    } finally {
+      docs.stop();
+    }
   });
 
   it("saves the owner's edits, keeps the rest of the YAML, and refuses when the file changed", () => {

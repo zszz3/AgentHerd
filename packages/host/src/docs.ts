@@ -278,6 +278,27 @@ export class Docs {
     if (byAgents.length > 0) this.opts.finished(byAgents);
   }
 
+  /**
+   * Finished articles a text names by path (a task's reply gives its article's path), with `~`
+   * for the user's home allowed. They count as told: the task's report shows them (ADR 0108).
+   */
+  named(text: string): DocEntry[] {
+    // Compared with `/` only: on Windows a path may be written with either separator.
+    const slash = (s: string) => s.normalize("NFC").replaceAll("\\", "/");
+    const home = slash(dirname(this.opts.home));
+    const said = slash(text).replace(/(^|[^\w/.~-])~(?=\/)/g, `$1${home}`);
+    const root = slash(this.root);
+    let docs: DocEntry[];
+    try {
+      docs = this.tree().docs.filter((d) => !d.draft);
+    } catch {
+      return [];
+    }
+    const found = docs.filter((d) => namesPath(said, `${root}/${d.id.normalize("NFC")}`));
+    for (const d of found) this.told?.add(d.id);
+    return found;
+  }
+
   stop(): void {
     this.commitEdits();
     clearTimeout(this.settle);
@@ -681,6 +702,9 @@ export class Docs {
   }
 }
 
+/** The line under a document's 打开 item. */
+export const DOC_FILE_DESC = "在 App 的「文档」页也能看";
+
 /**
  * What the owner is told when an agent finished an article (ADR 0108): its title and
  * conclusion, and the file as a herd-ui file item, so the pet shows an 打开 button.
@@ -691,10 +715,22 @@ export function docReadyText(doc: DocEntry, path: string): string {
   lines.push(
     "",
     herdUiFence({
-      items: [{ type: "file", path, title: doc.title, desc: "在 App 的「文档」页也能看" }],
+      items: [{ type: "file", path, title: doc.title, desc: DOC_FILE_DESC }],
     }),
   );
   return lines.join("\n");
+}
+
+/**
+ * Whether `text` holds `path` as a whole path: what follows is the end, a `/` (its index.md) or
+ * a character no name goes on with, so `docs/a` is not found in `docs/ab`.
+ */
+function namesPath(text: string, path: string): boolean {
+  for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) {
+    const next = text.charAt(at + path.length);
+    if (next === "" || next === "/" || !/[\p{L}\p{N}_.-]/u.test(next)) return true;
+  }
+  return false;
 }
 
 function folderOf(id: string): string {

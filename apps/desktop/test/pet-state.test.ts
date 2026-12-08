@@ -27,10 +27,8 @@ import {
   elapsedOf,
   eventOf,
   FLASH_MS,
-  FOLD_CHARS,
   fitChat,
   flashOf,
-  foldBody,
   foldOf,
   GAP_MS,
   historyHead,
@@ -486,16 +484,12 @@ describe("cards and tasks in the conversation (ADR 0072)", () => {
     expect(stepOf({ ...task("e", 0, "queued"), lastReport: "  " })).toBeUndefined();
   });
 
-  it("colors report cards and folds long bodies as Feishu does", () => {
+  it("colors report cards as Feishu does", () => {
     expect(reportHead({ ...report.view, result: "failed" } as never)).toEqual({
       icon: "❌",
       tone: "red",
     });
     expect(reportHead({ ...report.view, result: "stopped" } as never).tone).toBe("gray");
-    expect(foldBody("短的")).toEqual({ head: "短的", folded: false });
-    const long = `${"甲".repeat(300)}\n${"乙".repeat(300)}`;
-    expect(foldBody(long)).toEqual({ head: "甲".repeat(300), folded: true });
-    expect(foldBody("丙".repeat(FOLD_CHARS + 1)).head).toHaveLength(FOLD_CHARS);
   });
 });
 

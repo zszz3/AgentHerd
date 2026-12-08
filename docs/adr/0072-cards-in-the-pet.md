@@ -35,7 +35,9 @@
    history: the question text of an ask, the report body the Herder recorded for that task, the
    event lines that name the same report or approval.
 3. **The pet draws them as Feishu does**: same header color and icon by result or risk (✅ green,
-   ❌ red, ⚠️ orange, ⏹ grey; 高/中/低风险), the body folded at 400 characters behind 展开全部,
+   ❌ red, ⚠️ orange, ⏹ grey; 高/中/低风险), the body folded at 400 characters behind 展开全部
+   (*changed 2026-12-08:* a report's body is drawn like a Herder reply, herd-ui blocks as
+   components and folded the same way, since a report may carry an 打开 item, ADR 0108),
    「<agent> 的原话」 and 「自动处理的审批 · N」 folded, the command in a code block with its
    理由, the Herder's question with full-width answers. Buttons answer for the owner as before;
    one line of a combined approval card can be answered on its own. A closed card stays, grey,
