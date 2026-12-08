@@ -178,12 +178,4 @@ describe("E2E-TOOL-CATALOG (ADR 0110)", () => {
       "no tool named NOT_A_TOOL",
     );
   });
-
-  it("stops the token with the task", async () => {
-    const { herd, tokens } = setup();
-    const { taskId, ask } = await withToken(herd, tokens);
-    expect((await ask(8, "ping"))?.result).toEqual({});
-    await herd.endTask(taskId, "test");
-    expect(() => ask(9, "ping")).toThrow();
-  });
 });

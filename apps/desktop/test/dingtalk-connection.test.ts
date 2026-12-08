@@ -1,36 +1,57 @@
+import type { DingTalkView } from "@agentherd/host/api";
 import { HOST_METHODS } from "@agentherd/host/api";
-import { Link2 } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { applyDingTalkView, DingTalkRow } from "../src/renderer/src/components/DingTalkSection";
-import { Button } from "../src/renderer/src/components/ui";
+import { applyDingTalkView } from "../src/renderer/src/components/DingTalkSection";
+import { ConnectionDrawer } from "../src/renderer/src/pages/connections/ConnectionDrawer";
 
-vi.mock("../src/renderer/src/store", () => ({ host: vi.fn() }));
+vi.mock("../src/renderer/src/store", () => ({
+  host: vi.fn(),
+  call: vi.fn(),
+  errorText: vi.fn(),
+  useApp: (pick: (s: object) => unknown) => pick({}),
+}));
 
-it("shows the standard account Connect action for a disconnected DingTalk account", () => {
-  const html = renderToStaticMarkup(
-    createElement(DingTalkRow, {
-      view: { state: "disconnected", capabilities: [] },
-      onView: () => {},
+/** The 应用连接 drawer the owner sees for DingTalk. */
+function drawer(view: DingTalkView, problem = ""): string {
+  return renderToStaticMarkup(
+    createElement(ConnectionDrawer, {
+      target: { kind: "dingtalk" },
+      wecom: undefined,
+      wecomBusy: false,
+      wecomError: "",
+      onWecomRun: () => {},
+      dingtalk: view,
+      dingtalkBusy: false,
+      dingtalkProblem: problem,
+      onDingTalkRun: () => {},
+      onOpenSocialModal: () => {},
+      onOpenLarkModal: () => {},
+      onOpenDanjuanModal: () => {},
+      onManageComposioKey: () => {},
+      onClose: () => {},
     }),
   );
-  const standardAction = renderToStaticMarkup(
-    createElement(Button, { size: "sm" }, createElement(Link2, { size: 12 }), "连接"),
-  );
-  expect(html).toContain(standardAction);
+}
+
+it("shows a 连接 button for a disconnected DingTalk account", () => {
+  const html = drawer({ state: "disconnected", capabilities: [] });
+  expect(html).toContain("未连接");
+  expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*连接<\/button>/);
+  expect(html).not.toContain("断开连接");
 });
 
-it("shows the connection error but still offers Connect after a pre-authorization failure", () => {
-  const html = renderToStaticMarkup(
-    createElement(DingTalkRow, {
-      view: { state: "disconnected", error: "钉钉无法写入本地授权目录。", capabilities: [] },
-      onView: () => {},
-    }),
-  );
+it("shows the connection error but still offers 连接 after a pre-authorization failure", () => {
+  const html = drawer({
+    state: "disconnected",
+    error: "钉钉无法写入本地授权目录。",
+    capabilities: [],
+  });
   expect(html).toContain('role="alert"');
   expect(html).toContain("钉钉无法写入本地授权目录。");
   expect(html).toContain("连接失败");
+  expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*连接<\/button>/);
   expect(html).not.toContain("清除连接");
 });
 
