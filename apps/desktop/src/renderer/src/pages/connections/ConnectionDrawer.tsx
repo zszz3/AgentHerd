@@ -10,17 +10,21 @@ import type {
   WecomView,
 } from "@agentherd/host/api";
 import { Activity, Check, Link2, Loader2, LogOut, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Badge, Button, inputClass, Switch } from "../../components/ui";
 import {
   type DrawerTarget,
   LARK_ABILITIES,
+  LARK_SIGN_OUT_CONFIRM,
+  type LarkArea,
+  larkAreas,
   SOCIAL_ABILITIES,
   SOCIAL_WATCH_LABELS,
   WECOM_LOGOUT_FAILED,
 } from "../../connections";
 import { isMac } from "../../platform";
 import { call, errorText, host, useApp } from "../../store";
+import { ActionsCard } from "./ConnectionActions";
 import {
   ComposioDrawer,
   DanjuanDrawer,
@@ -124,7 +128,14 @@ function SocialDrawer({
             </div>
           )}
 
-          <CapabilitiesCard spec={SOCIAL_ABILITIES[social.platform]} />
+          {ready ? (
+            <ActionsCard
+              connection={{ kind: "social", platform: social.platform }}
+              example={SOCIAL_ABILITIES[social.platform].example}
+            />
+          ) : (
+            <CapabilitiesCard spec={SOCIAL_ABILITIES[social.platform]} />
+          )}
 
           {ready && (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
@@ -149,7 +160,9 @@ function SocialDrawer({
           )}
 
           <p className="text-ink-muted text-xs leading-relaxed">
-            登录信息仅保存在这台电脑上；发帖、评论、回复、点赞每次都会先请你确认。
+            {ready
+              ? "登录信息仅保存在这台电脑上。"
+              : "登录信息仅保存在这台电脑上；发帖、评论、回复、点赞默认先请你确认，连上后可以逐项改。"}
           </p>
         </>
       }
@@ -191,13 +204,25 @@ function SocialDrawer({
   );
 }
 
+/** One labelled line of a drawer card: a muted label on the left, the fact on the right. */
+function DrawerFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="w-14 shrink-0 text-ink-muted">{label}</span>
+      <div className="selectable min-w-0 flex-1 text-ink-2 leading-relaxed">{children}</div>
+    </div>
+  );
+}
+
 function LarkDrawer({
   lark,
   onConnect,
+  onGrant,
   onClose,
 }: {
   lark: LarkView;
   onConnect: (lark: LarkView) => void;
+  onGrant: (areas: LarkArea[]) => void;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -217,12 +242,16 @@ function LarkDrawer({
       useApp.setState({ lark: res.lark });
       setTested({ ok: res.ok, message: res.message });
     });
-  const logout = () =>
+  const signOut = () =>
     run(async () => {
       const next = await call((h) => h.logoutLark());
       if (next !== undefined) useApp.setState({ lark: next });
-      useApp.getState().toast("已断开飞书", "info");
     });
+  const logout = () => {
+    if (!window.confirm(LARK_SIGN_OUT_CONFIRM)) return;
+    void signOut().then(() => useApp.getState().toast("已退出飞书登录", "info"));
+  };
+  const areas = ready ? larkAreas(lark.granted) : undefined;
 
   return (
     <DrawerShell
@@ -249,7 +278,7 @@ function LarkDrawer({
                 <Badge>{lark.state === "missing" ? "未安装" : "未连接"}</Badge>
               )}
             </div>
-            <p className="mt-0.5 text-ink-muted text-xs">官方 lark-cli 授权</p>
+            <p className="mt-0.5 text-ink-muted text-xs">任务里的 Agent 用你的身份读写飞书</p>
           </div>
         </div>
       }
@@ -269,31 +298,66 @@ function LarkDrawer({
               {tested.message}
             </div>
           )}
-          <CapabilitiesCard spec={LARK_ABILITIES} />
+          {ready && (
+            <div className="space-y-2.5 rounded-card border border-line bg-surface p-4 text-xs">
+              <DrawerFact label="账号">{lark.account ?? "已登录"}</DrawerFact>
+              {areas !== undefined && (
+                <DrawerFact label="授权范围">
+                  {areas.names.join("、")}
+                  {areas.missing.length > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {areas.missing.map((area) => (
+                          <span key={area.domain} className="inline-flex items-center gap-1">
+                            <span className="text-ink-muted">{area.name}</span>
+                            <Button
+                              variant="link"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => onGrant([area])}
+                            >
+                              授权
+                            </Button>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-ink-muted">只补这一项，已经授权的不受影响。</div>
+                    </div>
+                  )}
+                </DrawerFact>
+              )}
+              <DrawerFact label="用的是">
+                本机的 lark-cli{lark.version !== undefined ? ` ${lark.version}` : ""}
+                ，终端和其他工具里用的也是它
+              </DrawerFact>
+            </div>
+          )}
+          {ready ? (
+            <ActionsCard
+              connection={{ kind: "lark" }}
+              title="Agent 用飞书时"
+              example={LARK_ABILITIES.example}
+              refresh={(lark.granted ?? []).join(",")}
+            />
+          ) : (
+            <CapabilitiesCard spec={LARK_ABILITIES} />
+          )}
           <p className="text-ink-muted text-xs leading-relaxed">
-            此连接供 Agent 读写你的飞书云文档与日程；跟主管聊天用的飞书机器人配置在「设置 › 飞书」。
+            跟主管聊天用的飞书机器人是另一项设置，在「设置 › 飞书」。
           </p>
         </>
       }
       footer={
         ready ? (
           <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void logout()}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={logout}>
               <LogOut size={12} />
-              断开连接
+              退出登录
             </Button>
             <div className="flex items-center gap-2">
               <Button size="sm" disabled={busy} onClick={() => void test()}>
                 {busy ? <Loader2 size={12} className="animate-spin" /> : <Activity size={12} />}
                 测试连接
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => void logout().then(() => onConnect(lark))}
-              >
-                <RefreshCw size={12} />
-                重连
               </Button>
             </div>
           </>
@@ -363,7 +427,7 @@ function WecomDrawer({
                         : "未连接"}
               </Badge>
             </div>
-            <p className="mt-0.5 text-ink-muted text-xs">不读取聊天记录 · 写入须飞书审批</p>
+            <p className="mt-0.5 text-ink-muted text-xs">不读取聊天记录 · 写入默认先问你</p>
           </div>
         </div>
       }
@@ -427,11 +491,17 @@ function WecomDrawer({
               )}
             </div>
           )}
+          {connected && view !== undefined && (
+            <ActionsCard
+              connection={{ kind: "wecom" }}
+              refresh={view.capabilities.map((c) => `${c.id}:${c.toolCount}`).join(",")}
+            />
+          )}
           <div className="space-y-1.5 rounded-card border border-line bg-surface p-4">
             <div className="font-semibold text-ink-2 text-xs">安全边界</div>
             <p className="text-ink-2 text-xs leading-relaxed">
               Agent 只能使用你在企业微信授权的工具，不读取聊天记录。企业微信不能控制
-              AgentHerd，写入操作须在飞书审批。
+              AgentHerd；要先问你的操作，会在飞书等你确认。
             </p>
           </div>
         </>
@@ -570,11 +640,17 @@ function DingTalkDrawer({
               </div>
             </div>
           )}
+          {connected && view !== undefined && (
+            <ActionsCard
+              connection={{ kind: "dingtalk" }}
+              refresh={view.capabilities.map((c) => c.id).join(",")}
+            />
+          )}
           <div className="space-y-1.5 rounded-card border border-line bg-surface p-4">
             <div className="font-semibold text-ink-2 text-xs">安全边界</div>
             <p className="text-ink-2 text-xs leading-relaxed">
-              Agent
-              只能在任务中使用已授权的钉钉能力。发群消息、新建日程或文档，每次都需要你在飞书确认。
+              Agent 只能在任务中使用已授权的钉钉能力。发群消息、新建日程或文档，默认先在飞书问你，
+              {connected ? "可以在上面逐项改。" : "连上后可以逐项改。"}
             </p>
           </div>
         </>
@@ -738,6 +814,7 @@ export function ConnectionDrawer({
   onDingTalkRun,
   onOpenSocialModal,
   onOpenLarkModal,
+  onGrantLark,
   onOpenDanjuanModal,
   onManageComposioKey,
   onClose,
@@ -753,6 +830,8 @@ export function ConnectionDrawer({
   onDingTalkRun: (req: (h: RemoteHost) => Promise<DingTalkView>) => void;
   onOpenSocialModal: (social: SocialView) => void;
   onOpenLarkModal: (lark: LarkView) => void;
+  /** Ask for only these 飞书 areas on top of the current sign-in. */
+  onGrantLark: (areas: LarkArea[]) => void;
   onOpenDanjuanModal: (danjuan: DanjuanView) => void;
   onManageComposioKey: () => void;
   onClose: () => void;
@@ -779,7 +858,12 @@ export function ConnectionDrawer({
       }
       case "lark":
         return lark !== undefined ? (
-          <LarkDrawer lark={lark} onConnect={onOpenLarkModal} onClose={onClose} />
+          <LarkDrawer
+            lark={lark}
+            onConnect={onOpenLarkModal}
+            onGrant={onGrantLark}
+            onClose={onClose}
+          />
         ) : null;
       case "wecom":
         return (

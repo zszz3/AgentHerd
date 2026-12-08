@@ -31,11 +31,13 @@ import {
   putService,
   RESIDENT_CAPS,
   type ReportFile,
+  readActionChoices,
   removeService,
   runGh,
   type SecretStore,
   ToolCatalog,
   UnknownTokenError,
+  writeActionChoice,
 } from "@agentherd/core";
 import {
   actFrom,
@@ -73,9 +75,12 @@ import QRCode from "qrcode";
 import { Agents } from "./agents.ts";
 import { writeAntigravitySettings } from "./antigravity-home.ts";
 import type {
+  ActionChoice,
   AgentCheck,
   AgentView,
   AppsView,
+  ConnectionActionView,
+  ConnectionRef,
   DanjuanTest,
   DanjuanView,
   DingTalkView,
@@ -156,6 +161,7 @@ import type { AgentDef, Fetchers } from "./catalog.ts";
 import { withClaudeHome } from "./claude-home.ts";
 import { withCodexHome } from "./codex-home.ts";
 import { type CliConfig, readConfig, secretFile, writeConfig } from "./config.ts";
+import { larkActions, toolActions } from "./connection-actions.ts";
 import { Danjuan, type DanjuanBrowser } from "./danjuan.ts";
 import { DingTalkAccount } from "./dingtalk-account.ts";
 import { type DingTalkCliPort, dingtalkCli } from "./dingtalk-cli.ts";
@@ -259,6 +265,21 @@ export interface HostOptions {
 }
 
 /** Turns 主管 › 行动记录 shows by default. */
+/** The catalog source behind each connection a drawer asks about (ADR 0114). */
+const CONNECTION_SOURCES: Readonly<
+  Record<Exclude<ConnectionRef["kind"], "lark" | "social"> | SocialPlatform, string>
+> = {
+  xiaohongshu: "小红书",
+  zhihu: "知乎",
+  feeds: "资讯",
+  westock: "自选股",
+  danjuan: "雪球",
+  plugin: "插件",
+  wecom: "企业微信",
+  dingtalk: "钉钉",
+  composio: "Composio",
+};
+
 const HERDER_ACTIVITY_TURNS = 200;
 /** Herder audit rows looked at for incidents. */
 const HERDER_INCIDENTS_MAX = 2000;
@@ -454,6 +475,53 @@ export class Host implements HostApi {
 
   logoutLark(): Promise<LarkView> {
     return this.larkCli.logout().then(() => this.larkCli.current());
+  }
+
+  grantLark(domains: string[]): Promise<LarkLogin> {
+    return this.larkCli.grant(domains);
+  }
+
+  /** A connection's actions and whether each asks first (ADR 0114); empty when it is off. */
+  async connectionActions(ref: ConnectionRef): Promise<ConnectionActionView[]> {
+    const choices = this.actionChoicesShown();
+    if (ref.kind === "lark") {
+      const view = this.larkCli.current();
+      return view.state === "ready" ? larkActions(view.granted ?? [], choices) : [];
+    }
+    const name = CONNECTION_SOURCES[ref.kind === "social" ? ref.platform : ref.kind];
+    const apps = this.catalogSources()
+      .find((s) => s.connection === name)
+      ?.tools?.();
+    if (ref.kind === "plugin") {
+      return toolActions(apps, choices, (toolkit) => toolkit === `plugin:${ref.id}`);
+    }
+    if (ref.kind === "composio") {
+      const slug = ref.slug.toLowerCase();
+      return toolActions(apps, choices, (toolkit) => toolkit.toLowerCase() === slug);
+    }
+    return toolActions(apps, choices);
+  }
+
+  /** Sets one action to ask or run; null goes back to the standard (ADR 0114). */
+  setActionChoice(key: string, choice: ActionChoice | null): void {
+    const store = this.herd?.store;
+    if (store === undefined) throw new Error("AgentHerd has not started yet");
+    writeActionChoice(store, key, choice);
+    this.log(`[connections] ${key} → ${choice ?? "standard"}`);
+  }
+
+  /**
+   * The owner's choices for a drawer. A record that cannot be read shows as no choices; the
+   * pipeline asks about every connection action until the owner sets one again.
+   */
+  private actionChoicesShown(): Record<string, ActionChoice> {
+    const store = this.herd?.store;
+    if (store === undefined) return {};
+    try {
+      return readActionChoices(store);
+    } catch {
+      return {};
+    }
   }
 
   feeds(): FeedView[] {

@@ -6,7 +6,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0076](../adr/0076-westock-market-quotes-and-research-cli.md),
 [0077](../adr/0077-xueqiu-danjuan-fund-holdings.md),
 [0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md),
-[0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md).
+[0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
+[0114](../adr/0114-the-owner-sets-each-connection-action.md).
 
 AgentHerd has three roles:
 
@@ -563,9 +564,11 @@ rewrite in the same turn, then only the words go.
 flowchart TD
   E["Permission request or agent question"] --> G{"Mass delete or extraGuards match?"}
   G -- yes --> O["Owner, risk = high"]
-  G -- no --> X{"Leaves the Mac, not allowed for the task,<br/>no deny rule?"}
+  G -- no --> X{"Leaves the Mac, not allowed for the task,<br/>not set to 不问, no deny rule?"}
   X -- yes --> O
-  X -- no --> R{"Owner rule match?"}
+  X -- no --> C{"An action set to 问我?"}
+  C -- yes --> O
+  C -- no --> R{"Owner rule match?"}
   R -- yes --> D["Decision (source = rule)"]
   R -- no --> RV{"Reviewer configured?"}
   RV -- no --> O2["Approved (auto-approved; observe mode: owner)"]
@@ -598,6 +601,21 @@ comment, npm publish, deploy CLIs, mail, app tools that send). Steps the owner's
 for pass for that task (`session_start` `allowed`, kept as `tasks.allowed_steps_json`); an
 owner's deny rule beats the check; allow rules do not. Everything else is approved. The built-in
 guard list below applies to the Herder's own tool calls.
+
+The owner sets, per connection action, whether AgentHerd asks first
+([ADR 0114](../adr/0114-the-owner-sets-each-connection-action.md)); the drawers in 应用连接 list
+the actions (09-agent-tools §3j). `callActions` in `packages/rules/src/outbound.ts` names the
+actions of a call: an app tool is `app:<TOOL_SLUG>`, each lark-cli command is
+`lark:<domain>:<read|create|write>`. The pipeline reads the choices (`herd.db` state
+`connection.actionChoices`) after the guard list:
+
+- **问我**: the call asks in every mode, reason `you asked to be asked: <key>`, unless it is a step
+  that leaves the Mac and the owner allowed that step for this task.
+- **不问**: when every action of the call is set to 不问 and the call does nothing else that leaves
+  the Mac, it is allowed (reason `you let it run: <keys>`) and listed in the report's automatic
+  decisions. Observe mode, a turn a pull request woke and an owner's deny rule still win.
+- A choice record that cannot be read asks; so does an unreadable command naming lark-cli when any
+  飞书 action is set to 问我.
 
 Permission follows the work ([ADR 0064](../adr/0064-permission-follows-the-work-and-intake-starts-on-trial.md)):
 

@@ -10,6 +10,7 @@ import {
   showAnswer,
 } from "@agentherd/core";
 import type { AgentTool } from "@agentherd/herder-loop";
+import { appActionKey } from "@agentherd/rules";
 import { obj, opt, type Static, str } from "@earendil-works/pi-schema";
 
 /** The four tools this file adds; nothing else may be reached through `tool_call`. */
@@ -66,6 +67,18 @@ function herderMay(
   const list = plugins.list();
   const allowed = kind === "tool" ? list.tools : list.skills;
   return allowed.some((t) => t.name === name);
+}
+
+/**
+ * False when the owner wants to be asked before this tool runs (ADR 0114). The Herder cannot
+ * ask, so a task does it; choices that cannot be read count as asking.
+ */
+function ownerLetsRead(host: HerderHost, name: string): boolean {
+  try {
+    return host.actionChoices?.()[appActionKey(name)] !== "ask";
+  } catch {
+    return false;
+  }
 }
 
 const connectionSchema = () =>
@@ -193,6 +206,11 @@ export function catalogTools(host: HerderHost) {
         if (!isReadOnly(shown.hints)) {
           return failed(
             `${args.name} changes something and only a task may call it: say so in your reply, then start a task or message one.`,
+          );
+        }
+        if (!ownerLetsRead(host, shown.name)) {
+          return failed(
+            `the owner wants to be asked before ${args.name} runs, so only a task may call it: say so in your reply, then start a task or message one.`,
           );
         }
         try {

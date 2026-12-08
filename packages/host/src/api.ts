@@ -750,6 +750,8 @@ export interface PetView {
 export interface LarkView {
   state: "missing" | "installing" | "no-app" | "signed-out" | "ready" | "failed";
   account?: string;
+  /** The first part of each scope the sign-in holds, sorted (`docs`, `im` …), when signed in. */
+  granted?: string[];
   version?: string;
   problem?: string;
   checkedAt?: string;
@@ -759,6 +761,37 @@ export interface LarkView {
 export interface LarkLogin {
   image: string;
   url: string;
+}
+
+/** Whether AgentHerd asks the owner before an action runs, or lets it run (ADR 0114). */
+export type ActionChoice = "ask" | "allow";
+
+/** A connection whose actions a drawer lists (ADR 0114). */
+export type ConnectionRef =
+  | { kind: "lark" }
+  | { kind: "social"; platform: SocialPlatform }
+  | { kind: "feeds" }
+  | { kind: "westock" }
+  | { kind: "danjuan" }
+  | { kind: "wecom" }
+  | { kind: "dingtalk" }
+  | { kind: "plugin"; id: string }
+  | { kind: "composio"; slug: string };
+
+/** One thing an agent can do through a connection, and whether it asks first (ADR 0114). */
+export interface ConnectionActionView {
+  /** What the pipeline matches: `app:<TOOL_SLUG>` or `lark:<domain>:<read|create|write>`. */
+  key: string;
+  /** What the owner reads. */
+  label: string;
+  /** A longer line, such as the tool's description. */
+  detail?: string;
+  /** A heading the drawer groups actions under (飞书: 云文档, 消息 …). */
+  group?: string;
+  /** What happens when the owner has not chosen: the rules of ADR 0056 and 09-agent-tools §3. */
+  standard: ActionChoice;
+  /** The owner's choice; absent means the standard. */
+  choice?: ActionChoice;
 }
 
 export type FeedSource = "github-trending" | "hacker-news" | "arxiv";
@@ -1285,6 +1318,15 @@ export interface HostApi {
   connectLark(): Promise<LarkLogin>;
   testLark(): Promise<{ ok: boolean; message: string; lark: LarkView }>;
   logoutLark(): Promise<LarkView>;
+  /**
+   * Asks the signed-in 飞书 account for more lark-cli domains (`calendar` …) without signing out;
+   * lark-cli adds the new scopes to the ones it holds. A "lark" event comes when done.
+   */
+  grantLark(domains: string[]): Promise<LarkLogin>;
+  /** A connection's actions and whether each asks first (ADR 0114). Empty when it is off. */
+  connectionActions(ref: ConnectionRef): Promise<ConnectionActionView[]>;
+  /** Sets one action to ask or run; null goes back to the standard. */
+  setActionChoice(key: string, choice: ActionChoice | null): void;
   feeds(): FeedView[];
   setFeed(source: FeedSource, on: boolean): FeedView[];
   westock(): Promise<WestockView>;
@@ -1428,6 +1470,9 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "connectLark",
   "testLark",
   "logoutLark",
+  "grantLark",
+  "connectionActions",
+  "setActionChoice",
   "feeds",
   "setFeed",
   "westock",

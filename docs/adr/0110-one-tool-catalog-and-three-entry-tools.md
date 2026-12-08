@@ -1,6 +1,6 @@
 # 0110. One tool catalog, and three entry tools for the Herder and tasks
 
-- Status: Accepted
+- Status: Accepted; the Herder skips a read the owner set to 问我 ([0114](0114-the-owner-sets-each-connection-action.md))
 - Date: 2026-12-02
 - Changes: [0058](0058-xiaohongshu-zhihu-and-watches.md), [0059](0059-feishu-news-and-notes.md) (the Herder's `feed_read`), [0076](0076-westock-market-quotes-and-research-cli.md) (`stock_quote`), [0077](0077-xueqiu-danjuan-fund-holdings.md) (`fund_holdings`), [0094](0094-plugins-from-the-claude-code-library.md) (`plugin_call`, `plugin_skill`, the plugin lines of the prompt), [0089](0089-the-herder-knows-which-accounts-are-connected.md) (the accounts section names connections, not apps)
 - Related: [0041](0041-agent-tools-through-a-local-mcp-gateway.md), [0103](0103-wecom-office-tools-use-the-task-gateway.md), [0105](0105-dingtalk-office-tools-use-dws.md); [09-agent-tools §1b](../spec/09-agent-tools.md), [04-herder §1](../spec/04-herder.md), [07-delivery](../spec/07-delivery.md), plan [019](../../plans/019-tool-catalog-entry-tools.md)

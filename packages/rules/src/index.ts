@@ -4,7 +4,14 @@ export { MASS_DELETE, massDeleteCheck } from "./mass-delete.ts";
 export { matchRules, type RuleHit } from "./match.ts";
 export { commandHead, normalizeCommand } from "./normalize.ts";
 export {
+  appActionKey,
   appOutbound,
+  type CallAction,
+  type CallActions,
+  callActions,
+  type LarkStep,
+  larkActionKey,
+  larkStep,
   mentionsGitPush,
   OUTBOUND_STEPS,
   type OutboundResult,

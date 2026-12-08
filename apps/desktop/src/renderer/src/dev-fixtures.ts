@@ -460,7 +460,14 @@ export function sampleWatches(empty: boolean): WatchView[] {
 export function sampleLark(empty: boolean): LarkView {
   return empty
     ? { state: "missing" }
-    : { state: "ready", account: "小羊", version: "1.4.0", checkedAt: hoursFromNow(-0.1) };
+    : {
+        state: "ready",
+        account: "小羊",
+        // An older login without 日历, so the preview shows what a missing area looks like.
+        granted: ["base", "docx", "drive", "im", "mail", "minutes", "sheets", "task", "wiki"],
+        version: "1.4.0",
+        checkedAt: hoursFromNow(-0.1),
+      };
 }
 
 /** The news sources in the browser preview: Trending and Hacker News on, arXiv off. */

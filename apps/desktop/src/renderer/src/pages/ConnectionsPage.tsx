@@ -23,6 +23,8 @@ import {
   type DiscoverFilter,
   type DrawerTarget,
   filterDirectoryEntries,
+  LARK_SIGN_OUT_CONFIRM,
+  type LarkArea,
   type MyConnectionItem,
 } from "../connections";
 import { call, host, useApp } from "../store";
@@ -41,7 +43,7 @@ import { MyConnectionsView } from "./connections/MyConnectionsView";
 
 type ActiveModal =
   | { kind: "social"; platform: SocialView["platform"] }
-  | { kind: "lark" }
+  | { kind: "lark"; grant?: LarkArea[] }
   | { kind: "danjuan" }
   | { kind: "composio-key" }
   | { kind: "plugin-link" }
@@ -358,7 +360,12 @@ export function ConnectionsPage() {
   // leaves 我的连接. A working connection asks first, since getting it back needs a new sign-in.
   const handleDisconnect = useCallback(
     async (item: MyConnectionItem) => {
-      if (!item.attention && !window.confirm(`断开${item.name}？之后要重新连接才能再用。`)) return;
+      // 飞书 is the machine's own lark-cli: say that signing out reaches past AgentHerd.
+      const question =
+        item.target.kind === "lark"
+          ? LARK_SIGN_OUT_CONFIRM
+          : `断开${item.name}？之后要重新连接才能再用。`;
+      if (!item.attention && !window.confirm(question)) return;
       setBusyKey(item.key);
       try {
         switch (item.target.kind) {
@@ -523,6 +530,7 @@ export function ConnectionsPage() {
           onDingTalkRun={(req) => void runDingTalk(req)}
           onOpenSocialModal={(s) => setModal({ kind: "social", platform: s.platform })}
           onOpenLarkModal={() => setModal({ kind: "lark" })}
+          onGrantLark={(areas) => setModal({ kind: "lark", grant: areas })}
           onOpenDanjuanModal={() => setModal({ kind: "danjuan" })}
           onManageComposioKey={() => setModal({ kind: "composio-key" })}
           onClose={() => setDrawer(undefined)}
@@ -533,7 +541,7 @@ export function ConnectionsPage() {
         <SocialConnectModal social={modalSocial} onClose={() => setModal(undefined)} />
       )}
       {modal?.kind === "lark" && lark !== undefined && (
-        <LarkConnectModal lark={lark} onClose={() => setModal(undefined)} />
+        <LarkConnectModal lark={lark} grant={modal.grant} onClose={() => setModal(undefined)} />
       )}
       {modal?.kind === "danjuan" && danjuan !== undefined && (
         <DanjuanConnectModal danjuan={danjuan} onClose={() => setModal(undefined)} />

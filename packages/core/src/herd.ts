@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { AgentProfile, Inbound, Item, Mode, Rule } from "@agentherd/protocol";
 import { DEFAULT_LOCALE, normalizeZcodeProfile, ZCODE_PROFILE } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
+import { readActionChoices } from "./action-choices.ts";
 import { approveAppCalls, blockDeniedOfficePreflight } from "./app-calls.ts";
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
@@ -277,6 +278,7 @@ export class Herd {
       apps: () => this.opts.appNames?.() ?? [],
       toolNotes: () => this.opts.toolNotes?.() ?? [],
       ...(this.opts.catalog === undefined ? {} : { catalog: () => this.opts.catalog?.() }),
+      actionChoices: () => readActionChoices(this.store),
       ...(this.opts.openConnection === undefined
         ? {}
         : {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Feeds, parseArxiv, parseTrending } from "../src/feeds.ts";
-import { Lark, nativeLarkCli, type Run, runFile } from "../src/lark.ts";
+import { Lark, nativeLarkCli, type Run, runFile, scopeAreas } from "../src/lark.ts";
 
 const TRENDING = `<html><article class="Box-row">
   <h2 class="h3 lh-condensed"><a href="/meta/astryx" class="Link"><svg><path d="M8 .25a.75"></path></svg>
@@ -186,6 +186,33 @@ describe("飞书 through lark-cli (ADR 0059)", () => {
     expect((await lark.test()).message).toBe("还没登录，点「连接」扫码");
   });
 
+  it("asks for one more area without signing out, and refuses an unknown one (ADR 0114)", async () => {
+    const state = { configured: true, signedIn: true };
+    const { calls, run } = fakeLark(state);
+    const lark = new Lark({ changed: () => {}, run, dirs: [dir()], qr: async (u) => `qr:${u}` });
+    await expect(lark.grant(["calendar; rm"])).rejects.toThrow(/not a 飞书 area/);
+    await expect(lark.grant([])).rejects.toThrow(/not a 飞书 area/);
+    const login = await lark.grant(["calendar"]);
+    expect(login.url).toBe("https://open.feishu.cn/x");
+    expect(calls).toContain("auth login --no-wait --json --domain calendar");
+    expect(calls).not.toContain("auth logout");
+    // The sign-in stays usable while the owner scans.
+    expect(lark.current().state).toBe("ready");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toContain("auth login --device-code D");
+    expect(lark.current().state).toBe("ready");
+  });
+
+  it("does not ask for more areas before the owner signs in", async () => {
+    const lark = new Lark({
+      changed: () => {},
+      run: fakeLark({ configured: true, signedIn: false }).run,
+      dirs: [dir()],
+      qr: async () => "",
+    });
+    await expect(lark.grant(["calendar"])).rejects.toThrow(/sign in to 飞书 first/);
+  });
+
   it("says when it is not installed", async () => {
     const lark = new Lark({
       changed: () => {},
@@ -237,6 +264,26 @@ describe("飞书 through lark-cli (ADR 0059)", () => {
       }),
     ).toMatchObject({ state: "ready", account: "郭宇航" });
     expect((await signedIn({ status: "expired", available: false })).state).toBe("signed-out");
+  });
+
+  it("says which areas the sign-in reaches, from the scopes lark-cli holds", async () => {
+    const lark = new Lark({
+      changed: () => {},
+      run: fakeLark({
+        configured: true,
+        signedIn: true,
+        user: {
+          status: "ready",
+          userName: "郭宇航",
+          scope: "docx:document:readonly im:message im:chat:read  wiki:wiki offline_access",
+        },
+      }).run,
+      dirs: [dir()],
+      qr: async () => "",
+    });
+    expect((await lark.check()).granted).toEqual(["docx", "im", "offline_access", "wiki"]);
+    expect(scopeAreas(undefined)).toEqual([]);
+    expect(scopeAreas("")).toEqual([]);
   });
 
   it("skips extensionless POSIX shims and finds .cmd/.exe plus npm.cmd on Windows", async () => {

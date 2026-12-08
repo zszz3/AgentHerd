@@ -64,11 +64,92 @@ export const SOCIAL_DESC: Record<SocialPlatform, string> = {
   zhihu: "看热榜、搜问答与专栏；评论和赞同先问你",
 };
 
+/**
+ * What 飞书 lets a task do before the owner signs in, in the words of `larkCli` in
+ * packages/rules/src/outbound.ts. Once signed in, the drawer lists each action with 问我 / 不问.
+ */
 export const LARK_ABILITIES: CapabilitySpec = {
-  reads: ["搜文档", "读文档和知识库", "新建文档", "查日程", "看多维表格和表格", "看会议纪要"],
-  writes: ["改已有文档", "写表格", "建日程", "发消息"],
-  example: "把这次调研写成飞书文档发我",
+  reads: ["搜索和阅读文档、表格、日程、任务、妙记、聊天记录", "在你自己的空间新建文档和表格"],
+  writes: ["修改或删除已有的内容", "建日程、发消息、发邮件、审批"],
+  example: "把这次调研整理成一篇飞书文档",
 };
+
+/** Signing out of 飞书 signs out the machine's lark-cli, which the owner may use elsewhere. */
+export const LARK_SIGN_OUT_CONFIRM =
+  "退出飞书登录？\n\n这会退出本机 lark-cli 的登录。终端和其他工具里用的也是这个 lark-cli，会一起退出。";
+
+/** Names of the scope areas a 飞书 sign-in holds (LarkView.granted), in display order. */
+const LARK_AREA_NAMES: readonly (readonly [area: string, name: string])[] = [
+  ["docs", "云文档"],
+  ["docx", "云文档"],
+  ["wiki", "知识库"],
+  ["drive", "云空间"],
+  ["space", "云空间"],
+  ["sheets", "电子表格"],
+  ["base", "多维表格"],
+  ["bitable", "多维表格"],
+  ["slides", "幻灯片"],
+  ["board", "画板"],
+  ["mindnotes", "思维笔记"],
+  ["calendar", "日历"],
+  ["task", "任务"],
+  ["minutes", "妙记"],
+  ["vc", "视频会议"],
+  ["im", "消息"],
+  ["mail", "邮件"],
+  ["approval", "审批"],
+  ["contact", "通讯录"],
+];
+
+/** A 飞书 area a sign-in lacks, and the lark-cli `--domain` that asks for only that area. */
+export interface LarkArea {
+  name: string;
+  domain: string;
+}
+
+/**
+ * Areas AgentHerd's own sign-in asks for (host LARK_DOMAINS) that tasks are told to use, the
+ * lark-cli `--domain` for each, and the scope areas that count for it. A login lark-cli already
+ * held may lack some of them; the drawer offers 授权 for each one it lacks.
+ */
+const LARK_WANTED: readonly (readonly [name: string, domain: string, areas: readonly string[]])[] =
+  [
+    ["云文档", "docs", ["docs", "docx"]],
+    ["知识库", "wiki", ["wiki"]],
+    ["电子表格", "sheets", ["sheets"]],
+    ["多维表格", "base", ["base", "bitable"]],
+    ["日历", "calendar", ["calendar"]],
+    ["任务", "task", ["task"]],
+    ["妙记", "minutes", ["minutes"]],
+  ];
+
+/** What a 飞书 sign-in reaches, in words, and what tasks are told about but it lacks. */
+export function larkAreas(
+  granted: readonly string[] | undefined,
+): { names: string[]; missing: LarkArea[] } | undefined {
+  if (granted === undefined || granted.length === 0) return undefined;
+  const has = new Set(granted);
+  const names = [
+    ...new Set(LARK_AREA_NAMES.filter(([area]) => has.has(area)).map(([, name]) => name)),
+  ];
+  const missing = LARK_WANTED.filter(([, , areas]) => !areas.some((a) => has.has(a))).map(
+    ([name, domain]) => ({ name, domain }),
+  );
+  return { names, missing };
+}
+
+/**
+ * Whether an incremental 飞书 sign-in for `domains` has landed: the sign-in is ready and now holds
+ * an area it lacked when the owner clicked 授权.
+ */
+export function larkGrantLanded(
+  before: readonly string[] | undefined,
+  lark: Pick<LarkView, "state" | "granted">,
+): boolean {
+  if (lark.state !== "ready") return false;
+  const had = new Set(before ?? []);
+  return (lark.granted ?? []).some((area) => !had.has(area));
+}
 
 export const NOTION_ABILITIES: CapabilitySpec = {
   reads: ["搜页面", "读页面和数据库"],

@@ -1,6 +1,6 @@
 # ADR 0056: Steps that leave the Mac ask the owner; every question has a life
 
-- Status: Accepted
+- Status: Accepted; whether a step the owner set to 不问 asks changed by [0114](0114-the-owner-sets-each-connection-action.md)
 - Date: 2026-11-10
 - Supersedes: [ADR 0029](0029-only-mass-deletes-ask-the-owner.md) (the "only a mass delete asks" rule; the mass-delete check stays)
 - Changes: [04-herder §3](../spec/04-herder.md#3-approval-pipeline), [05-channels §2](../spec/05-channels.md#2-what-the-owner-sees)

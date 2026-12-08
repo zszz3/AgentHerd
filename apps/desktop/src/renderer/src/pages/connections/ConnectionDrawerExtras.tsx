@@ -31,6 +31,7 @@ import {
 } from "../../connections";
 import { pluginBadge } from "../../plugins";
 import { call, useApp } from "../../store";
+import { ActionsCard } from "./ConnectionActions";
 import {
   badgeTone,
   CapabilitiesCard,
@@ -134,7 +135,15 @@ export function WestockDrawer({ onClose }: { onClose: () => void }) {
               )}
             </div>
           )}
-          <CapabilitiesCard spec={WESTOCK_ABILITIES} />
+          {westock?.enabled ? (
+            <ActionsCard
+              connection={{ kind: "westock" }}
+              example={WESTOCK_ABILITIES.example}
+              refresh={cliReady ? "cli" : ""}
+            />
+          ) : (
+            <CapabilitiesCard spec={WESTOCK_ABILITIES} />
+          )}
           <div className="space-y-2.5 rounded-card border border-line bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink-2 text-xs">深度投研 CLI（westock）</span>
@@ -317,7 +326,11 @@ export function DanjuanDrawer({
               )}
             </div>
           )}
-          <CapabilitiesCard spec={DANJUAN_ABILITIES} />
+          {ready ? (
+            <ActionsCard connection={{ kind: "danjuan" }} example={DANJUAN_ABILITIES.example} />
+          ) : (
+            <CapabilitiesCard spec={DANJUAN_ABILITIES} />
+          )}
           <p className="text-ink-muted text-xs leading-relaxed">
             通过本机独立浏览器访问 danjuanfunds.com，登录态仅存在本机，绝不触碰申购、赎回或转账。
           </p>
@@ -433,6 +446,15 @@ export function FeedsDrawer({ onClose }: { onClose: () => void }) {
               ))
             )}
           </div>
+          {onCount > 0 && (
+            <ActionsCard
+              connection={{ kind: "feeds" }}
+              refresh={(feeds ?? [])
+                .filter((f) => f.on)
+                .map((f) => f.source)
+                .join(",")}
+            />
+          )}
           <div className="space-y-2 rounded-card border border-line bg-surface p-4">
             <div className="font-semibold text-ink-2 text-xs">搭配信箱定时推送</div>
             {(feeds ?? []).map((f) => (
@@ -598,14 +620,19 @@ export function ComposioDrawer({
             </div>
           )}
 
-          {slug === "notion" ? (
+          {connected ? (
+            <ActionsCard
+              connection={{ kind: "composio", slug }}
+              example={slug === "notion" ? NOTION_ABILITIES.example : undefined}
+            />
+          ) : slug === "notion" ? (
             <CapabilitiesCard spec={NOTION_ABILITIES} />
           ) : (
             <div className="space-y-1.5 rounded-card border border-line bg-surface p-4">
               <div className="font-semibold text-ink-2 text-xs">能力说明</div>
               <p className="text-ink-2 text-xs leading-relaxed">
                 {cloudAppDescription(slug)}
-                。涉及新建、修改或对外发送内容的操作，仍会按审批规则先向你确认。
+                。涉及新建、修改或对外发送内容的操作，默认先问你，连上后可以逐项改。
               </p>
             </div>
           )}
@@ -775,6 +802,13 @@ export function PluginDrawer({
               onChange={(herder) => void patch({ herder })}
             />
           </div>
+
+          {plugin.enabled && (
+            <ActionsCard
+              connection={{ kind: "plugin", id: plugin.id }}
+              refresh={`${plugin.keysSet.join(",")}|${plugin.problem ?? ""}`}
+            />
+          )}
 
           <div className="space-y-2 rounded-card border border-line bg-surface p-4 text-xs">
             <div className="flex items-center justify-between gap-2">

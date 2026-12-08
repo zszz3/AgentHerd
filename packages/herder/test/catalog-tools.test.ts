@@ -48,6 +48,7 @@ function herder(
     ran?: string[];
     opened?: (name: string, app?: string) => Promise<string>;
     plugins?: { tools: { name: string; description: string }[] };
+    choices?: () => Record<string, "ask" | "allow">;
   } = {},
 ): { tools: Map<string, Tool>; rec: ReturnType<typeof fakeHost>["rec"] } {
   const ran = opts.ran ?? [];
@@ -85,6 +86,7 @@ function herder(
       ? {}
       : { openConnection: (name: string, app?: string) => opts.opened?.(name, app) }),
     ...(opts.plugins === undefined ? {} : { plugins: { list: () => opts.plugins } }),
+    ...(opts.choices === undefined ? {} : { actionChoices: opts.choices }),
   } as unknown as HerderHost;
   const tools = new Map(catalogTools(host).map((t) => [t.name as string, t as unknown as Tool]));
   return { tools, rec: base.rec };
@@ -129,6 +131,26 @@ describe("the Herder's catalog tools (ADR 0110)", () => {
     expect(write?.isError).toBe(true);
     expect(text(write)).toContain("only a task may call it");
     expect(ran).toEqual(["GMAIL_LIST_EMAILS"]);
+  });
+
+  it("leaves a read the owner wants to be asked about to a task (ADR 0114)", async () => {
+    const ran: string[] = [];
+    const { tools } = herder({ ran, choices: () => ({ "app:GMAIL_LIST_EMAILS": "ask" }) });
+    const read = await run(tools, "tool_call", { name: "GMAIL_LIST_EMAILS" });
+    expect(read?.isError).toBe(true);
+    expect(text(read)).toContain("the owner wants to be asked before GMAIL_LIST_EMAILS runs");
+    expect(ran).toEqual([]);
+    // Choices that cannot be read count as asking.
+    const broken = herder({
+      ran,
+      choices: () => {
+        throw new Error("disk");
+      },
+    });
+    expect((await run(broken.tools, "tool_call", { name: "GMAIL_LIST_EMAILS" }))?.isError).toBe(
+      true,
+    );
+    expect(ran).toEqual([]);
   });
 
   it("keeps a plugin's tools away from the Herder until the owner lets it use them", async () => {

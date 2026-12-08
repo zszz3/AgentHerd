@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { Button, Field, inputClass } from "../../components/ui";
+import { type LarkArea, larkGrantLanded } from "../../connections";
 import { call, errorText, host, useApp } from "../../store";
 
 const COMPOSIO_KEYS_URL = "https://platform.composio.dev/";
@@ -143,15 +144,31 @@ export function SocialConnectModal({
   );
 }
 
-/** QR authorization modal for 飞书 (lark-cli). Auto-closes once lark becomes ready. */
-export function LarkConnectModal({ lark, onClose }: { lark: LarkView; onClose: () => void }) {
+/**
+ * QR authorization modal for 飞书 (lark-cli). Auto-closes once lark becomes ready. With `grant`, it
+ * asks only for those areas on top of the current sign-in (no sign-out) and closes once one lands.
+ */
+export function LarkConnectModal({
+  lark,
+  grant,
+  onClose,
+}: {
+  lark: LarkView;
+  grant?: readonly LarkArea[];
+  onClose: () => void;
+}) {
   const [phase, setPhase] = useState<"preparing" | "code" | "failed">("preparing");
   const [login, setLogin] = useState<{ image: string; url: string } | undefined>();
   const started = useRef(false);
+  const granting = grant !== undefined && grant.length > 0;
+  const before = useRef(lark.granted);
+  const domains = useRef(grant?.map((a) => a.domain) ?? []);
 
   const connect = useCallback(async () => {
     setPhase("preparing");
-    const result = await call((h) => h.connectLark());
+    const result = await call((h) =>
+      domains.current.length > 0 ? h.grantLark(domains.current) : h.connectLark(),
+    );
     if (result === undefined) {
       setPhase("failed");
       return;
@@ -167,11 +184,13 @@ export function LarkConnectModal({ lark, onClose }: { lark: LarkView; onClose: (
   }, [connect]);
 
   useEffect(() => {
-    if (lark.state === "ready" && phase === "code") onClose();
-  }, [lark.state, phase, onClose]);
+    if (phase !== "code") return;
+    if (granting ? larkGrantLanded(before.current, lark) : lark.state === "ready") onClose();
+  }, [lark, granting, phase, onClose]);
 
+  const title = granting ? `授权飞书${grant.map((a) => a.name).join("、")}` : "连接飞书";
   return (
-    <Modal title="连接飞书" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <div className="flex min-h-64 flex-col items-center justify-center gap-3 pb-2">
         {phase === "preparing" && (
           <>
@@ -199,7 +218,10 @@ export function LarkConnectModal({ lark, onClose }: { lark: LarkView; onClose: (
         )}
         {phase === "failed" && (
           <>
-            <p className="text-ink-2 text-md">没连上{lark.problem ? `：${lark.problem}` : ""}</p>
+            <p className="text-ink-2 text-md">
+              {granting ? "没拿到授权" : "没连上"}
+              {lark.problem ? `：${lark.problem}` : ""}
+            </p>
             <Button onClick={() => void connect()}>再试一次</Button>
           </>
         )}

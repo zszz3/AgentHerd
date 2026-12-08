@@ -22,6 +22,7 @@
 // `&arm=1` with `?pet=waiting` shows the approve shortcut's first press (ADR 0080).
 
 import type {
+  ActionChoice,
   AgentView,
   AppsView,
   DanjuanTest,
@@ -56,6 +57,7 @@ import { DEFAULT_HERDER_WINDOW, DEFAULT_PET } from "@agentherd/host/api";
 import { HERD_UI_TARGET, herdUiChoices, herdUiFence } from "@agentherd/protocol/herd-ui";
 import type { Bridge } from "../../shared/bridge";
 import type { Theme } from "../../shared/theme";
+import { sampleConnectionActions } from "./dev-actions";
 import {
   PLACEHOLDER_QR,
   providers,
@@ -495,6 +497,8 @@ function installFakeBridge(): void {
   );
   let watches: WatchView[] = sampleWatches(sim === "empty" || sim === "no-agent");
   let lark: LarkView = sampleLark(sim === "empty" || sim === "no-agent");
+  // The owner's 问我 / 不问 choices; one is preset so the preview shows a row off its standard.
+  const actionChoices = new Map<string, ActionChoice>([["app:XIAOHONGSHU_LIKE_FEED", "allow"]]);
   const wecomDisconnected: WecomView = { state: "disconnected", capabilities: [] };
   let wecom = wecomDisconnected;
   let wecomTimer: ReturnType<typeof setTimeout> | undefined;
@@ -834,6 +838,53 @@ function installFakeBridge(): void {
         wait + 4000,
       );
       return delay({ image: PLACEHOLDER_QR, url: "https://open.feishu.cn/example" }, wait);
+    },
+    grantLark: (domains) => {
+      // The preview adds the areas by itself a few seconds after the QR shows, without a sign-out.
+      setTimeout(() => {
+        if (lark.state !== "ready") return;
+        const granted = [...new Set([...(lark.granted ?? []), ...domains])].sort();
+        setLark({ ...lark, granted, checkedAt: new Date().toISOString() });
+      }, 4000);
+      return delay({ image: PLACEHOLDER_QR, url: "https://open.feishu.cn/example" }, 800);
+    },
+    connectionActions: (ref) => {
+      const on =
+        ref.kind === "lark"
+          ? lark.state === "ready"
+          : ref.kind === "social"
+            ? socials.some((s) => s.platform === ref.platform && s.state === "ready")
+            : ref.kind === "feeds"
+              ? feeds.some((f) => f.on)
+              : ref.kind === "westock"
+                ? westock.enabled
+                : ref.kind === "danjuan"
+                  ? danjuan.state === "ready"
+                  : ref.kind === "wecom"
+                    ? wecom.state === "connected"
+                    : ref.kind === "dingtalk"
+                      ? dingtalk.state === "connected"
+                      : ref.kind === "plugin"
+                        ? plugins.some((p) => p.id === ref.id && p.enabled)
+                        : apps.apps.some((a) => a.slug === ref.slug && a.connected);
+      const rows = on
+        ? sampleConnectionActions(ref, {
+            larkGranted: lark.granted ?? [],
+            feedsOn: feeds.filter((f) => f.on).map((f) => f.source),
+          })
+        : [];
+      return delay(
+        rows.map((row) => {
+          const choice = actionChoices.get(row.key);
+          return choice === undefined ? row : { ...row, choice };
+        }),
+        300,
+      );
+    },
+    setActionChoice: (key, choice) => {
+      if (choice === null) actionChoices.delete(key);
+      else actionChoices.set(key, choice);
+      return delay(undefined, 50);
     },
     testLark: () =>
       delay({

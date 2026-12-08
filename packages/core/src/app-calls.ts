@@ -5,9 +5,16 @@
 import { randomUUID } from "node:crypto";
 import type { AppHints, Item } from "@agentherd/protocol";
 import { matchRules } from "@agentherd/rules";
+import { readActionChoices } from "./action-choices.ts";
 import { turnPermits } from "./github-watch.ts";
 import type { HerdContext } from "./herd-context.ts";
-import { APP_WRITE, decide, type PipelineResult } from "./pipeline.ts";
+import {
+  type ActionChoice,
+  APP_WRITE,
+  decide,
+  OWNER_LETS,
+  type PipelineResult,
+} from "./pipeline.ts";
 import { isReadOnly } from "./tool-catalog.ts";
 
 /** One app tool an agent wants to run. */
@@ -97,6 +104,7 @@ function decideOne(ctx: HerdContext, base: Item, call: AppCall): PipelineResult 
     rules: ctx.store.listRules(),
     home: ctx.opts.userHome,
     ...turnPermits(ctx, base.sessionId),
+    actionChoices: () => readActionChoices(ctx.store),
   };
   const provider = officeProvider(call);
   if (provider !== undefined && policy.mode === "observe") {
@@ -106,11 +114,21 @@ function decideOne(ctx: HerdContext, base: Item, call: AppCall): PipelineResult 
   }
 
   const result = decide(item, policy);
+  return officeConfirms(call, result);
+}
+
+/**
+ * A built-in office write asks the owner even where a rule or the mode would let it run (ADR
+ * 0103, 0105), unless the owner let that action run (ADR 0114).
+ */
+function officeConfirms(call: AppCall, result: PipelineResult): PipelineResult {
+  const provider = officeProvider(call);
   if (
     provider !== undefined &&
     !isReadOnly(call.hints) &&
     result.apply &&
-    result.decision.action === "allow"
+    result.decision.action === "allow" &&
+    !result.decision.reason.startsWith(OWNER_LETS)
   ) {
     return {
       decision: {
@@ -124,6 +142,37 @@ function decideOne(ctx: HerdContext, base: Item, call: AppCall): PipelineResult 
     };
   }
   return result;
+}
+
+/**
+ * What happens to an app tool when the owner has not chosen (ADR 0114): the pipeline's answer
+ * in assist mode with no rules and nothing allowed for a task.
+ */
+export function standardChoice(call: Pick<AppCall, "slug" | "toolkit" | "hints">): ActionChoice {
+  const item: Item = {
+    id: "standard",
+    sessionId: "",
+    profileId: "",
+    cwd: "/",
+    kind: "permission",
+    state: "open",
+    createdAt: new Date(0).toISOString(),
+    toolCall: {
+      kind: "app",
+      title: call.slug,
+      command: call.slug,
+      paths: [],
+      ...(call.hints === undefined ? {} : { appHints: call.hints }),
+    },
+    title: call.slug,
+    body: "",
+    risk: "medium",
+  };
+  const result = officeConfirms(
+    { ...call, title: call.slug, arguments: {} },
+    decide(item, { mode: "assist", rules: [], home: "/" }),
+  );
+  return result.apply && result.decision.action === "allow" ? "allow" : "ask";
 }
 
 /**
@@ -164,7 +213,12 @@ export async function approveAppCalls(
     if (f !== undefined) {
       if (strictest.ruleId !== undefined) {
         f.task.automaticDecisions.push(ctx.texts.byRule(allowed, strictest.ruleId, item.title));
-      } else if (allowed && results.some((r) => r.decision.reason === APP_WRITE)) {
+      } else if (
+        allowed &&
+        results.some(
+          (r) => r.decision.reason === APP_WRITE || r.decision.reason.startsWith(OWNER_LETS),
+        )
+      ) {
         f.task.automaticDecisions.push(ctx.texts.appWrite(item.title));
       }
     }
