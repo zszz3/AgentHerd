@@ -283,9 +283,11 @@ export class Docs {
    * for the user's home allowed. They count as told: the task's report shows them (ADR 0108).
    */
   named(text: string): DocEntry[] {
-    const home = dirname(this.opts.home);
-    const said = text.normalize("NFC").replace(/(^|[^\w/.~-])~(?=\/)/g, `$1${home}`);
-    const root = this.root.normalize("NFC");
+    // Compared with `/` only: on Windows a path may be written with either separator.
+    const slash = (s: string) => s.normalize("NFC").replaceAll("\\", "/");
+    const home = slash(dirname(this.opts.home));
+    const said = slash(text).replace(/(^|[^\w/.~-])~(?=\/)/g, `$1${home}`);
+    const root = slash(this.root);
     let docs: DocEntry[];
     try {
       docs = this.tree().docs.filter((d) => !d.draft);

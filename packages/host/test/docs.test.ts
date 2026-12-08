@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DocEntry } from "../src/api.ts";
 import {
@@ -233,7 +233,7 @@ describe("documents (ADR 0108)", () => {
       }
       writeFileSync(join(root, "notes.md"), "---\ntitle: 随手记\nby: 主管\n---\n正文");
       // `~` is the user's home (the parent of AgentHerd's home); the folder alone counts too.
-      const tilde = `~/${home.split("/").pop()}/docs`;
+      const tilde = `~/${basename(home)}/docs`;
       const reply = [
         `译好了，写进了文档库：\`${tilde}/AI/构建常驻型智能体/index.md\`。`,
         `草稿在 ${root}/AI/草稿，笔记在 ${root}/notes.md。`,
@@ -245,6 +245,10 @@ describe("documents (ADR 0108)", () => {
           .sort(),
       ).toEqual(["AI/构建常驻型智能体", "notes.md"]);
       expect(docs.named(`${root}/AI/构建/index.md`).map((d) => d.id)).toEqual(["AI/构建"]);
+      // Windows paths, written with `\`.
+      expect(docs.named(join(root, "AI", "构建").replaceAll("/", "\\")).map((d) => d.id)).toEqual([
+        "AI/构建",
+      ]);
       expect(docs.named("没有路径")).toEqual([]);
       // What a report showed is not told again; the draft, once finished, still is.
       docs.tellFinished();
