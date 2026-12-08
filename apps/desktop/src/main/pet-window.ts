@@ -97,6 +97,11 @@ export interface PetWindowOptions {
   devUrl?: string;
   /** Brings up the main window, at a task when one is named. */
   openApp: (taskId?: string) => void;
+  /**
+   * Shows a file on the main window's 文档 page when it is an article in the docs folder
+   * (ADR 0108); false when it is not, so it opens in its app as before.
+   */
+  openDoc?: (path: string) => boolean;
 }
 
 export class PetWindow {
@@ -299,11 +304,13 @@ export class PetWindow {
       if (this.own(e) === undefined) return;
       this.opts.openApp(typeof taskId === "string" && taskId !== "" ? taskId : undefined);
     });
-    // A file a message names: documents open in their app, anything else is shown in Finder.
+    // A file a message names: an article in the docs folder opens on the 文档 page (ADR 0108),
+    // other documents in their app, anything else is shown in Finder.
     ipcMain.on("pet:open-file", (e, path: unknown) => {
       if (this.own(e) === undefined) return;
       const file = fileToOpen(path, isFile);
       if (file === undefined) return;
+      if (file.how === "open" && this.opts.openDoc?.(file.path) === true) return;
       if (file.how === "open") void shell.openPath(file.path);
       else shell.showItemInFolder(file.path);
     });

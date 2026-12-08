@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { docHtml, docPicture, insideDocs } from "../src/main/docs-files";
+import { docArticle, docHtml, docIdOf, docPicture, insideDocs } from "../src/main/docs-files";
 import { sampleDocs } from "../src/renderer/src/dev-fixtures";
 import {
   DOCS_MAIN_MIN,
@@ -103,5 +103,46 @@ describe("the 文档 page (ADR 0108)", () => {
     expect(docPicture(join(root, "a", "..", "..", "secret.png"), root)).toBeUndefined();
     expect(insideDocs("a/x.png", root)).toBeUndefined();
     expect(docHtml(join(root, "a", "x.png"), root)).toBeUndefined();
+  });
+
+  it("names the article a file is, as the library lists it", () => {
+    const root = "/u/.agentherd/docs";
+    const articles = new Set([`${root}/调研/构建常驻型智能体`]);
+    // docIdOf joins with the platform's separator; compare with `/` so this runs on Windows too.
+    const hasIndex = (dir: string) => articles.has(dir.replaceAll("\\", "/"));
+    expect(docIdOf(`${root}/调研/构建常驻型智能体/index.md`, root, hasIndex)).toBe(
+      "调研/构建常驻型智能体",
+    );
+    expect(docIdOf(`${root}/随手记.md`, root, hasIndex)).toBe("随手记.md");
+    expect(docIdOf(`${root}/调研/笔记.MD`, root, hasIndex)).toBe("调研/笔记.MD");
+    // Not in the library: the folder's own index.md, a file inside an article, hidden, not .md.
+    expect(docIdOf(`${root}/index.md`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf(`${root}/调研/构建常驻型智能体/附录.md`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf(`${root}/调研/构建常驻型智能体/a/index.md`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf(`${root}/.versions/a.md`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf(`${root}/调研/图.png`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf(`${root}/../tasks/a.md`, root, hasIndex)).toBeUndefined();
+    expect(docIdOf("/tmp/a.md", root, hasIndex)).toBeUndefined();
+  });
+
+  it("the pet's 打开 knows an article on disk, and only inside the docs folder", () => {
+    const home = mkdtempSync(join(tmpdir(), "ah-docid-"));
+    dirs.push(home);
+    const root = join(home, "docs");
+    mkdirSync(join(root, "调研", "构建常驻型智能体"), { recursive: true });
+    writeFileSync(join(root, "调研", "构建常驻型智能体", "index.md"), "# 构建常驻型智能体\n");
+    writeFileSync(join(root, "随手记.md"), "# 随手记\n");
+    writeFileSync(join(home, "outside.md"), "# outside\n");
+    symlinkSync(join(home, "outside.md"), join(root, "link.md"));
+
+    expect(docArticle(join(root, "调研", "构建常驻型智能体", "index.md"), root)).toBe(
+      "调研/构建常驻型智能体",
+    );
+    expect(docArticle(join(root, "随手记.md"), root)).toBe("随手记.md");
+    expect(docArticle(join(home, "outside.md"), root)).toBeUndefined();
+    expect(docArticle(join(root, "link.md"), root)).toBeUndefined();
+    expect(docArticle(join(root, "missing.md"), root)).toBeUndefined();
+    expect(docArticle(join(root, "调研"), root)).toBeUndefined();
+    expect(docArticle("调研/x.md", root)).toBeUndefined();
   });
 });
