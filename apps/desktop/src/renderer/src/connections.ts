@@ -168,8 +168,15 @@ export interface MyConnectionItem {
     | "test-danjuan"
     | "reconnect-danjuan"
     | "toggle-plugin"
+    | "toggle-feeds"
     | "manage-only";
   checked?: boolean;
+  /**
+   * The row shows 断开, which turns the connection off so it leaves 我的连接. Rows with a switch
+   * turn off through the switch. A 飞书 error comes from lark-cli itself, so signing out would
+   * not clear it; that row only offers 重新扫码.
+   */
+  disconnectable?: boolean;
 }
 
 export interface MyConnectionsResult {
@@ -212,6 +219,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
         subtitle: "读写云文档、知识库、日程、多维表格与会议纪要",
         attention: false,
         quickAction: l.state === "ready" ? "test-lark" : "manage-only",
+        disconnectable: l.state === "ready",
       });
     }
   }
@@ -235,6 +243,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
             : "本机登录态已过期，重新扫码即可恢复访问与通知提醒",
         attention: true,
         quickAction: "reconnect-social",
+        disconnectable: true,
       });
     } else if (s.state === "ready" || s.state === "starting") {
       active.push({
@@ -254,6 +263,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
             : SOCIAL_DESC[s.platform],
         attention: false,
         quickAction: s.state === "ready" ? "test-social" : "manage-only",
+        disconnectable: true,
       });
     }
   }
@@ -276,6 +286,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
             : "无法连接企业微信，请检查网络后重新扫码",
         attention: true,
         quickAction: "manage-only",
+        disconnectable: true,
       });
     } else if (w.state === "connected" || w.state === "connecting") {
       active.push({
@@ -292,6 +303,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
             : "请用企业微信扫描二维码并在手机上确认授权",
         attention: false,
         quickAction: "manage-only",
+        disconnectable: true,
       });
     }
   }
@@ -312,6 +324,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
         subtitle: d.error ?? "钉钉连接异常，点击查看详情",
         attention: true,
         quickAction: "manage-only",
+        disconnectable: true,
       });
     } else if (d.state === "connected" || d.state === "connecting") {
       const identity = [d.userName, d.corpName].filter(Boolean).join(" · ");
@@ -326,6 +339,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
         subtitle: identity !== "" ? identity : "日程、文档、群聊和 AI 听记",
         attention: false,
         quickAction: "manage-only",
+        disconnectable: true,
       });
     }
   }
@@ -343,6 +357,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
       subtitle: `本机目录：${snap.obsidianVault}`,
       attention: false,
       quickAction: "manage-only",
+      disconnectable: true,
     });
   }
 
@@ -396,6 +411,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
             : "本机登录态已失效，重新登录后恢复持仓查询",
         attention: true,
         quickAction: "reconnect-danjuan",
+        disconnectable: true,
       });
     } else if (dj.state === "ready" || dj.state === "signing-in" || dj.state === "starting") {
       active.push({
@@ -414,6 +430,7 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
         subtitle: "只读查看个人基金持仓与近 N 日净值涨跌",
         attention: false,
         quickAction: dj.state === "ready" ? "test-danjuan" : "manage-only",
+        disconnectable: true,
       });
     }
   }
@@ -431,7 +448,9 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
       badgeTone: "green",
       subtitle: feedsOn.map((f) => f.name).join(" · "),
       attention: false,
-      quickAction: "manage-only",
+      // Like 腾讯自选股: one switch turns every source off; the drawer picks single sources.
+      quickAction: "toggle-feeds",
+      checked: true,
     });
   }
 
@@ -451,6 +470,8 @@ export function buildMyConnections(snap: ConnectionsSnapshot): MyConnectionsResu
       subtitle: app.connecting ? "在浏览器里完成登录后会自动连上…" : cloudAppDescription(app.slug),
       attention: false,
       quickAction: "manage-only",
+      // disconnectApp drops a connected account; a pending sign-in has none yet.
+      disconnectable: app.connected,
     });
   }
 
