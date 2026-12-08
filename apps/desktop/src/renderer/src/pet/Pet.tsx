@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { PetPose, PetRegion, PetRoom } from "../../../shared/bridge";
+import type { PetFileOpened, PetPose, PetRegion, PetRoom } from "../../../shared/bridge";
 import { isQuiet, quietLine } from "../../../shared/pet-notify";
 import type { PetArm } from "../../../shared/pet-shortcuts";
 import { devOpen } from "../dev-bridge";
@@ -952,7 +952,8 @@ export function Pet() {
   useEffect(() => {
     bridge.pet?.float?.(busyForOwner);
   }, [busyForOwner]);
-  const openFile = (path: string) => bridge.pet?.openFile(path);
+  const openFile = (path: string) =>
+    bridge.pet?.openFile(path) ?? Promise.resolve<PetFileOpened>("failed");
   const actions = {
     busy,
     offline,

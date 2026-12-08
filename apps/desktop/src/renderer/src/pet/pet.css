@@ -559,6 +559,11 @@ body {
   color: var(--pet-accent);
 }
 
+/* 打开 found no file, or no app opened it: the chip says so where its line was. */
+.pet-file-gone .pet-file-name small {
+  color: var(--pet-amber);
+}
+
 /* What a task did, as a quiet row; a click shows it whole. */
 .pet-sys {
   display: flex;

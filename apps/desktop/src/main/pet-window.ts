@@ -26,7 +26,7 @@ import {
   stepRoam,
   tuckedX,
 } from "../shared/pet-edge.ts";
-import { fileToOpen, type PictureDisk, pictureToShow } from "./open-file";
+import { openFromPet, type PictureDisk, pictureToShow } from "./open-file";
 import { petMenuItems } from "./pet-menu";
 
 /** Size before the renderer measures itself: the figure alone. */
@@ -305,14 +305,17 @@ export class PetWindow {
       this.opts.openApp(typeof taskId === "string" && taskId !== "" ? taskId : undefined);
     });
     // A file a message names: an article in the docs folder opens on the 文档 page (ADR 0108),
-    // other documents in their app, anything else is shown in Finder.
-    ipcMain.on("pet:open-file", (e, path: unknown) => {
-      if (this.own(e) === undefined) return;
-      const file = fileToOpen(path, isFile);
-      if (file === undefined) return;
-      if (file.how === "open" && this.opts.openDoc?.(file.path) === true) return;
-      if (file.how === "open") void shell.openPath(file.path);
-      else shell.showItemInFolder(file.path);
+    // other documents in their app, anything else is shown in Finder. The pet is told what
+    // happened, so a file that is gone says so instead of doing nothing.
+    ipcMain.handle("pet:open-file", async (e, path: unknown) => {
+      if (this.own(e) === undefined) return "failed";
+      const openDoc = this.opts.openDoc;
+      return openFromPet(path, {
+        isFile,
+        ...(openDoc === undefined ? {} : { openDoc }),
+        openPath: (p) => shell.openPath(p),
+        reveal: (p) => shell.showItemInFolder(p),
+      });
     });
     // A picture the Herder shows (ADR 0075): its bytes as a data URL, or undefined.
     ipcMain.handle("pet:read-image", (e, path: unknown) => {

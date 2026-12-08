@@ -5,7 +5,7 @@
 
 import type { PetLine } from "@agentherd/host/api";
 import { useLayoutEffect, useRef, useState } from "react";
-import { type ChoiceBinding, HerdUiView } from "./HerdUi";
+import { type ChoiceBinding, HerdUiView, type OpenFile } from "./HerdUi";
 import { offersAnswer, replyFold, replyParts } from "./herd-ui-state";
 import { PetMarkdown } from "./PetMarkdown";
 import { clockOf, eventOf, historyHead } from "./pet-state";
@@ -19,7 +19,7 @@ import { clockOf, eventOf, historyHead } from "./pet-state";
 export function ReplyBody(props: {
   text: string;
   choices?: ChoiceBinding | undefined;
-  openFile(path: string): void;
+  openFile: OpenFile;
 }) {
   const { text, choices } = props;
   const [all, setAll] = useState(false);
@@ -72,7 +72,7 @@ export function ReplyBody(props: {
 }
 
 /** A reply of the Herder: no bubble, Markdown and components, long ones folded. */
-function HerderReply(props: { line: PetLine; openFile(path: string): void }) {
+function HerderReply(props: { line: PetLine; openFile: OpenFile }) {
   const { line } = props;
   const bad = line.kind === "error";
   const head = historyHead(line);
@@ -110,7 +110,7 @@ function EventRow({ line }: { line: PetLine }) {
 }
 
 /** One line of the conversation as its kind is drawn. */
-export function LineView(props: { line: PetLine; openFile(path: string): void }) {
+export function LineView(props: { line: PetLine; openFile: OpenFile }) {
   const { line } = props;
   if (line.kind === "owner") {
     return (
