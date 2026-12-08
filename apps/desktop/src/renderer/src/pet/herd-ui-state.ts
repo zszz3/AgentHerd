@@ -8,6 +8,7 @@ import {
   herdUiChoices,
   splitHerdUi,
 } from "@agentherd/protocol/herd-ui";
+import type { PetFileOpened } from "../../../shared/bridge";
 import { foldOf } from "./pet-state";
 
 /** A part of a reply: Markdown, or a fence's components with the number of its first answer. */
@@ -96,4 +97,14 @@ export function hostOf(url: string): string {
 export function statColumns(count: number): number {
   if (count <= 3) return Math.max(1, count);
   return count === 4 ? 2 : 3;
+}
+
+/**
+ * What a file chip says after 打开 did not open the file: where it went wrong, in place of the
+ * file's line under its name. Undefined when it opened or was shown in Finder.
+ */
+export function fileOpenNote(result: PetFileOpened): string | undefined {
+  if (result === "missing") return "找不到这个文件了，可能已被移走或删除";
+  if (result === "failed") return "没能打开这个文件";
+  return undefined;
 }

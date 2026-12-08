@@ -37,7 +37,7 @@ const bridge: Bridge = {
     },
     focus: () => ipcRenderer.send("pet:focus"),
     openApp: (taskId) => ipcRenderer.send("pet:open-app", taskId),
-    openFile: (path) => ipcRenderer.send("pet:open-file", path),
+    openFile: (path) => ipcRenderer.invoke("pet:open-file", path),
     readImage: (path) => ipcRenderer.invoke("pet:read-image", path),
     pathOf: (file) => webUtils.getPathForFile(file),
     onShow(listener) {

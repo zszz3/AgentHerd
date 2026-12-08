@@ -1683,7 +1683,10 @@ function installFakeBridge(): void {
       interacting: () => {},
       onMouseLeave: () => () => {},
       openApp: () => {},
-      openFile: (path) => console.info("[AgentHerd] open", path),
+      openFile: async (path) => {
+        console.info("[AgentHerd] open", path);
+        return path.includes("missing") ? "missing" : "opened";
+      },
       readImage: async (path) => (path.includes("missing") ? undefined : fakePicture()),
       pathOf: (file) => `/Users/me/Desktop/${file.name}`,
       onArm: (listener) => {

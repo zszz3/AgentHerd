@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  type FileOpener,
   fileToOpen,
+  openFromPet,
   PICTURE_MAX_BYTES,
   type PictureDisk,
   pictureMime,
@@ -49,6 +51,46 @@ describe("opening a file a message names (ADR 0073)", () => {
       path: "C:\\Users\\me\\.agentherd\\run.cmd",
       how: "reveal",
     });
+  });
+
+  it("says what 打开 did, so a file that is gone does not just do nothing", async () => {
+    const done: string[] = [];
+    const mac = (openError = ""): FileOpener => ({
+      isFile,
+      openPath: async (p) => {
+        done.push(`open ${p}`);
+        return openError;
+      },
+      reveal: (p) => done.push(`reveal ${p}`),
+    });
+    expect(await openFromPet("~/.agentherd/tasks/b1/report.md", mac(), HOME)).toBe("opened");
+    expect(await openFromPet("/tmp/run/install.sh", mac(), HOME)).toBe("shown");
+    expect(await openFromPet("/tmp/run/deleted.md", mac(), HOME)).toBe("missing");
+    expect(await openFromPet(42, mac(), HOME)).toBe("missing");
+    expect(await openFromPet("~/.agentherd/tasks/b1/report.md", mac("No application"), HOME)).toBe(
+      "failed",
+    );
+    expect(done).toEqual([
+      "open /Users/me/.agentherd/tasks/b1/report.md",
+      "reveal /tmp/run/install.sh",
+      "open /Users/me/.agentherd/tasks/b1/report.md",
+    ]);
+  });
+
+  it("opens an article on the 文档 page, and a deleted one is missing, not opened", async () => {
+    const shown: string[] = [];
+    const mac: FileOpener = {
+      isFile,
+      openDoc: (p) => {
+        shown.push(p);
+        return true;
+      },
+      openPath: async () => "should not open in an app",
+      reveal: () => {},
+    };
+    expect(await openFromPet("~/.agentherd/tasks/b1/report.md", mac, HOME)).toBe("opened");
+    expect(await openFromPet("~/.agentherd/docs/gone/index.md", mac, HOME)).toBe("missing");
+    expect(shown).toEqual(["/Users/me/.agentherd/tasks/b1/report.md"]);
   });
 });
 
