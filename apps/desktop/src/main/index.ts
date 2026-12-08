@@ -19,7 +19,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, powerSaveBlocker, shell
 import type { Notice, NoticeTab } from "../shared/pet-notify.ts";
 import { ApproveKey, type PetArm, shortcutLabel } from "../shared/pet-shortcuts.ts";
 import { isTheme, type Theme, themeFrom, themeText } from "../shared/theme.ts";
-import { docHtml, docPicture, insideDocs } from "./docs-files.ts";
+import { docArticle, docHtml, docPicture, insideDocs } from "./docs-files.ts";
 import { ensureHost, ownsHost, stopOwnedHost } from "./host-process.ts";
 import { MenuBar } from "./menu-bar.ts";
 import { Notifier } from "./notifier.ts";
@@ -233,11 +233,28 @@ function showWindow(): void {
 /** Shows the main window; with a task, opens it there (asked by the pet, ADR 0072). */
 function openApp(taskId?: string): void {
   showWindow();
-  if (taskId === undefined || win === undefined) return;
+  if (taskId !== undefined) tellWindow("app:open-task", taskId);
+}
+
+/** Sends to the main window's page, once it has loaded when it is still loading. */
+function tellWindow(channel: string, value: string): void {
+  if (win === undefined) return;
   const w = win;
-  const tell = () => w.webContents.send("app:open-task", taskId);
+  const tell = () => w.webContents.send(channel, value);
   if (w.webContents.isLoading()) w.webContents.once("did-finish-load", tell);
   else tell();
+}
+
+/**
+ * Shows the main window on the 文档 page at an article, when the pet's 打开 names a file that is
+ * one (ADR 0108); false for any other file, which opens in its app as before.
+ */
+function openDoc(path: string): boolean {
+  const id = docArticle(path, docsRoot);
+  if (id === undefined) return false;
+  showWindow();
+  tellWindow("app:open-doc", id);
+  return true;
 }
 
 /** Shows the pet's panel on a page; false when the pet is off (ADR 0079). */
@@ -431,6 +448,7 @@ app.whenReady().then(() => {
       ? {}
       : { devUrl: process.env.ELECTRON_RENDERER_URL }),
     openApp: openApp,
+    openDoc,
   });
   createWindow();
   createMenuBar();

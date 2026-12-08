@@ -176,3 +176,14 @@ The causes, and what changed:
   into a list next to a list of the same kind joins it. While the menu is open the block is
   picked; a key that types first puts the caret at the end of the block, so typing never
   replaces it.
+
+## Changed 2026-12-08: 打开 in the pet opens the article in AgentHerd
+
+Clicking 打开 on 「📄 文档写好了」 in the pet opened the article in the Mac's default Markdown app
+(Obsidian on the owner's Mac). The owner wanted the app's own page instead
+(「这里打开文档，打开obsidian了，应该打开我们自己的应用啊」). When the pet's 打开 names a file whose
+real path is an article in `~/.agentherd/docs` (`<folder>/<title>/index.md` or a loose
+`name.md`, as the library lists them), main shows the main window on the 文档 page with that
+article selected (`app:open-doc` with the article's id; the page keeps the id until it shows).
+Any other file opens in its app or shows in Finder as before (ADR 0073). Tested in
+`apps/desktop/test/docs.test.ts` (which files are articles, and their ids).

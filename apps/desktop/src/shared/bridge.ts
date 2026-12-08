@@ -63,7 +63,10 @@ export interface PetBridge {
   focus?(): void;
   /** Brings up the main window, at a task when one is named (ADR 0072). */
   openApp(taskId?: string): void;
-  /** Opens a file a message names, or shows it in Finder when it is not a document (ADR 0073). */
+  /**
+   * Opens a file a message names, or shows it in Finder when it is not a document (ADR 0073). An
+   * article in the docs folder opens on the main window's 文档 page instead (ADR 0108).
+   */
   openFile(path: string): void;
   /**
    * A picture the Herder shows, as a data URL; undefined when it is not a picture main will read
@@ -109,7 +112,10 @@ export interface DocsBridge {
   reveal(path: string): void;
   /** Opens a file inside the docs folder with its app. */
   open(path: string): void;
-  /** The pet asked the main window to show a document. Returns an unsubscribe function. */
+  /**
+   * The pet's 打开 named an article: the main window shows it on the 文档 page. Gets the
+   * article's id. Returns an unsubscribe function.
+   */
   onOpen?(listener: (id: string) => void): () => void;
 }
 
