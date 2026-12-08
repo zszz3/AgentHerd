@@ -168,11 +168,6 @@ export function whenText(iso: string, now = new Date()): string {
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 }
 
-/** 「约 N 分钟读完」 from the character count (about 400 Chinese characters a minute). */
-export function readingText(chars: number): string {
-  return `约 ${Math.max(1, Math.round(chars / 400))} 分钟读完`;
-}
-
 /** An HTML block drawn in a sandboxed frame: it reports its height to the page. */
 export function embedHtml(html: string, dark: boolean): string {
   // The frame tells the page its height, and where the pointer is, so the page can show the

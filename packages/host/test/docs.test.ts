@@ -150,8 +150,9 @@ describe("documents (ADR 0108)", () => {
     expect(reply.content[0]?.text).toBe("line 3: 图片找不到：./nope.png");
     await expect(tools.call(DOCS_CHECK_TOOL, { path: "/etc/hosts" })).rejects.toThrow(/not inside/);
     expect(s.docs.note()).toContain(DOCS_CHECK_TOOL);
-    // Agents are not asked who wrote it: they guessed the owner's name or a wrong model.
-    expect(s.docs.note()).not.toMatch(/\bby\b|\bagent,/);
+    // Agents are not asked who wrote it (they guessed the owner's name or a wrong model), nor
+    // when: the page shows only when the file last changed.
+    expect(s.docs.note()).not.toMatch(/\bby\b|\bagent,|created/);
     expect(existsSync(join(s.home, "docs", ".git"))).toBe(true);
   });
 

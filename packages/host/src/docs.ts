@@ -526,7 +526,7 @@ export class Docs {
   note(): string {
     return [
       `Documents: when the owner wants something to read (an article, report, write-up, research), write it as Markdown in ${this.root}: a folder per subject, one article per folder as ${this.root}/<subject>/<title>/index.md, pictures and HTML files beside it, linked with relative paths.`,
-      "Start the file with YAML: title, summary (the conclusion in one or two sentences), created (YYYY-MM-DD HH:MM), tags, and status: draft while you are still writing; remove status when done.",
+      "Start the file with YAML: title, summary (the conclusion in one or two sentences), tags, and status: draft while you are still writing; remove status when done.",
       "Write plain Markdown. For pictures use ![what it shows](./images/x.png). For a chart or interactive piece write an html code block; for a drawing an svg code block. Never use mermaid.",
       `After writing, call ${DOCS_CHECK_TOOL} with the file's path and fix every problem it lists. In your reply give the article's path.`,
     ].join("\n");

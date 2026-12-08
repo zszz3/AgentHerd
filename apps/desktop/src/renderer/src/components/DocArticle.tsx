@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pictureAt } from "../doc-blocks";
-import { docTarget, embedHtml, pictureSource, readingText, slug, whenText } from "../docs";
+import { docTarget, embedHtml, pictureSource, slug, whenText } from "../docs";
 import { errorText, host } from "../store";
 import { type Block, BlockMenu } from "./DocBlockMenu";
 
@@ -681,14 +681,9 @@ export function DocArticle({
     });
   };
 
-  // No writer: the library is the owner's alone, and agents filled `by` and `agent` with
-  // guesses (the owner's Feishu name, a model that did not write it).
-  const meta = [
-    doc.created === undefined ? undefined : `写于 ${doc.created}`,
-    `更新于 ${whenText(doc.updated)}`,
-    readingText(doc.chars),
-    doc.versions > 1 ? `${doc.versions} 个版本` : undefined,
-  ].filter((x): x is string => x !== undefined && x !== "");
+  // Only when it last changed (ADR 0108): who wrote it was a guess, and the written time,
+  // reading time and Git version count told the owner nothing they could use.
+  const meta = [`更新于 ${whenText(doc.updated)}`];
 
   return (
     <div className="ah-doc-pane">
