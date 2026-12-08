@@ -8,7 +8,8 @@ Applied ADRs: [0019](../adr/0019-relay-verbatim-board-and-reports.md),
 [0076](../adr/0076-westock-market-quotes-and-research-cli.md),
 [0077](../adr/0077-xueqiu-danjuan-fund-holdings.md),
 [0103](../adr/0103-wecom-office-tools-use-the-task-gateway.md),
-[0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md).
+[0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md),
+[0114](../adr/0114-the-owner-sets-each-connection-action.md).
 
 AgentHerd gives every task one MCP server, `agentherd`. Through it the agent reports progress
 (`herd_report`) and uses any tool of any source the owner has turned on, found through one
@@ -274,6 +275,28 @@ it with its shell. `outboundCheck` reads lark-cli commands: reads, `--help`, `--
 note passes (the owner's own space); im, mail, calendar, vc and approval writes ask as `send`;
 other writes and non-GET `lark-cli api` ask as `edit`.
 
+The 飞书 drawer in 应用连接 shows what is true for this machine, not a fixed list:
+
+- **账号:** the signed-in user. **授权范围:** the areas the login holds, named from the first part
+  of each scope in `auth status` (`LarkView.granted`; `docs`/`docx` → 云文档, `im` → 消息 …). The
+  login may be one lark-cli held before AgentHerd, so it can be wider than `LARK_DOMAINS` or miss
+  some. Each area tasks are told to use (云文档, 知识库, 电子表格, 多维表格, 日历, 任务, 妙记) that it
+  lacks is named with its own 「授权」 button: `grantLark([domain])` runs
+  `lark-cli auth login --no-wait --json --domain <domain>` for that area only and shows the QR code.
+  lark-cli adds the new scopes to the ones it holds, so nothing is signed out and areas granted
+  before stay ([ADR 0114](../adr/0114-the-owner-sets-each-connection-action.md)). Only `--domain`
+  values lark-cli accepts are passed (`LARK_GRANTABLE`). **用的是:** the machine's lark-cli and its
+  version, the same one the terminal and other tools use.
+- **Agent 用飞书时:** the actions in two lists, 直接做 (不问你) and 先问你, that the owner moves them between
+  (§3j). The standard is the
+  `outboundCheck` rule above: reads (chat history included) and new files in the owner's space do
+  not ask; changing or deleting existing content, events, messages, mail, approvals and every other
+  write ask, unless the owner allowed that step for the task. Observe mode asks for all.
+- 退出登录 runs `auth logout` on the machine's lark-cli, so it asks for confirmation and says that
+  the terminal and other tools sign out too. A signed-in drawer has no 重新扫码: 授权 adds an area,
+  and 退出登录 then 连接 starts over.
+- The 飞书 bot the owner chats with the Herder through is a separate setting (设置 › 飞书).
+
 **News sources** need no sign-in and are on unless switched off in 应用连接 → 资讯: GitHub Trending
 (the web page; daily, weekly or monthly, per language), Hacker News (front page, best stories,
 Algolia search) and arXiv (export API, newest first). Their tools are `GITHUB_TRENDING`,
@@ -384,7 +407,8 @@ writes to tasks. For local desktop development, stage the binary with
   (`disconnectDingTalk`), Obsidian (clears `obsidianVault`) and connected Composio apps
   (`disconnectApp`). These are the same calls as the drawer buttons.
 - On a working row 断开 asks for confirmation first, since getting it back needs a new sign-in.
-  On a 需要处理 row it does not ask: the connection already does not work.
+  On a 需要处理 row it does not ask: the connection already does not work. For 飞书 the question
+  says that the machine's lark-cli signs out, for the terminal and other tools too (§3c).
 - 腾讯自选股, 公开资讯 and plugins have a switch instead. The 公开资讯 switch turns every source
   off; the drawer still turns single sources on and off.
 - A 飞书 error comes from `lark-cli auth status` itself, so signing out would not clear it. That
@@ -392,6 +416,33 @@ writes to tasks. For local desktop development, stage the binary with
   drop, so it has no 断开 either.
 
 After 断开 the connection leaves the list; it can be turned on again from 发现与扩展.
+
+## 3j. What asks first, per action ([ADR 0114](../adr/0114-the-owner-sets-each-connection-action.md))
+
+Every connection drawer has a card that shows what agents can do through it in two lists:
+「直接做」 (不问你) and 「先问你」 (问我). The owner moves an action to the other list by clicking
+it or dragging it there; a moved action has a blue dot, and 「恢复默认」 puts every moved action of
+the connection back. The host builds the actions (`connectionActions(ref)` in
+`packages/host/src/host.ts`, `packages/host/src/connection-actions.ts`); the card is empty while
+the connection is off.
+
+- **飞书:** the areas AgentHerd asks for (云文档, 知识库, 云空间, 电子表格, 多维表格, 幻灯片, 日历,
+  任务, 妙记, 通讯录, 消息) and any other area the login reaches (邮箱, 审批 …), each with read,
+  new file (云文档, 电子表格, 多维表格, 幻灯片, 思维笔记 only) and change or send. Direct calls to the
+  open API are two more lines. Keys: `lark:<domain>:<read|create|write>`.
+- **Other connections** (小红书, 知乎, 资讯, 自选股, 雪球, plugins, 企业微信, 钉钉, Composio apps): one
+  line per tool the connection publishes now, keyed `app:<TOOL_SLUG>`.
+- Each action starts in its standard list (`standardChoice`: the pipeline's answer in assist mode
+  with no rules; 企业微信 and 钉钉 writes ask) until the owner moves it. `setActionChoice(key,
+  choice)` keeps only differences in `herd.db` state `connection.actionChoices`; `null` goes back
+  to the standard.
+- **问我** asks in every mode, unless the owner allowed that step for the task. The Herder does not
+  call a tool set to 问我 through `tool_call`; it says a task should.
+- **不问** lets the call run without a card, sends and office writes included, unless the mode is
+  observe, a pull request woke the turn, an owner's deny rule matches, the guard list or the
+  mass-delete check hits, or the same command does another step that leaves the Mac. The card says
+  so under the list.
+- If the choices cannot be read, every connection action asks (04-herder §3).
 
 ## 4. Failure behavior
 

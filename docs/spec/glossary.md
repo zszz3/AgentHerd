@@ -9,6 +9,7 @@ new type, table, IPC channel or product string.
 | **Herder** | The one resident secretary agent: talks with the owner, starts and steers sessions, relays, keeps the board. Never approves | supervisor, manager, router, brain |
 | **Approval pipeline** | Guard list → rules → Reviewer → owner, for permission requests and agent questions | Herder (for this) |
 | **Reviewer** | One call to the strongest model for one item, inside the approval pipeline | judge, L2 |
+| **Connection action** | One thing an agent can do through a connection: a tool (`app:<TOOL_SLUG>`) or a 飞书 area's read, new file or change (`lark:<domain>:<kind>`). The owner sets each to **问我** (ask first) or **不问** (run without a card) in its drawer (ADR 0114) | permission, scope (for this) |
 | **Relay** | The owner talks directly to one task's session; the Herder steps out | transfer, attach |
 | **Board** | The pinned card that lists all tasks and their stages | dashboard |
 | **Stage** | A task's place on the board: `queued`, `working`, `needs-owner`, `stuck`, `done`, `failed` | status (for tasks) |

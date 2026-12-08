@@ -1,6 +1,7 @@
 // Approval pipeline (docs/spec/04-herder.md §3, ADR 0056): mass deletes and forwarded ZCode
 // WebFetch calls go to the owner. Other steps that leave the Mac ask unless the owner allowed
-// them for the task. Owner rules apply where permitted; anything else is approved outside observe.
+// them for the task. A connection action asks or runs as the owner chose for it (ADR 0114).
+// Owner rules apply where permitted; anything else is approved outside observe.
 // In observe mode rules only suggest decisions. Any failure escalates; no error leads to allow.
 
 import {
@@ -12,6 +13,7 @@ import {
   ZCODE_PROFILE,
 } from "@agentherd/protocol";
 import {
+  callActions,
   type ExtraGuard,
   guardCheck,
   massDeleteCheck,
@@ -43,7 +45,20 @@ export interface PipelineContext {
     /** The branch checked out in a folder, for a push that names none. */
     currentBranch: (dir: string) => string | undefined;
   };
+  /**
+   * What the owner chose for each connection action, by key (ADR 0114). Read inside the
+   * pipeline, so a failure to read them asks the owner.
+   */
+  actionChoices?: () => Readonly<Record<string, ActionChoice>>;
 }
+
+/** Ask the owner before a connection action runs, or let it run (ADR 0114). */
+export type ActionChoice = "ask" | "allow";
+
+/** Reason prefix of an action the owner wants to be asked about (ADR 0114). */
+export const OWNER_ASKS = "you asked to be asked: ";
+/** Reason prefix of an action the owner lets run without asking (ADR 0114). */
+export const OWNER_LETS = "you let it run: ";
 
 /** Reason prefix of a step that leaves the Mac. */
 export const LEAVES_MAC = "leaves the Mac: ";
@@ -222,8 +237,10 @@ function decideUnsafe(
       }
     }
   }
-  // A step that leaves the Mac asks in every mode, unless the owner allowed it for this task.
-  // Only an owner's deny rule beats it (stricter than asking); allow rules do not.
+  // A step that leaves the Mac asks in every mode, unless the owner allowed it for this task or
+  // let that action run (ADR 0114). Only an owner's deny rule beats it; allow rules do not.
+  /** Keys of the actions the owner let run, when they let every action of this call run. */
+  let lets: string[] | undefined;
   if (item.toolCall !== undefined && !deniedByRule) {
     // WebFetch needs a decision for this request; only an enforced deny is stricter.
     if (webFetchUrl !== undefined) {
@@ -238,8 +255,20 @@ function decideUnsafe(
         apply: false,
       };
     }
+    const choices = ctx.actionChoices?.() ?? {};
+    const acts = callActions(item.toolCall);
+    const allowed = ctx.allowedSteps ?? [];
+    // The owner let every action of this call run (ADR 0114); never in observe mode.
+    if (
+      ctx.mode !== "observe" &&
+      acts.actions.length > 0 &&
+      !acts.uncovered &&
+      acts.actions.every((a) => choices[a.key] === "allow")
+    ) {
+      lets = acts.actions.map((a) => a.key);
+    }
     const out = outboundCheck(item.toolCall);
-    if (out !== undefined && !(ctx.allowedSteps ?? []).includes(out.step)) {
+    if (out !== undefined && lets === undefined && !allowed.includes(out.step)) {
       return {
         decision: escalate(item, "high", `${LEAVES_MAC}${out.step}: ${out.reason}`),
         apply: false,
@@ -251,6 +280,24 @@ function decideUnsafe(
         apply: false,
       };
     }
+    // An action the owner wants to be asked about asks in every mode, unless it is a step that
+    // leaves the Mac which the owner allowed for this task (ADR 0056, 0114).
+    const asked = acts.actions.find(
+      (a) => choices[a.key] === "ask" && !(a.step !== undefined && allowed.includes(a.step)),
+    );
+    if (asked !== undefined) {
+      return { decision: escalate(item, "medium", `${OWNER_ASKS}${asked.key}`), apply: false };
+    }
+    // lark-cli in a command that cannot be read: any 飞书 action the owner wants asked about asks.
+    if (
+      acts.unreadLark &&
+      Object.entries(choices).some(([key, choice]) => key.startsWith("lark:") && choice === "ask")
+    ) {
+      return { decision: escalate(item, "medium", `${OWNER_ASKS}lark-cli`), apply: false };
+    }
+  }
+  if (lets !== undefined && hit?.action !== "deny") {
+    return allowBy(item, `${OWNER_LETS}${lets.join(", ")}`);
   }
   if (hit === null) {
     if (item.toolCall?.kind === "app") return appDefault(item, ctx.mode);

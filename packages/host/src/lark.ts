@@ -16,6 +16,12 @@ export interface LarkView {
   state: LarkState;
   /** The owner's name in 飞书, when signed in. */
   account?: string;
+  /**
+   * What the sign-in reaches, when signed in: the first part of each granted scope, sorted
+   * (`docs`, `im`, `task` …). It comes from the login lark-cli holds, which may be older or wider
+   * than the domains AgentHerd asks for (LARK_DOMAINS).
+   */
+  granted?: string[];
   version?: string;
   problem?: string;
   checkedAt?: string;
@@ -47,6 +53,31 @@ export const LARK_DOMAINS = [
   "contact",
   "im",
 ];
+/** The `--domain` values lark-cli 1.0 accepts, so a grant asks only for a known area (ADR 0114). */
+export const LARK_GRANTABLE: ReadonlySet<string> = new Set([
+  "application",
+  "approval",
+  "apps",
+  "attendance",
+  "base",
+  "calendar",
+  "contact",
+  "docs",
+  "drive",
+  "event",
+  "im",
+  "mail",
+  "markdown",
+  "mindnotes",
+  "minutes",
+  "note",
+  "okr",
+  "sheets",
+  "slides",
+  "task",
+  "vc",
+  "wiki",
+]);
 const PACKAGE = "@larksuite/cli";
 const LOGIN_WAIT_MS = 10 * 60_000;
 
@@ -129,6 +160,16 @@ export const runFile: Run = (file, args, opts = {}) =>
       child.stdin?.end(opts.input);
     }
   });
+
+/** `docs:document:readonly im:message …` → `["docs", "im"]`: the areas a sign-in reaches. */
+export function scopeAreas(scope: string | undefined): string[] {
+  if (scope === undefined) return [];
+  const areas = scope
+    .split(/\s+/)
+    .map((s) => s.split(":")[0] ?? "")
+    .filter((s) => s !== "");
+  return [...new Set(areas)].sort();
+}
 
 /** JSON in a lark-cli answer (it prints errors as JSON on stderr). */
 function json(text: string): Record<string, unknown> | undefined {
@@ -227,12 +268,20 @@ export class Lark {
       });
     } else {
       const user = (
-        answer.identities as { user?: { status?: string; userName?: string; tokenStatus?: string } }
+        answer.identities as {
+          user?: { status?: string; userName?: string; tokenStatus?: string; scope?: string };
+        }
       )?.user;
       // "needs_refresh": the access token ran out and lark-cli refreshes it by itself on the
       // next call, so the owner is still signed in.
       if (user?.status === "ready" || user?.status === "needs_refresh") {
-        this.set({ ...base, state: "ready", ...(user.userName ? { account: user.userName } : {}) });
+        const granted = scopeAreas(user.scope);
+        this.set({
+          ...base,
+          state: "ready",
+          ...(user.userName ? { account: user.userName } : {}),
+          ...(granted.length > 0 ? { granted } : {}),
+        });
       } else {
         this.set({ ...base, state: "signed-out" });
       }
@@ -298,23 +347,7 @@ export class Lark {
             (json(r.stderr)?.error as { message?: string })?.message ?? r.stderr.trim(),
           );
       }
-      const login = await this.run(bin, [
-        "auth",
-        "login",
-        "--no-wait",
-        "--json",
-        "--domain",
-        LARK_DOMAINS.join(","),
-      ]);
-      const started = json(login.stdout) ?? json(login.stderr);
-      const url = started?.verification_url as string | undefined;
-      const code = started?.device_code as string | undefined;
-      if (url === undefined || code === undefined) {
-        throw new Error(
-          ((started?.error as { message?: string }) ?? {}).message ??
-            "lark-cli gave no sign-in link",
-        );
-      }
+      const { url, code } = await this.startLogin(bin, LARK_DOMAINS);
       const image = await this.opts.qr(url);
       this.set({ ...this.view, state: "signed-out" });
       this.wait(bin, code);
@@ -323,6 +356,50 @@ export class Lark {
       this.set({ state: "failed", problem: (error as Error).message });
       throw error;
     }
+  }
+
+  /**
+   * Asks the signed-in account for more domains, such as `calendar` (ADR 0114). lark-cli adds the
+   * new scopes to the ones it holds, so nothing granted before is lost and nobody is signed out.
+   * A failure leaves the sign-in as it was.
+   */
+  async grant(domains: readonly string[]): Promise<{ image: string; url: string }> {
+    const unknown = domains.filter((d) => !LARK_GRANTABLE.has(d));
+    if (domains.length === 0 || unknown.length > 0) {
+      throw new Error(`not a 飞书 area lark-cli can grant: ${unknown.join(", ") || "none"}`);
+    }
+    const view = await this.check();
+    if (view.state !== "ready" || this.bin === undefined) {
+      throw new Error("sign in to 飞书 first");
+    }
+    const { url, code } = await this.startLogin(this.bin, domains);
+    const image = await this.opts.qr(url);
+    this.wait(this.bin, code);
+    return { image, url };
+  }
+
+  /** Starts a device-code sign-in for these domains; the owner finishes it by scanning. */
+  private async startLogin(
+    bin: string,
+    domains: readonly string[],
+  ): Promise<{ url: string; code: string }> {
+    const login = await this.run(bin, [
+      "auth",
+      "login",
+      "--no-wait",
+      "--json",
+      "--domain",
+      domains.join(","),
+    ]);
+    const started = json(login.stdout) ?? json(login.stderr);
+    const url = started?.verification_url as string | undefined;
+    const code = started?.device_code as string | undefined;
+    if (url === undefined || code === undefined) {
+      throw new Error(
+        ((started?.error as { message?: string }) ?? {}).message ?? "lark-cli gave no sign-in link",
+      );
+    }
+    return { url, code };
   }
 
   /** Finishes the sign-in in the background once the owner has scanned. */
@@ -362,7 +439,7 @@ export class Lark {
     return [
       `飞书: lark-cli is installed and signed in as the owner${this.view.account ? ` (${this.view.account})` : ""}.`,
       "Use it for 飞书 docs, wiki, sheets, base, calendar, tasks and minutes: `lark-cli <domain> --help`, guides with `lark-cli skills read lark-doc` (or lark-sheets, lark-base, lark-calendar …).",
-      "Reading and creating new docs run at once; changing existing docs, sheets or events, and messages, wait for the owner's OK.",
+      "Unless the owner set it otherwise, reading and creating new docs run at once; changing existing docs, sheets or events, and messages, wait for the owner's OK.",
     ].join(" ");
   }
 }

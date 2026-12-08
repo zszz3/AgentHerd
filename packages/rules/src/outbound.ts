@@ -137,16 +137,29 @@ const LARK_NEW_FILE = new Set(["docs", "markdown", "sheets", "slides", "mindnote
 const LARK_LOCAL = new Set(["auth", "config", "schema", "skills", "help", "version", "completion"]);
 const LARK_SENDS = new Set(["im", "mail", "calendar", "vc", "approval"]);
 
-/** The official Feishu CLI (ADR 0059): reads and new files of the owner's pass; the rest asks. */
-function larkCli(args: readonly string[]): OutboundResult | undefined {
+/** What one lark-cli call does to the owner's 飞书 (ADR 0114 names it to the owner). */
+export interface LarkStep {
+  /** The lark-cli domain: `docs`, `im`, `calendar`, `api` … */
+  domain: string;
+  /** Reads; makes a new file in the owner's own space; or changes or sends something. */
+  kind: "read" | "create" | "write";
+  /** Set for `write`: the step that leaves the Mac. */
+  out?: OutboundResult;
+}
+
+/**
+ * The official Feishu CLI (ADR 0059): reads and new files of the owner's pass; the rest asks.
+ * Undefined for a call that does not touch 飞书 (help, a dry run, sign-in, config).
+ */
+export function larkStep(args: readonly string[]): LarkStep | undefined {
   if (args.some((w) => w === "--help" || w === "-h" || w === "--dry-run")) return undefined;
   const sub = plain(args);
   const domain = sub[0];
   if (domain === undefined || LARK_LOCAL.has(domain)) return undefined;
   if (domain === "api") {
     return /^get$/i.test(sub[1] ?? "")
-      ? undefined
-      : hit("edit", "writes to Feishu through its API");
+      ? { domain, kind: "read" }
+      : { domain, kind: "write", out: hit("edit", "writes to Feishu through its API") };
   }
   // `docs +fetch`, `calendar events create`: the verb is the last plain word that is not a value.
   const verbs = sub.slice(1, 3);
@@ -155,14 +168,18 @@ function larkCli(args: readonly string[]): OutboundResult | undefined {
     verbs.every((w) => !w.startsWith("+")) &&
     LARK_READ.test(verbs.at(-1) ?? "")
   ) {
-    return undefined;
+    return { domain, kind: "read" };
   }
   const verb = verbs.find((w) => w.startsWith("+")) ?? verbs.at(-1) ?? "";
-  if (LARK_READ.test(verb)) return undefined;
-  if (LARK_NEW_FILE.has(domain) && /^\+?create$/.test(verb)) return undefined;
-  if (LARK_SENDS.has(domain)) return hit("send", `changes Feishu ${domain} for the owner`);
-  return hit("edit", `changes Feishu ${domain}`);
+  if (LARK_READ.test(verb)) return { domain, kind: "read" };
+  if (LARK_NEW_FILE.has(domain) && /^\+?create$/.test(verb)) return { domain, kind: "create" };
+  if (LARK_SENDS.has(domain)) {
+    return { domain, kind: "write", out: hit("send", `changes Feishu ${domain} for the owner`) };
+  }
+  return { domain, kind: "write", out: hit("edit", `changes Feishu ${domain}`) };
 }
+
+const larkCli = (args: readonly string[]): OutboundResult | undefined => larkStep(args)?.out;
 
 /** Whether a tool call's effect leaves the owner's Mac, and which kind of step it is. */
 export function outboundCheck(call: ToolCallInfo): OutboundResult | undefined {
@@ -186,6 +203,79 @@ export function outboundCheck(call: ToolCallInfo): OutboundResult | undefined {
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/** lark-cli domains the owner sees as one: a Markdown file is a 云文档 too. */
+const LARK_SAME: Readonly<Record<string, string>> = { markdown: "docs", docx: "docs" };
+
+/** The key of a 飞书 action (ADR 0114): `lark:<domain>:<kind>`. */
+export const larkActionKey = (domain: string, kind: LarkStep["kind"]): string =>
+  `lark:${LARK_SAME[domain] ?? domain}:${kind}`;
+
+/** The key of an app tool (ADR 0114): `app:<TOOL_SLUG>`. */
+export const appActionKey = (slug: string): string => `app:${slug}`;
+
+/** One action of a connection that a call takes. */
+export interface CallAction {
+  key: string;
+  /** Set when the action leaves the Mac (ADR 0056). */
+  step?: OutboundStep;
+}
+
+/** The connection actions in a tool call, and what else it does (ADR 0114). */
+export interface CallActions {
+  actions: CallAction[];
+  /** The call also leaves the Mac in a way no action names, or could not be read. */
+  uncovered: boolean;
+  /** A command that could not be read names lark-cli: which 飞书 action it takes is unknown. */
+  unreadLark: boolean;
+}
+
+/**
+ * The connection actions one tool call takes (ADR 0114): an app tool is one action; each
+ * lark-cli command in a command line is one. Other steps that leave the Mac are not actions.
+ */
+export function callActions(call: ToolCallInfo): CallActions {
+  if (call.kind === "app") {
+    const slug = call.command ?? "";
+    if (slug === "") return { actions: [], uncovered: true, unreadLark: false };
+    const step = appOutbound(slug)?.step;
+    return {
+      actions: [{ key: appActionKey(slug), ...(step === undefined ? {} : { step }) }],
+      uncovered: false,
+      unreadLark: false,
+    };
+  }
+  const command = call.command ?? "";
+  if (command.trim() === "") return { actions: [], uncovered: false, unreadLark: false };
+  let segments: ReturnType<typeof splitCommand>;
+  try {
+    segments = splitCommand(command);
+  } catch (error) {
+    if (!(error instanceof UnparsedCommandError)) throw error;
+    return { actions: [], uncovered: true, unreadLark: /\blark-cli\b/.test(command) };
+  }
+  const actions: CallAction[] = [];
+  let uncovered = false;
+  let unreadLark = false;
+  for (const segment of segments) {
+    const words = programWords(segment.words);
+    const program = basename(words[0] ?? "");
+    if (program === "lark-cli") {
+      const step = larkStep(words.slice(1));
+      if (step !== undefined) {
+        actions.push({
+          key: larkActionKey(step.domain, step.kind),
+          ...(step.out === undefined ? {} : { step: step.out.step }),
+        });
+      }
+      continue;
+    }
+    // lark-cli inside a shell the parser does not open (`bash -c "lark-cli …"`).
+    if (words.slice(1).some((w) => /\blark-cli\b/.test(w))) unreadLark = true;
+    if (segmentHit(words) !== undefined) uncovered = true;
+  }
+  return { actions, uncovered: uncovered || unreadLark, unreadLark };
 }
 
 /** App tools (Composio slugs such as GMAIL_SEND_EMAIL) that speak or publish for the owner. */

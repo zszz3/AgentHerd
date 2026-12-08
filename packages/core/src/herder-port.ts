@@ -16,6 +16,7 @@ import type {
 import type { HerdReport } from "./mcp-gateway.ts";
 import type { Completer, Embedder, MemoryStore } from "./memory-store.ts";
 import type { NoticeKind, NoticeLevel } from "./notices.ts";
+import type { ActionChoice } from "./pipeline.ts";
 import type { Schedule } from "./schedules.ts";
 import type { DecisionRow, TranscriptEntry } from "./store.ts";
 import type { Task } from "./tasks.ts";
@@ -212,6 +213,12 @@ export interface HerderHost {
    * (docs/spec/09-agent-tools.md §1b, ADR 0110). Absent → no `tool_search` and friends.
    */
   catalog?(): ToolCatalog | undefined;
+  /**
+   * What the owner chose for each connection action (ADR 0114). A read the owner wants to be
+   * asked about is a task's job. Throws when the choices cannot be read; the Herder then calls
+   * nothing.
+   */
+  actionChoices?(): Readonly<Record<string, ActionChoice>>;
   /**
    * Turns one connection on, as the 应用连接 page does (ADR 0110). Resolves with a line for the
    * owner, in Chinese; throws with a reason the Herder can tell them. Never closes anything.

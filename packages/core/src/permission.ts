@@ -4,9 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { PermissionRequest } from "@agentherd/acp-client";
 import type { AgentProfile, Item } from "@agentherd/protocol";
 import { matchRules, mentionsGitPush, pushPlans, redact, taskPushPlan } from "@agentherd/rules";
+import { readActionChoices } from "./action-choices.ts";
 import { turnPermits } from "./github-watch.ts";
 import { type HerdContext, saveTask } from "./herd-context.ts";
-import { decide } from "./pipeline.ts";
+import { decide, OWNER_LETS } from "./pipeline.ts";
 import { insideTaskCopy, type PublishResult, type PublishTarget } from "./workspace.ts";
 
 /** Show a destination without URL credentials, query parameters or local absolute paths. */
@@ -64,6 +65,7 @@ export async function onPermission(
     ...(opts.extraGuards === undefined ? {} : { extraGuards: opts.extraGuards }),
     ...(opts.secrets === undefined ? {} : { secrets: opts.secrets }),
     ...turnPermits(ctx, sessionId),
+    actionChoices: () => readActionChoices(store),
     inTaskCopy: copyPush,
   });
   const { webFetchUrl } = result;
@@ -111,12 +113,14 @@ export async function onPermission(
       store.updateItem(item.id, { state: "decided", decidedAt: now() });
       store.audit("item.decided", { itemId: item.id, source: "rule", action });
       // Requests approved only because they are not a mass delete are in the audit log; the
-      // report lists decisions made by the owner's rules.
-      const f = result.ruleId === undefined ? undefined : ctx.following.get(sessionId);
-      if (f !== undefined) {
+      // report lists decisions made by the owner's rules and actions the owner let run (ADR 0114).
+      const f = ctx.following.get(sessionId);
+      if (f !== undefined && result.ruleId !== undefined) {
         f.task.automaticDecisions.push(
           ctx.texts.byRule(action === "allow", result.ruleId, item.body || item.title),
         );
+      } else if (f !== undefined && result.decision.reason.startsWith(OWNER_LETS)) {
+        f.task.automaticDecisions.push(ctx.texts.appWrite(item.body || item.title));
       }
     } else {
       store.updateItem(item.id, { state: "expired", decidedAt: now() });

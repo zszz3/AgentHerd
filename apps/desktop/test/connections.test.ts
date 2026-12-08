@@ -17,7 +17,65 @@ import {
   type ConnectionsSnapshot,
   composioAppsList,
   filterDirectoryEntries,
+  larkAreas,
+  larkGrantLanded,
 } from "../src/renderer/src/connections";
+
+describe("what the 飞书 sign-in reaches", () => {
+  it("names the granted areas once each and says which ones tasks are told about but lack", () => {
+    // The scopes of a real older login: no calendar, two names for docs, some areas without a name.
+    const areas = larkAreas([
+      "application",
+      "base",
+      "docs",
+      "docx",
+      "im",
+      "mail",
+      "minutes",
+      "offline_access",
+      "sheets",
+      "task",
+      "wiki",
+    ]);
+    expect(areas).toEqual({
+      names: ["云文档", "知识库", "电子表格", "多维表格", "任务", "妙记", "消息", "邮件"],
+      missing: [{ name: "日历", domain: "calendar" }],
+    });
+  });
+
+  it("gives the lark-cli domain that asks for only the missing area", () => {
+    expect(larkAreas(["im"])?.missing.map((a) => a.domain)).toEqual([
+      "docs",
+      "wiki",
+      "sheets",
+      "base",
+      "calendar",
+      "task",
+      "minutes",
+    ]);
+  });
+
+  it("says nothing when the host gave no scopes", () => {
+    expect(larkAreas(undefined)).toBeUndefined();
+    expect(larkAreas([])).toBeUndefined();
+  });
+});
+
+describe("an incremental 飞书 sign-in", () => {
+  it("has landed once the ready sign-in holds an area it lacked", () => {
+    const before = ["docx", "im"];
+    expect(larkGrantLanded(before, { state: "ready", granted: ["calendar", "docx", "im"] })).toBe(
+      true,
+    );
+  });
+
+  it("has not landed while the areas are the same or the sign-in is not ready", () => {
+    const before = ["docx", "im"];
+    expect(larkGrantLanded(before, { state: "ready", granted: ["docx", "im"] })).toBe(false);
+    expect(larkGrantLanded(before, { state: "signed-out", granted: ["calendar"] })).toBe(false);
+    expect(larkGrantLanded(undefined, { state: "ready" })).toBe(false);
+  });
+});
 
 const socialReady: SocialView = {
   platform: "xiaohongshu",

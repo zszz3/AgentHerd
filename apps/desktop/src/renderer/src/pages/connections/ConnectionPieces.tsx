@@ -86,14 +86,14 @@ export function ConnectionTile({
   );
 }
 
-export function copyPromptText(text: string, label = "已复制话术，可直接发给主管"): void {
+export function copyPromptText(text: string, label = "已复制，可以直接发给主管"): void {
   void navigator.clipboard
     ?.writeText(text)
     .then(() => useApp.getState().toast(label, "info"))
     .catch(() => useApp.getState().toast("复制失败", "error"));
 }
 
-export function CopyablePrompt({ text, label = "复制话术" }: { text: string; label?: string }) {
+export function CopyablePrompt({ text, label = "复制" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-center justify-between gap-2.5 rounded-lg border border-line bg-inset px-3 py-2 text-ink-2 text-xs">
@@ -117,9 +117,9 @@ export function CopyablePrompt({ text, label = "复制话术" }: { text: string;
 export function CapabilitiesCard({ spec }: { spec: CapabilitySpec }) {
   return (
     <div className="space-y-3 rounded-card border border-line bg-surface p-4">
-      <div className="font-semibold text-ink-2 text-xs">能力与审批边界</div>
+      <div className="font-semibold text-ink-2 text-xs">Agent 能做什么</div>
       <div className="flex items-start gap-2.5">
-        <span className="w-12 shrink-0 pt-0.5 text-ink-muted text-xs">直接做</span>
+        <span className="w-12 shrink-0 pt-0.5 text-ink-muted text-xs">不问你</span>
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           {spec.reads.map((r) => (
             <Badge key={r}>{r}</Badge>

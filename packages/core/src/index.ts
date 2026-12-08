@@ -1,5 +1,6 @@
+export { ACTION_CHOICES_KEY, readActionChoices, writeActionChoice } from "./action-choices.ts";
 export type { AppCall } from "./app-calls.ts";
-export { approveAppCalls } from "./app-calls.ts";
+export { approveAppCalls, standardChoice } from "./app-calls.ts";
 export type { BoardOptions } from "./board.ts";
 export {
   BOARD_DEBOUNCE_MS,
@@ -220,8 +221,8 @@ export {
   ownerWords,
   tooLong,
 } from "./owner-text.ts";
-export type { PipelineContext, PipelineResult } from "./pipeline.ts";
-export { decide, LEAVES_MAC, PR_TURN } from "./pipeline.ts";
+export type { ActionChoice, PipelineContext, PipelineResult } from "./pipeline.ts";
+export { decide, LEAVES_MAC, OWNER_ASKS, OWNER_LETS, PR_TURN } from "./pipeline.ts";
 export type { SessionListener } from "./registry.ts";
 export { Registry } from "./registry.ts";
 export type { ReportBody, ReportBodyOptions, ReportFile, SummaryAnswer } from "./report.ts";

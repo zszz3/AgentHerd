@@ -2,7 +2,16 @@ import { ToolCallTracker, toToolCallInfo } from "@agentherd/acp-client";
 import type { AppHints, Item, Rule, ToolCallInfo } from "@agentherd/protocol";
 import { describe, expect, it } from "vitest";
 import { BODY_MAX_LINES, itemBody, itemView } from "../src/inbox.ts";
-import { APP_READ, APP_WRITE, AUTO_APPROVED, decide, LEAVES_MAC } from "../src/pipeline.ts";
+import {
+  APP_READ,
+  APP_WRITE,
+  AUTO_APPROVED,
+  decide,
+  LEAVES_MAC,
+  OWNER_ASKS,
+  OWNER_LETS,
+  PR_TURN,
+} from "../src/pipeline.ts";
 
 const HOME = "/Users/me";
 
@@ -578,5 +587,102 @@ describe("app calls (docs/spec/09-agent-tools.md §3)", () => {
       home: HOME,
     });
     expect(d).toMatchObject({ apply: true, decision: { action: "allow" }, ruleId: "r-d" });
+  });
+});
+
+describe("connection actions the owner chose (ADR 0114)", () => {
+  const ctx = (
+    choices: Record<string, "ask" | "allow">,
+    over: Partial<Parameters<typeof decide>[1]> = {},
+  ): Parameters<typeof decide>[1] => ({
+    mode: "assist",
+    rules: [],
+    home: HOME,
+    actionChoices: () => choices,
+    ...over,
+  });
+  const send = item({ command: "lark-cli im +send --chat x --text hi" });
+  const read = item({ command: "lark-cli im +messages-search --query 周报" });
+  const gmailSend = item({
+    kind: "app",
+    command: "GMAIL_SEND_EMAIL",
+    appHints: { readOnly: false, create: true, update: false, destructive: false },
+  });
+
+  it("lets a send the owner set to 不问 run without a card", () => {
+    const result = decide(send, ctx({ "lark:im:write": "allow" }));
+    expect(result).toMatchObject({ apply: true, decision: { action: "allow" } });
+    expect(result.decision.reason).toBe(`${OWNER_LETS}lark:im:write`);
+    expect(decide(gmailSend, ctx({ "app:GMAIL_SEND_EMAIL": "allow" }))).toMatchObject({
+      apply: true,
+      decision: { action: "allow" },
+    });
+  });
+
+  it("asks before a read the owner set to 问我, in every mode", () => {
+    for (const mode of ["assist", "auto"] as const) {
+      const result = decide(read, ctx({ "lark:im:read": "ask" }, { mode }));
+      expect(result.apply).toBe(false);
+      expect(result.decision.reason).toBe(`${OWNER_ASKS}lark:im:read`);
+    }
+    expect(decide(read, ctx({}))).toMatchObject({ apply: true, decision: { action: "allow" } });
+  });
+
+  it("keeps asking for a send set to 不问 in observe mode and on a pull request turn", () => {
+    expect(decide(send, ctx({ "lark:im:write": "allow" }, { mode: "observe" })).apply).toBe(false);
+    const prTurn = decide(
+      send,
+      ctx(
+        { "lark:im:write": "allow" },
+        { pullRequestTurn: { branches: ["fix"], currentBranch: () => "fix" } },
+      ),
+    );
+    expect(prTurn.apply).toBe(false);
+    expect(prTurn.decision.reason).toContain(PR_TURN);
+  });
+
+  it("lets nothing run that the owner did not name: a push in the same command asks", () => {
+    const both = item({ command: "lark-cli im +send --text hi && git push" });
+    const result = decide(both, ctx({ "lark:im:write": "allow" }));
+    expect(result.apply).toBe(false);
+    expect(result.decision.reason.startsWith(LEAVES_MAC)).toBe(true);
+  });
+
+  it("lets a send the owner named for this task pass even when set to 问我", () => {
+    const result = decide(send, ctx({ "lark:im:write": "ask" }, { allowedSteps: ["send"] }));
+    expect(result).toMatchObject({ apply: true, decision: { action: "allow" } });
+  });
+
+  it("asks about lark-cli it cannot read when any 飞书 action is set to 问我", () => {
+    const wrapped = item({ command: `bash -c "lark-cli im +messages-search --query x"` });
+    expect(decide(wrapped, ctx({ "lark:im:read": "ask" })).apply).toBe(false);
+    expect(decide(wrapped, ctx({})).apply).toBe(true);
+  });
+
+  it("keeps an owner's deny rule and the guard list above 不问", () => {
+    const denyLark: Rule = {
+      ...allowAll,
+      id: "r-lark",
+      action: "deny",
+      match: { command: "lark-cli*" },
+    };
+    expect(decide(send, ctx({ "lark:im:write": "allow" }, { rules: [denyLark] }))).toMatchObject({
+      apply: true,
+      decision: { action: "deny" },
+    });
+    const wipe = item({ command: "rm -rf ~ && lark-cli im +send --text hi" });
+    expect(decide(wipe, ctx({ "lark:im:write": "allow" })).apply).toBe(false);
+  });
+
+  it("asks when the owner's choices cannot be read", () => {
+    const result = decide(read, {
+      mode: "assist",
+      rules: [],
+      home: HOME,
+      actionChoices: () => {
+        throw new Error("disk");
+      },
+    });
+    expect(result).toMatchObject({ apply: false, decision: { action: "escalate" } });
   });
 });

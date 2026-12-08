@@ -1,6 +1,6 @@
 # 0105. DingTalk office tools use the pinned Workspace CLI
 
-Status: Accepted
+Status: Accepted; an office write the owner set to 不问 no longer needs fresh confirmation ([0114](0114-the-owner-sets-each-connection-action.md))
 
 ## Context
 

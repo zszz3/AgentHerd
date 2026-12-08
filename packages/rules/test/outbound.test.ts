@@ -2,6 +2,7 @@ import type { ToolCallInfo } from "@agentherd/protocol";
 import { describe, expect, it } from "vitest";
 import {
   appOutbound,
+  callActions,
   outboundCheck,
   pushPlans,
   stepsSaidIn,
@@ -13,6 +14,81 @@ const run = (command: string): ToolCallInfo => ({
   title: command,
   command,
   paths: [],
+});
+
+describe("callActions (ADR 0114)", () => {
+  it.each([
+    ["lark-cli docs +fetch --doc abc", ["lark:docs:read"]],
+    ["lark-cli markdown +fetch --file f", ["lark:docs:read"]],
+    ["lark-cli docs +create --title 周报", ["lark:docs:create"]],
+    ["lark-cli docs +update --doc abc --markdown hi", ["lark:docs:write"]],
+    ["lark-cli im +messages-search --query 周报", ["lark:im:read"]],
+    ["lark-cli im +send --chat x --text hi", ["lark:im:write"]],
+    ["lark-cli calendar events create --data '{}'", ["lark:calendar:write"]],
+    ["lark-cli api GET /open-apis/x", ["lark:api:read"]],
+    ["lark-cli api POST /open-apis/x", ["lark:api:write"]],
+    [
+      "lark-cli docs +fetch --doc a && lark-cli im +send --text b",
+      ["lark:docs:read", "lark:im:write"],
+    ],
+  ])("%s takes %j", (command, keys) => {
+    const found = callActions(run(command));
+    expect(found.actions.map((a) => a.key)).toEqual(keys);
+    expect(found.uncovered).toBe(false);
+  });
+
+  it("marks the actions that leave the Mac with their step", () => {
+    expect(callActions(run("lark-cli im +send --text hi")).actions).toEqual([
+      { key: "lark:im:write", step: "send" },
+    ]);
+    expect(callActions(run("lark-cli docs +fetch --doc a")).actions).toEqual([
+      { key: "lark:docs:read" },
+    ]);
+  });
+
+  it("takes no action for sign-in, help and dry runs", () => {
+    for (const command of [
+      "lark-cli auth status",
+      "lark-cli im +send --help",
+      "lark-cli --version",
+    ]) {
+      expect(callActions(run(command)).actions).toEqual([]);
+    }
+  });
+
+  it("says when the call also leaves the Mac in a way no action names", () => {
+    const found = callActions(run("lark-cli docs +fetch --doc a && git push"));
+    expect(found.actions.map((a) => a.key)).toEqual(["lark:docs:read"]);
+    expect(found.uncovered).toBe(true);
+  });
+
+  it("flags lark-cli it cannot read, inside another shell or an unread command", () => {
+    const wrapped = callActions(run(`bash -c "lark-cli im +send --text hi"`));
+    expect(wrapped).toMatchObject({ actions: [], unreadLark: true, uncovered: true });
+    const unread = callActions(run("lark-cli im +send --text $(cat <<EOF\nhi\nEOF\n)"));
+    expect(unread.uncovered).toBe(true);
+  });
+
+  it("names an app tool by its slug, with the step it leaves the Mac by", () => {
+    const send: ToolCallInfo = {
+      kind: "app",
+      title: "Gmail",
+      command: "GMAIL_SEND_EMAIL",
+      paths: [],
+    };
+    expect(callActions(send)).toEqual({
+      actions: [{ key: "app:GMAIL_SEND_EMAIL", step: "send" }],
+      uncovered: false,
+      unreadLark: false,
+    });
+    const read: ToolCallInfo = {
+      kind: "app",
+      title: "Gmail",
+      command: "GMAIL_FETCH_EMAILS",
+      paths: [],
+    };
+    expect(callActions(read).actions).toEqual([{ key: "app:GMAIL_FETCH_EMAILS" }]);
+  });
 });
 
 describe("outboundCheck (ADR 0056)", () => {

@@ -10,6 +10,7 @@ import { FakeChannel, type SentMessage } from "@agentherd/channel-fake";
 import type { AgentProfile, ItemView } from "@agentherd/protocol";
 import type { ExtraGuard } from "@agentherd/rules";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeActionChoice } from "../../src/action-choices.ts";
 import { FakeClock } from "../../src/clock.ts";
 import { Herd } from "../../src/herd.ts";
 import type { HerderEvent } from "../../src/herder-port.ts";
@@ -572,5 +573,38 @@ describe("E2E-LEAVES-MAC (ADR 0056)", () => {
     expect((await turn).stopReason).toBe("end_turn");
     expect(channel.ofKind("item")).toHaveLength(0);
     expect(store.task(taskId)?.task.allowedSteps).toEqual(["push"]);
+  });
+});
+
+describe("E2E-ACTION-CHOICES (ADR 0114)", () => {
+  const SEND = "lark-cli im +messages-send --chat-id oc_1 --text hi";
+  const READ = "lark-cli docs +fetch --doc doc_1";
+
+  it("a 飞书 send the owner set to 不问 runs without a card, and the report says so", async () => {
+    const { channel, store, herd } = await setup(ONE_PERMISSION("allow", SEND));
+    writeActionChoice(store, "lark:im:write", "allow");
+    const { taskId, turn } = await herd.startTask("mock", dir, "tell the group");
+    expect((await turn).stopReason).toBe("end_turn");
+    expect(channel.ofKind("item")).toHaveLength(0);
+    expect(store.task(taskId)?.task.automaticDecisions.join("\n")).toContain(SEND);
+  });
+
+  it("a 飞书 read the owner set to 问我 asks, even in assist mode", async () => {
+    const { channel, store, herd } = await setup(ONE_PERMISSION("deny", READ));
+    writeActionChoice(store, "lark:docs:read", "ask");
+    const run = herd.run("mock", dir, "read the doc");
+    const card = await channel.waitFor(isOpenItem);
+    expect((card.view as ItemView).reason).toContain("lark:docs:read");
+    await channel.tap((card.view as ItemView).itemId, "deny");
+    await run;
+  });
+
+  it("without a choice the send still asks (ADR 0056)", async () => {
+    const { channel, herd } = await setup(ONE_PERMISSION("deny", SEND));
+    const run = herd.run("mock", dir, "tell the group");
+    const card = await channel.waitFor(isOpenItem);
+    expect((card.view as ItemView).reason).toContain("leaves your Mac");
+    await channel.tap((card.view as ItemView).itemId, "deny");
+    await run;
   });
 });
