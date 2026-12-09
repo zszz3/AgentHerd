@@ -7,7 +7,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0077](../adr/0077-xueqiu-danjuan-fund-holdings.md),
 [0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md),
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
-[0114](../adr/0114-the-owner-sets-each-connection-action.md).
+[0114](../adr/0114-the-owner-sets-each-connection-action.md),
+[0116](../adr/0116-the-herders-answers-name-their-sources.md).
 
 AgentHerd has three roles:
 
@@ -53,7 +54,20 @@ Images in a message go the same way as its text; how the Herder and agents get t
 ### What the Herder does with a direct message
 
 1. **Not a task** (a question about state, small talk, a quick question about the web): it
-   answers from the store, or with `web_search` / `web_read` (ADR 0071).
+   answers from the store, or with `web_search` / `web_read` (ADR 0071). An answer with facts
+   (numbers, dates, prices, versions, news, what a person, company, product or named idea is)
+   is looked up first, even when the model thinks it knows, and ends with a 「出处：」 line: the
+   pages it read (at most three, title and link), or the tool or task the facts came from
+   (「出处：腾讯自选股」, 「出处：任务「…」」, 「出处：你说过」). Advice answered without looking
+   anything up ends with 「出处：没查，凭我知道的」; small talk and AgentHerd's own state have no
+   出处 line. Before the reply is sent, code takes out each source whose link nothing in the
+   conversation showed (the owner's messages, tool results, links passed to a tool that answered
+   without an error, task reports); the Herder's own earlier words do not count. When no source
+   is left the line reads 「出处：凭记忆写的（列的链接没打开过，已去掉）」 and the audit log gets
+   `herder.sources.dropped`. A source only a web search listed, never read, gets
+   「（只看了搜索摘要）」 (`herder.sources.unread`). Web search results put pages that only collect
+   what others wrote (百度文库, 百度知道, 爱企查 AI answers and a few more) last, marked
+   「（汇总页，非原始来源）」 ([ADR 0116](../adr/0116-the-herders-answers-name-their-sources.md)).
 2. **More on a recent task** (the next step of what it did, e.g. download what a search found):
    `session_prompt` to that task, also when it ended (ADR 0071).
 3. **About a running task:** it asks the owner whether to relay, or sends the message to that
@@ -551,7 +565,9 @@ paragraphs. The owner found a list of five repositories run together in one bloc
 (`voicePrompt`) both say so.
 Things that read better as components go in a ```` ```herd-ui ```` block after a sentence or two of
 words ([ADR 0074](../adr/0074-the-herder-draws-with-herd-ui-blocks.md)): things compared → a table,
-several numbers → stats, three or more steps → steps, a repository or page → a link, a file → a
+several numbers → stats, three or more steps → steps, a repository or page → a link (a page an
+answer only took a fact from is in the 出处 line instead, and code takes out a link card for a
+page the 出处 names, ADR 0116), a file → a
 file, a command → code, a risk → a callout, an offer at the end → choices (a press comes back as
 the owner's answer). The block is repaired before sending; a block with nothing usable gets one
 rewrite in the same turn, then only the words go.

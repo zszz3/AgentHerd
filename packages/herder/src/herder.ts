@@ -51,6 +51,7 @@ import {
   voicePrompt,
 } from "./prompt.ts";
 import { asksForQuiet, shouldStayQuiet } from "./quiet-check.ts";
+import { checkSources, seenLinks, withoutSourceCards } from "./sources.ts";
 import { stylePrompt, withoutEndPeriods } from "./style.ts";
 import { sampleSuggestion } from "./suggest.ts";
 import {
@@ -656,11 +657,25 @@ export class Herder implements HerderPort {
       return;
     }
     const raw = this.turn.asked ? "" : this.lastReply();
+    // Links the conversation showed before this reply; taken now, before a herd-ui rewrite adds
+    // the reply itself to the conversation (ADR 0116).
+    const seen = seenLinks(this.agent.state.messages);
     // A model that writes its tool calls as text (DeepSeek's DSML) must not reach the owner.
     const said = beforeToolMarkup(raw);
     if (said !== raw) this.host.audit("herder.reply.markup", { kind: job.kind });
-    // Chat style: no 「。」 at the end of a line (ADR 0088).
-    const text = withoutEndPeriods(said === raw ? await this.readableBlocks(job, said) : said);
+    const readable = said === raw ? await this.readableBlocks(job, said) : said;
+    // A source no tool, task or message showed is made up and is taken out; one a search only
+    // listed says so (ADR 0116).
+    const sources = checkSources(readable, seen);
+    if (sources.dropped.length > 0) {
+      this.host.audit("herder.sources.dropped", { kind: job.kind, count: sources.dropped.length });
+    }
+    if (sources.unread.length > 0) {
+      this.host.audit("herder.sources.unread", { kind: job.kind, count: sources.unread.length });
+    }
+    // Chat style: no 「。」 at the end of a line (ADR 0088). A page the 出处 names is not also a
+    // link card (ADR 0116).
+    const text = withoutEndPeriods(withoutSourceCards(sources.text));
     // Tool calls written as text (not a repaired block) mean the voice cannot be trusted.
     if (job.kind === "voice" && said !== raw) {
       this.save();
