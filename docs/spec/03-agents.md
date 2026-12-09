@@ -3,7 +3,7 @@
 Applied ADRs: [0015](../adr/0015-acp-is-the-only-runtime-protocol.md),
 [0016](../adr/0016-one-rule-source-exported-to-agents.md), [0014](../adr/0014-acp-first-real-agent.md),
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
-[0115](../adr/0115-qwen-code-the-owners-own-install.md).
+[0117](../adr/0117-qwen-code-the-owners-own-install.md).
 
 AgentHerd reaches agents in two ways, from one rule set:
 
@@ -51,7 +51,7 @@ work only when the running session itself reports that mode back (ZCode,
 | Antigravity | The owner's own `agy acp --cli_dir_name agentherd`, with `~/.gemini/antigravity-cli/agentherd/settings.json` `toolPermission: request-review` (ask before edits, commands, web and MCP); own Google sign-in and models, a named model set with `session/set_config_option` ([ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md)) | Tested 2026-11-23 with `agy` 1.5.15: commands and writes ask over ACP; model switch works; used only when the owner names it |
 | DeepSeek Harness | The owner's own DSH desktop app: `dsh acp` from the installed app (before `PATH`), env `DSH_PERMISSION_MODE=read-only` (writes ask); own models, a named model matched to the session's model ids and set with `session/set_config_option` ([ADR 0106](../adr/0106-dsh-the-owners-own-desktop-app.md)) | Tested 2026-11-24 on Windows with DSH 0.2.1-rc.2: a write asked and a denial blocked it; model switch works; used only when the owner names it |
 | ZCode | The owner's `zcode-acp server` (npm `zcode-acp-server` **0.95.1 or newer**; install or upgrade with `npm install -g zcode-acp-server`), a community bridge that finds ZCode's backend. Uses ZCode's sign-in and models and requires a confirmed `build` session ([ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)). | Windows desktop backend: confirmed `build` on new and loaded sessions on 0.95.1 and 0.97.0; recorded permission requests for sampled commands and `WebFetch`, but no requests for built-in `Read` attempts. See [qualification evidence](../../openspec/changes/support-zcode-acp/evidence/qualification.md) for the observations and their limits **(verify, Q03)** |
-| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option`; its notes under `<home>/run/qwen` ([ADR 0115](../adr/0115-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
+| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option`; its notes under `<home>/run/qwen` ([ADR 0117](../adr/0117-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
 | Others | Their ACP mode, as a config.json profile | Gemini CLI, OpenCode, Goose and Kimi **(verify, Q02)** |
 
 The desktop app has built-in profiles for Pi, Codex, Claude Code, Antigravity, DeepSeek Harness,
@@ -260,7 +260,7 @@ the turn) is open **(verify, Q03)**.
 
 Qwen Code is the owner's own install (npm `@qwen-code/qwen-code`), started as
 `qwen --acp --approval-mode default`
-([ADR 0115](../adr/0115-qwen-code-the-owners-own-install.md)). AgentHerd ships nothing of it and
+([ADR 0117](../adr/0117-qwen-code-the-owners-own-install.md)). AgentHerd ships nothing of it and
 writes nothing in the owner's `~/.qwen`.
 
 - **Which `qwen`.** `AGENTHERD_QWEN`, then `qwen` on `PATH` (on Windows, npm's `qwen.cmd` shim).

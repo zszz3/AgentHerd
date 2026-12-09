@@ -128,7 +128,7 @@ describe("toAcpOutcome", () => {
   });
 });
 
-describe("Qwen Code's options and model ids (ADR 0115)", () => {
+describe("Qwen Code's options and model ids (ADR 0117)", () => {
   // `session/request_permission` in Qwen Code's `default` mode, in its order.
   const DEFAULT_MODE: PermissionOption[] = [
     {

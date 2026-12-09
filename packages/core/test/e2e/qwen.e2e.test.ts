@@ -1,4 +1,4 @@
-// E2E-AGENT-QWEN-APPROVALS (docs/spec/07-delivery.md, ADR 0115): a task on Qwen Code needs no
+// E2E-AGENT-QWEN-APPROVALS (docs/spec/07-delivery.md, ADR 0117): a task on Qwen Code needs no
 // mode confirmation, and every answer AgentHerd gives a Qwen Code permission request is the
 // narrowest of its kind. An allowed step gets `proceed_once`, never one of the "always" options
 // listed before it; a step the owner denies gets `cancel`. A mass delete goes to the owner.
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 /**
- * The built-in Qwen Code profile's fields (ADR 0115), with the mock agent in place of the CLI.
+ * The built-in Qwen Code profile's fields (ADR 0117), with the mock agent in place of the CLI.
  * Its diagnostics land in `log`: the wrapper mirrors mock-agent's CLI.
  */
 function qwenProfile(home: string, script: string, log: string): AgentProfile {

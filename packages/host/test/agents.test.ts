@@ -218,7 +218,7 @@ describe("catalog", () => {
       ["dsh", undefined],
       // The owner's own zcode-acp bridge (ADR 0112): no version of AgentHerd's.
       ["zcode", undefined],
-      // The owner's own Qwen Code (ADR 0115): no version of AgentHerd's.
+      // The owner's own Qwen Code (ADR 0117): no version of AgentHerd's.
       ["qwen", undefined],
     ]);
     // Claude Code is never in the app (ADR 0069).
@@ -926,7 +926,7 @@ describe("ZCode (ADR 0112)", () => {
   });
 });
 
-describe("Qwen Code (ADR 0115)", () => {
+describe("Qwen Code (ADR 0117)", () => {
   it("runs the owner's own qwen in its default approval mode, with its own models", () => {
     // npm's global shim: a `.cmd` on Windows (PATHEXT lookup), a plain executable elsewhere. See
     // the ZCode block for why the win32 lookup is pinned with its own joiner.

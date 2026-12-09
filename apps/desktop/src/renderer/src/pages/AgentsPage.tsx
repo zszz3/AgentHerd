@@ -5,7 +5,7 @@
 // owner names it (ADR 0104); DeepSeek Harness is the owner's own DSH app, the same way (ADR 0106).
 // ZCode is the owner's own zcode-acp bridge with its own account and backend, also only on
 // request; AgentHerd verifies its session mode before work (ADR 0112).
-// Qwen Code is the owner's own `qwen`, started in its `default` approval mode (ADR 0115).
+// Qwen Code is the owner's own `qwen`, started in its `default` approval mode (ADR 0117).
 // Nothing is updated here. 验证 starts one once to prove it works.
 
 import type { AgentCheck, AgentView } from "@agentherd/host/api";

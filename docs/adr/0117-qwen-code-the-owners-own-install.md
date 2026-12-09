@@ -1,4 +1,4 @@
-# ADR 0115: Qwen Code, the owner's own install, as an agent
+# ADR 0117: Qwen Code, the owner's own install, as an agent
 
 - Status: Proposed
 - Date: 2026-12-09
@@ -109,11 +109,11 @@
 
 ## Tests
 
-- `packages/host/test/agents.test.ts` "Qwen Code (ADR 0115)": found on `PATH` and by
+- `packages/host/test/agents.test.ts` "Qwen Code (ADR 0117)": found on `PATH` and by
   `AGENTHERD_QWEN`; started with `--acp --approval-mode default`, with its own models and no
   `mode`; the notes folder in the profile that the 验证 check and a task start.
   `packages/host/test/qwen-home.test.ts`.
-- `packages/acp-client/test/mapping.test.ts` "Qwen Code's options and model ids (ADR 0115)": allow
+- `packages/acp-client/test/mapping.test.ts` "Qwen Code's options and model ids (ADR 0117)": allow
   gets `proceed_once` with the options in Qwen Code's order, deny gets `cancel`, a bare model name
   is sent as said.
 - `packages/core/test/e2e/qwen.e2e.test.ts` (E2E-AGENT-QWEN-APPROVALS): no mode is requested; an

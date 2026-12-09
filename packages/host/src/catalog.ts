@@ -318,7 +318,7 @@ export const AGENTS: AgentDef[] = [
     id: "qwen",
     name: "Qwen Code",
     envVar: "AGENTHERD_QWEN",
-    // The owner's own Qwen Code (npm @qwen-code/qwen-code, ADR 0115): `qwen --acp` serves ACP with
+    // The owner's own Qwen Code (npm @qwen-code/qwen-code, ADR 0117): `qwen --acp` serves ACP with
     // the model set up in Qwen Code itself. Not shipped or downloaded.
     systemNames: ["qwen"],
     // default: every edit, and every command that does more than read, asks over ACP. Without the
