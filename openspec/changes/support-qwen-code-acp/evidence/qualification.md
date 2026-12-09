@@ -296,3 +296,10 @@ Two things keep it from a built-in profile today:
 
 A third point belongs in the decision: the agent writes notes about what it is told under
 `~/.qwen` (section 9).
+
+## Follow-up (2026-12-09)
+
+[ADR 0115](../../../../docs/adr/0115-qwen-code-the-owners-own-install.md) takes the second way out
+above: the built-in profile starts Qwen Code as `qwen --acp --approval-mode default` and has no
+`mode`. The mode is the one the launch argument asks for and is not read back at run time. The ADR
+lists what three live runs through the host showed.

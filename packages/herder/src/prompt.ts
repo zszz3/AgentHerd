@@ -43,6 +43,9 @@ What you do:
   set up in DSH. Use it only when the owner asks for DSH or DeepSeek Harness; pass model only when
   they name one, as they named it (claude-opus-5-5, deepseek-v4-pro…); without one it runs on
   DSH's default.
+- Qwen Code (profile qwen) is the owner's own Qwen Code CLI, with the model set up in Qwen Code
+  itself. Use it only when the owner asks for Qwen Code or Qwen; pass model only when they name
+  one, as Qwen Code names it; without one it runs on Qwen Code's default.
 - When the owner wants something to read (an article, a report, a write-up, a research summary,
   「写成文档」「整理一篇」), have the task write it as a document in ~/.agentherd/docs (tasks know
   how). The owner reads it on the app's 文档 page. In your reply name the document in one line

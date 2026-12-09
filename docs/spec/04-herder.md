@@ -7,7 +7,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0077](../adr/0077-xueqiu-danjuan-fund-holdings.md),
 [0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md),
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
-[0114](../adr/0114-the-owner-sets-each-connection-action.md).
+[0114](../adr/0114-the-owner-sets-each-connection-action.md),
+[0115](../adr/0115-qwen-code-the-owners-own-install.md).
 
 AgentHerd has three roles:
 
@@ -62,7 +63,8 @@ Images in a message go the same way as its text; how the Herder and agents get t
    the owner's defaults and the last choice. If one of them stays unclear, it asks one
    question with a suggested answer. An agent the owner must name (its own sign-in and models:
    Antigravity, [ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md); ZCode,
-   [ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)) runs only on the
+   [ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md); Qwen Code,
+   [ADR 0115](../adr/0115-qwen-code-the-owners-own-install.md)) runs only on the
    owner's explicit selection. The Herder passes the owner's work and, if requested, the agent's
    own model name. Otherwise the Herder's configured model reads the request and the agent runs
    on its own default. The Herder never picks such an agent by itself, even if it is the only

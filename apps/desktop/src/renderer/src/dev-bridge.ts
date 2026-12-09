@@ -747,6 +747,7 @@ function installFakeBridge(): void {
           canRemove: false,
         };
   const dsh = missing("dsh", "DeepSeek Harness");
+  const qwen = missing("qwen", "Qwen Code");
   let agents: AgentView[] =
     sim === "no-agent"
       ? [
@@ -755,6 +756,7 @@ function installFakeBridge(): void {
           claudeMissing,
           antigravity,
           dsh,
+          qwen,
         ]
       : [
           bundled("pi", "Pi", "1.5.0"),
@@ -762,6 +764,7 @@ function installFakeBridge(): void {
           claudeMissing,
           antigravity,
           dsh,
+          qwen,
         ];
   const setAgents = (next: AgentView[]): AgentView[] => {
     agents = next;

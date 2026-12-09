@@ -465,7 +465,7 @@ const sessionStartSchema = obj({
   profile: opt(
     str({
       description:
-        'Only when the owner names an agent (pi, codex, claude for Claude Code, antigravity for Antigravity, also when they ask for Gemini or agy; dsh for DSH or DeepSeek Harness). For zcode, the owner must start their own message with a direct instruction like "Use ZCode for this task" or "用 ZCode 跑这个任务". Omit otherwise: AgentHerd picks the agent from the model and `hard`.',
+        'Only when the owner names an agent (pi, codex, claude for Claude Code, antigravity for Antigravity, also when they ask for Gemini or agy; dsh for DSH or DeepSeek Harness; qwen for Qwen Code). For zcode, the owner must start their own message with a direct instruction like "Use ZCode for this task" or "用 ZCode 跑这个任务". Omit otherwise: AgentHerd picks the agent from the model and `hard`.',
     }),
   ),
   name: str({
@@ -486,7 +486,7 @@ const sessionStartSchema = obj({
   model: opt(
     str({
       description:
-        'Model name from session_list (e.g. deepseek-v4-pro); AgentHerd uses the first service offering it that answers. service/model picks one service. Omit to select from AgentHerd\'s configured models in tier order. For antigravity or dsh, use the native model name only when the owner names one. For zcode, pass the exact native name from the owner\'s opening instruction, e.g. "Use ZCode (model: GLM 5.3) for this task" or "用 ZCode（模型：GLM 5.3）跑这个任务". Otherwise omit for the agent\'s default.',
+        'Model name from session_list (e.g. deepseek-v4-pro); AgentHerd uses the first service offering it that answers. service/model picks one service. Omit to select from AgentHerd\'s configured models in tier order. For antigravity, dsh or qwen, use the native model name only when the owner names one. For zcode, pass the exact native name from the owner\'s opening instruction, e.g. "Use ZCode (model: GLM 5.3) for this task" or "用 ZCode（模型：GLM 5.3）跑这个任务". Otherwise omit for the agent\'s default.',
     }),
   ),
   allowed: opt(

@@ -5,6 +5,7 @@
 // owner names it (ADR 0104); DeepSeek Harness is the owner's own DSH app, the same way (ADR 0106).
 // ZCode is the owner's own zcode-acp bridge with its own account and backend, also only on
 // request; AgentHerd verifies its session mode before work (ADR 0112).
+// Qwen Code is the owner's own `qwen`, started in its `default` approval mode (ADR 0115).
 // Nothing is updated here. 验证 starts one once to prove it works.
 
 import type { AgentCheck, AgentView } from "@agentherd/host/api";
@@ -32,6 +33,7 @@ const DESCRIPTIONS: Record<string, string> = {
   dsh: "DeepSeek Harness 桌面版自带的 dsh。用你在 DSH 里配好的模型和登录，不用模型页里的。只在你说「用 DSH」时才用。",
   zcode:
     "ZCode（GLM 编程 Agent，经社区维护的 zcode-acp 桥）。用你自己的 ZCode 账号和它的模型，不用模型页里的；只在你说「用 ZCode」时才用。任务里的写文件和命令会先来问你。",
+  qwen: "阿里的 Qwen Code CLI（qwen）。用你在 Qwen Code 里配好的模型，不用模型页里的。只在你说「用 Qwen Code」或「用 Qwen」时才用。AgentHerd 用它的 default 模式启动它，每一步写文件和命令都要先获批准。",
 };
 
 /** How to sign in, for agents that use their own account. */
@@ -48,6 +50,7 @@ const GET: Record<string, string> = {
   dsh: "你电脑上没找到 DeepSeek Harness 桌面版。装好并在里面配好模型后，重开 AgentHerd 就能用。",
   zcode:
     "你电脑上没找到 zcode-acp 桥。自己安装（npm install -g zcode-acp-server）并登录后，重开 AgentHerd 就能用。它会自己找 ZCode 后端：PATH 上的 zcode，或 ZCode 桌面版自带的那个；也可以用环境变量 ZCODE_BIN 指定。",
+  qwen: "你电脑上没找到 qwen。装好 Qwen Code（npm install -g @qwen-code/qwen-code）并配好它的模型后，重开 AgentHerd 就能用。",
 };
 
 /** What to check when a bridge cannot start its backend (ADR 0108). */
@@ -278,8 +281,8 @@ export function AgentsPage() {
         title="编程 Agent"
         hint={
           ready === 0
-            ? "不用选 Agent：GPT 模型用 Codex，复杂的编程任务用 Claude Code，其余用 Pi。Pi 和 Codex 跟着 App 装好；Claude Code 用你电脑上的，没有再下载。Antigravity 用你自己装的 agy，DeepSeek Harness 用你装的 DSH 桌面版，ZCode 用你自己装的 zcode-acp 桥，都只在你点名时用。"
-            : `${ready} 个可以用。不用选：GPT 模型用 Codex，复杂的编程任务用 Claude Code，其余用 Pi。Pi 和 Codex 跟着 App 装好；Claude Code 用你电脑上的，没有再下载。Antigravity 用你自己装的 agy，DeepSeek Harness 用你装的 DSH 桌面版，ZCode 用你自己装的 zcode-acp 桥，都只在你点名时用。`
+            ? "不用选 Agent：GPT 模型用 Codex，复杂的编程任务用 Claude Code，其余用 Pi。Pi 和 Codex 跟着 App 装好；Claude Code 用你电脑上的，没有再下载。Antigravity 用你自己装的 agy，DeepSeek Harness 用你装的 DSH 桌面版，ZCode 用你自己装的 zcode-acp 桥，Qwen Code 用你自己装的 qwen，都只在你点名时用。"
+            : `${ready} 个可以用。不用选：GPT 模型用 Codex，复杂的编程任务用 Claude Code，其余用 Pi。Pi 和 Codex 跟着 App 装好；Claude Code 用你电脑上的，没有再下载。Antigravity 用你自己装的 agy，DeepSeek Harness 用你装的 DSH 桌面版，ZCode 用你自己装的 zcode-acp 桥，Qwen Code 用你自己装的 qwen，都只在你点名时用。`
         }
       >
         <Group>

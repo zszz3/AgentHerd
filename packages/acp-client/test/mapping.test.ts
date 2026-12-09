@@ -128,6 +128,75 @@ describe("toAcpOutcome", () => {
   });
 });
 
+describe("Qwen Code's options and model ids (ADR 0115)", () => {
+  // `session/request_permission` in Qwen Code's `default` mode, in its order.
+  const DEFAULT_MODE: PermissionOption[] = [
+    {
+      optionId: "proceed_always_project",
+      name: "Allow always in this project",
+      kind: "allow_always",
+    },
+    { optionId: "proceed_always_user", name: "Allow always", kind: "allow_always" },
+    { optionId: "proceed_once", name: "Allow once", kind: "allow_once" },
+    { optionId: "cancel", name: "Cancel", kind: "reject_once" },
+  ];
+  // In `auto`: the second option would also switch the session to `default`.
+  const AUTO_MODE: PermissionOption[] = [
+    { optionId: "proceed_once", name: "Allow once", kind: "allow_once" },
+    {
+      optionId: "proceed_once_and_switch_to_default",
+      name: "Switch to Default Mode and allow once",
+      kind: "allow_once",
+    },
+    { optionId: "cancel", name: "Cancel", kind: "reject_once" },
+  ];
+
+  it("allow gets proceed_once, never an always option nor the mode switch", () => {
+    for (const options of [DEFAULT_MODE, AUTO_MODE]) {
+      expect(toAcpOutcome({ kind: "allow" }, options)).toEqual({
+        outcome: "selected",
+        optionId: "proceed_once",
+      });
+    }
+  });
+
+  it("deny gets cancel", () => {
+    expect(toAcpOutcome({ kind: "deny" }, DEFAULT_MODE)).toEqual({
+      outcome: "selected",
+      optionId: "cancel",
+    });
+  });
+
+  it("reads the model of the owner's Qwen Code, and sends a bare name on as said", () => {
+    // The `model` option after `session/new`, shortened: the id carries the provider.
+    const choices = modelChoices([
+      {
+        id: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue: "glm-5.3-flash(openai)",
+        options: [
+          {
+            value: "glm-5.3-flash(openai)",
+            name: "GLM-5.3-Flash (BigModel Coding Plan)",
+            description: "",
+          },
+        ],
+      },
+    ]);
+    expect(choices).toEqual([
+      { value: "glm-5.3-flash(openai)", name: "GLM-5.3-Flash (BigModel Coding Plan)" },
+    ]);
+    expect(modelValue(choices, "glm-5.3-flash(openai)")).toBe("glm-5.3-flash(openai)");
+    expect(modelValue(choices, "glm-5.3-flash (BigModel Coding Plan)")).toBe(
+      "glm-5.3-flash(openai)",
+    );
+    // The bare model name is not the id: it goes on as the owner said it.
+    expect(modelValue(choices, "glm-5.3-flash")).toBe("glm-5.3-flash");
+  });
+});
+
 describe("toToolCallInfo", () => {
   it("defaults kind to other, title to toolCallId and paths to empty", () => {
     expect(toToolCallInfo({ toolCallId: "abc" })).toEqual({

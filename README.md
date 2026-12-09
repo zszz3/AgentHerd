@@ -64,6 +64,7 @@ Click the pet in the corner of your screen to tell the Herder what you want. The
 | Antigravity | Your own `agy`, only when you ask for it | The models of your Google account |
 | DeepSeek Harness | Your own DSH desktop app, only when you ask for it | The models you set up in DSH |
 | ZCode | Your own `zcode-acp` bridge (`zcode-acp-server` 0.95.1+), only when you ask for it | The models of your ZCode account |
+| Qwen Code | Your own `qwen` (npm `@qwen-code/qwen-code`), only when you ask for it | The model you set up in Qwen Code |
 
 They all speak [Agent Client Protocol](https://agentclientprotocol.com). When a task is eligible for automatic fallback after a first-turn failure, the Herder tries the next model. ZCode is never an automatic fallback, and a ZCode task doesn't switch agents or accounts without your choice.
 
