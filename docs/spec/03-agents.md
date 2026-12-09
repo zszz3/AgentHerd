@@ -51,7 +51,7 @@ work only when the running session itself reports that mode back (ZCode,
 | Antigravity | The owner's own `agy acp --cli_dir_name agentherd`, with `~/.gemini/antigravity-cli/agentherd/settings.json` `toolPermission: request-review` (ask before edits, commands, web and MCP); own Google sign-in and models, a named model set with `session/set_config_option` ([ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md)) | Tested 2026-11-23 with `agy` 1.5.15: commands and writes ask over ACP; model switch works; used only when the owner names it |
 | DeepSeek Harness | The owner's own DSH desktop app: `dsh acp` from the installed app (before `PATH`), env `DSH_PERMISSION_MODE=read-only` (writes ask); own models, a named model matched to the session's model ids and set with `session/set_config_option` ([ADR 0106](../adr/0106-dsh-the-owners-own-desktop-app.md)) | Tested 2026-11-24 on Windows with DSH 0.2.1-rc.2: a write asked and a denial blocked it; model switch works; used only when the owner names it |
 | ZCode | The owner's `zcode-acp server` (npm `zcode-acp-server` **0.95.1 or newer**; install or upgrade with `npm install -g zcode-acp-server`), a community bridge that finds ZCode's backend. Uses ZCode's sign-in and models and requires a confirmed `build` session ([ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)). | Windows desktop backend: confirmed `build` on new and loaded sessions on 0.95.1 and 0.97.0; recorded permission requests for sampled commands and `WebFetch`, but no requests for built-in `Read` attempts. See [qualification evidence](../../openspec/changes/support-zcode-acp/evidence/qualification.md) for the observations and their limits **(verify, Q03)** |
-| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option` ([ADR 0115](../adr/0115-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
+| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option`; its notes under `<home>/run/qwen` ([ADR 0115](../adr/0115-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
 | Others | Their ACP mode, as a config.json profile | Gemini CLI, OpenCode, Goose and Kimi **(verify, Q02)** |
 
 The desktop app has built-in profiles for Pi, Codex, Claude Code, Antigravity, DeepSeek Harness,
@@ -281,6 +281,10 @@ writes nothing in the owner's `~/.qwen`.
   one gets `cancel`. The two `proceed_always_*` options are never picked. A request that no guard
   and no rule matches is approved without a card outside observe mode, as for every agent; a mass
   delete, a step that leaves the Mac and the owner's extra guards go to the owner.
+- **Notes.** Qwen Code writes notes on its own after a turn, about the owner and about the
+  project. The profile sets `QWEN_CODE_MEMORY_BASE_DIR=<home>/run/qwen`, so the notes of an
+  AgentHerd task stay there and out of the owner's own Qwen Code. The transcripts of the task's
+  sessions stay under the owner's `~/.qwen`, like those of any Qwen Code session.
 - **Account choice.** Qwen Code is never an automatic pick (see
   [04-herder.md](04-herder.md#what-the-herder-does-with-a-direct-message)).
 - 验证 starts it in an empty temporary folder and opens a session. It does not check the approval

@@ -37,6 +37,13 @@
   - The agent works in the `cwd` of `session/new`. Every request names the session of the client
     and carries the command in `rawInput.command`. An MCP server passed at `session/new` is
     started, and its tools can be called.
+  - Qwen Code writes notes on its own after a turn ("auto-memory", on by default). Notes about the
+    owner go to `~/.qwen/memories`, notes about a project to `~/.qwen/projects/<key>/memory`. It
+    wrote one about the owner from a probe prompt. From the first-turn instruction of an AgentHerd
+    task ("your replies are read on a phone…") it wrote
+    `memories/user/agentherd-mobile-reply-style.md`, a note of the type `user` that names that
+    instruction as the owner's preference. Such notes change the owner's interactive Qwen Code
+    sessions. The variable `QWEN_CODE_MEMORY_BASE_DIR` moves both roots.
 
 ## Decision
 
@@ -51,7 +58,10 @@
    it. Without a model the task runs on the one in Qwen Code's settings.
 4. **Only when the owner names it.** The Herder passes `profile qwen` when the owner asks for Qwen
    Code or Qwen. It is never an automatic pick.
-5. **On the Agent page** as a row; when `qwen` is missing it says to install Qwen Code and set up
+5. **Its notes stay under AgentHerd's home.** The profile's env sets
+   `QWEN_CODE_MEMORY_BASE_DIR=<home>/run/qwen`. The owner's `~/.qwen/settings.json` is read, as
+   before, and not written.
+6. **On the Agent page** as a row; when `qwen` is missing it says to install Qwen Code and set up
    its model.
 
 ## Alternatives
@@ -65,6 +75,9 @@
 - **Reading `modes.currentModeId` from `session/new` and `session/load`**, and refusing to start on
   another mode. It is the stronger design. It needs a field for each agent in `packages/protocol`
   and a check in the ACP client, so it is left for the maintainers to decide (see Consequences).
+- **Turning the notes off.** `memory.enableManagedAutoMemory` is a setting of the owner's
+  `~/.qwen/settings.json`, which AgentHerd does not write. Moving the notes needs no file and
+  leaves the setting alone.
 
 ## Consequences
 
@@ -80,6 +93,12 @@
   for every agent. An "always" option is never picked, so no approval outlives its request.
 - A task on Qwen Code is one the owner asked for. Without a named model it runs on the model of
   the owner's Qwen Code settings.
+- **The notes of two worlds stay apart.** The notes a task causes do not reach the owner's
+  interactive Qwen Code, and the owner's notes do not reach the task. A Qwen Code version that
+  stops reading `QWEN_CODE_MEMORY_BASE_DIR` would write under `~/.qwen` again.
+- **Only the notes move.** The transcripts of a task's sessions stay under the owner's
+  `~/.qwen/projects/<key>/chats`, with a session file and a usage record, as for any Qwen Code
+  session.
 - A profile with the id `qwen` in `config.json` replaces the built-in one, as for every agent,
   `--approval-mode default` included. Only ZCode's mode cannot be relaxed that way (ADR 0112).
 - 验证 proves that Qwen Code starts and opens a session. It does not check the approval mode, and
@@ -92,7 +111,8 @@
 
 - `packages/host/test/agents.test.ts` "Qwen Code (ADR 0115)": found on `PATH` and by
   `AGENTHERD_QWEN`; started with `--acp --approval-mode default`, with its own models and no
-  `mode`.
+  `mode`; the notes folder in the profile that the 验证 check and a task start.
+  `packages/host/test/qwen-home.test.ts`.
 - `packages/acp-client/test/mapping.test.ts` "Qwen Code's options and model ids (ADR 0115)": allow
   gets `proceed_once` with the options in Qwen Code's order, deny gets `cancel`, a bare model name
   is sent as said.
@@ -100,4 +120,6 @@
   allowed step gets `proceed_once`, a denied one `cancel`; a mass delete goes to the owner.
 - Live (2026-12-09, Windows 11, Qwen Code 0.29.5), three runs through the real `Host` with the
   built-in profile: found on `PATH`; 验证 passed in 2 s; an ordinary command ran with no card; a
-  mass delete came on a card, a denial left the files and an allow deleted them.
+  mass delete came on a card, a denial left the files and an allow deleted them. In two of the
+  three a note about the owner's reply style was written under `<home>/run/qwen/memories/`, and
+  `~/.qwen/memories` did not change in any run.

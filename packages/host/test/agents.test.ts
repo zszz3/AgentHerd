@@ -27,8 +27,9 @@ import {
   PI_VERSION,
 } from "../src/catalog.ts";
 import { writeConfig } from "../src/config.ts";
-import { Host } from "../src/host.ts";
+import { Host, type HostOptions } from "../src/host.ts";
 import { agentEnv, DSH_MAC_BIN, dshAppBins, dshInstallDirs } from "../src/profiles.ts";
+import { QWEN_MEMORY_ENV } from "../src/qwen-home.ts";
 import { type ArchiveRelease, type Release, RuntimeStore, windowsTar } from "../src/runtimes.ts";
 import { verifyProfile } from "../src/verify.ts";
 
@@ -453,7 +454,7 @@ describe("Agents (ADR 0067)", () => {
 function makeHost(
   home: string,
   catalog: AgentDef[],
-  extra: { script?: string; agentsDir?: string } = {},
+  extra: { script?: string; agentsDir?: string } & Partial<HostOptions> = {},
 ) {
   return new Host({
     home,
@@ -978,5 +979,38 @@ describe("Qwen Code (ADR 0115)", () => {
     expect(p.minBridgeVersion).toBeUndefined();
     // No AgentHerd model credentials: the model is the one set up in Qwen Code.
     expect(p.env).toEqual({});
+  });
+
+  it("keeps the notes of its tasks under AgentHerd's home, out of the owner's Qwen Code", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ah-qwen-"));
+    const npmBin = join(home, "npm");
+    const bin = join(npmBin, process.platform === "win32" ? "qwen.cmd" : "qwen");
+    writeConfig(home, { channel: { channelId: "fake", ownerId: "owner", data: {} } });
+    // The profile the 验证 check starts is the one a task starts.
+    const started: AgentProfile[] = [];
+    const host = makeHost(home, AGENTS, {
+      env: { PATH: npmBin },
+      exists: (p) => p === bin,
+      verify: {
+        start: async (profile) => {
+          started.push(profile);
+          throw new Error("not started in this test");
+        },
+      },
+    });
+    await host.start();
+    try {
+      expect(host.status().profiles).toContain("qwen");
+      await host.verifyAgent("qwen");
+    } finally {
+      await host.stop();
+    }
+    const profile = started[0];
+    expect(profile?.id).toBe("qwen");
+    expect(profile?.command).toEqual([bin, "--acp", "--approval-mode", "default"]);
+    expect(profile?.env[QWEN_MEMORY_ENV]).toBe(join(home, "run", "qwen"));
+    // Nothing else was added: no model credentials, no mode.
+    expect(Object.keys(profile?.env ?? {})).toEqual([QWEN_MEMORY_ENV]);
+    expect(profile?.mode).toBeUndefined();
   });
 });
