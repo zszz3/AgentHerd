@@ -7,6 +7,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { AgentTool, AgentToolResult } from "@agentherd/herder-loop";
 import { num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import { isRepost, REPOST_NOTE } from "./sources.ts";
 
 export const LOOKUP_TIMEOUT_MS = 15_000;
 /** Bytes read from one response at most; the rest is ignored. */
@@ -300,6 +301,18 @@ export function bingResults(html: string): SearchResult[] {
     if (title !== "") out.push({ title, url, snippet });
   }
   return out;
+}
+
+/**
+ * Search results with pages that only collect what others wrote last, and marked, so the first
+ * results the Herder reads and names come from the source itself (ADR 0116).
+ */
+export function repostsLast(results: readonly SearchResult[]): SearchResult[] {
+  const own = results.filter((r) => !isRepost(r.url));
+  const reposts = results
+    .filter((r) => isRepost(r.url))
+    .map((r) => ({ ...r, title: `${r.title}${REPOST_NOTE}` }));
+  return [...own, ...reposts];
 }
 
 /** Where a web search goes, in order: the next is tried when one fails or finds nothing. */
@@ -609,7 +622,7 @@ export class Lookup {
           problems.push(`${engine.name} answered ${got.status}`);
           continue;
         }
-        const results = engine.parse(got.text).slice(0, n);
+        const results = repostsLast(engine.parse(got.text)).slice(0, n);
         if (results.length === 0) {
           problems.push(`${engine.name} found nothing`);
           continue;
@@ -632,7 +645,7 @@ export class Lookup {
     const tries = ENGINES.map(async (engine) => {
       const got = await get(engine.url(query), opts);
       if (got.status !== 200) throw new Error(`${engine.name} answered ${got.status}`);
-      const results = engine.parse(got.text).slice(0, n);
+      const results = repostsLast(engine.parse(got.text)).slice(0, n);
       if (results.length === 0) throw new Error(`${engine.name} found nothing`);
       return results;
     });
