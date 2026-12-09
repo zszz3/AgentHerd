@@ -608,6 +608,37 @@ describe("Herder context (ADR 0045)", () => {
     expect(rec.started).toEqual([]);
     expect(rec.alerts).toEqual([]);
   });
+
+  it("keeps the sources a tool showed and takes out the made-up ones (ADR 0116)", async () => {
+    const page = `<div class="result"><a class="result__a" href="https://github.com/yetone/magpie">yetone/magpie</a><a class="result__snippet">Every agent's model.</a></div>`;
+    const fetch = (async () =>
+      new Response(page, { headers: { "content-type": "text/html" } })) as typeof globalThis.fetch;
+    const { herder, rec, faux } = setup(
+      { models: [{ ref: "site/default", agents: ["mock"] }] },
+      { lookup: { fetch, resolve: async () => ["93.184.216.34"] } },
+    );
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("web_search", { query: "magpie github" })], {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage(
+        [
+          "magpie 是 yetone 的仓库",
+          "",
+          "出处：",
+          "- yetone/magpie https://github.com/yetone/magpie",
+          "- Magpie 官网 https://magpie.example.com/",
+        ].join("\n"),
+      ),
+    ]);
+    herder.ownerMessage("magpie 是什么");
+    await herder.idle();
+    expect(rec.said).toEqual([
+      "magpie 是 yetone 的仓库\n\n出处：yetone/magpie https://github.com/yetone/magpie",
+    ]);
+    const dropped = rec.audits.filter((a) => a.type === "herder.sources.dropped");
+    expect(dropped.map((a) => a.data.count)).toEqual([1]);
+  });
 });
 
 describe("new work from GitHub (ADR 0052)", () => {

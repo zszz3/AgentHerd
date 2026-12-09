@@ -1,6 +1,7 @@
 # ADR 0071: The Herder looks things up itself, the board keeps a day, and follow-ups stay in their task
 
-- Status: Accepted
+- Status: Accepted; when to look up and how an answer names its sources changed by
+  [0116](0116-the-herders-answers-name-their-sources.md)
 - Date: 2026-11-18
 - Changes: [0019](0019-relay-verbatim-board-and-reports.md) (the board lists every task up to 20
   rows) and the Herder's tools (spec 04 §1)
