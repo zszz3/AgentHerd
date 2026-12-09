@@ -117,7 +117,8 @@ const showSchema = () =>
 const callSchema = () =>
   obj({
     name: str({ description: "The tool's name, as tool_search showed it." }),
-    args: opt(obj({})),
+    // Open: each tool takes its own arguments. A closed obj({}) rejects every one of them.
+    args: opt(obj({}, { open: true })),
   });
 
 const ok = (text: string) => ({ content: [{ type: "text" as const, text }] });

@@ -2,12 +2,12 @@
 // the owner before a connection is turned on.
 
 import { type AppToolInfo, type AppTools, type HerderHost, ToolCatalog } from "@agentherd/core";
+import { type Tool as PiTool, validateToolArguments } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import { CONNECTIONS, catalogTools } from "../src/catalog-tools.ts";
 import { fakeHost } from "./helpers.ts";
 
-type Tool = {
-  name: string;
+type Tool = PiTool & {
   execute(id: string, args: unknown): Promise<{ content: { text: string }[]; isError?: true }>;
 };
 
@@ -18,7 +18,7 @@ const hints = (readOnly: boolean, create = false) => ({
   destructive: false,
 });
 
-function gmail(ran: string[]): AppTools {
+function gmail(ran: string[], given: unknown[]): AppTools {
   return {
     list: async () => [
       { name: "GMAIL_LIST_EMAILS", description: "Lists the owner's mail", inputSchema: {} },
@@ -36,8 +36,9 @@ function gmail(ran: string[]): AppTools {
       }
       return out;
     },
-    call: async (name) => {
+    call: async (name, args) => {
       ran.push(name);
+      given.push(args);
       return { content: [{ type: "text", text: "3 emails" }] };
     },
   };
@@ -46,6 +47,8 @@ function gmail(ran: string[]): AppTools {
 function herder(
   opts: {
     ran?: string[];
+    /** The arguments each Gmail call got. */
+    given?: unknown[];
     opened?: (name: string, app?: string) => Promise<string>;
     plugins?: { tools: { name: string; description: string }[] };
     choices?: () => Record<string, "ask" | "allow">;
@@ -66,7 +69,7 @@ function herder(
         call: async () => ({ content: [{ type: "text", text: "repos" }] }),
       }),
     },
-    { connection: "Gmail", tools: () => gmail(ran) },
+    { connection: "Gmail", tools: () => gmail(ran, opts.given ?? []) },
     {
       connection: "插件",
       tools: () => ({
@@ -131,6 +134,23 @@ describe("the Herder's catalog tools (ADR 0110)", () => {
     expect(write?.isError).toBe(true);
     expect(text(write)).toContain("only a task may call it");
     expect(ran).toEqual(["GMAIL_LIST_EMAILS"]);
+  });
+
+  it("hands a tool its arguments after the loop's argument check", async () => {
+    // The agent loop checks every call against the tool's schema before execute runs
+    // (validateToolArguments), so execute alone never sees a schema that rejects the arguments.
+    const given: unknown[] = [];
+    const { tools } = herder({ given });
+    const call = tools.get("tool_call");
+    if (call === undefined) throw new Error("no tool_call");
+    const args = validateToolArguments(call, {
+      type: "toolCall",
+      id: "1",
+      name: "tool_call",
+      arguments: { name: "GMAIL_LIST_EMAILS", args: { query: "x" } },
+    });
+    expect(text(await call.execute("1", args))).toBe("3 emails");
+    expect(given).toEqual([{ query: "x" }]);
   });
 
   it("leaves a read the owner wants to be asked about to a task (ADR 0114)", async () => {
