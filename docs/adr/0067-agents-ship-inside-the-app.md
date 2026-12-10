@@ -36,8 +36,10 @@
    `Resources/host/packages` (Electron's Node strips types, but not under `node_modules`, so
    workspace packages are linked into `Resources/host/node_modules`), its npm packages from
    `pnpm deploy --prod` (onnxruntime builds for other systems removed), and the agents. The
-   executable is renamed so `app.isPackaged` holds. Signed ad hoc; signing and notarization stay
-   in M5. The first build: 1.1 GB app, 492 MB dmg (agents 466 MB, host 376 MB).
+   executable is renamed so `app.isPackaged` holds. Main also checks that its code is inside
+   `Resources` (`apps/desktop/src/main/packaged.ts`), so a development bundle whose executable is
+   renamed to AgentHerd still runs the repo's host and agents. Signed ad hoc; signing and
+   notarization stay in M5. The first build: 1.1 GB app, 492 MB dmg (agents 466 MB, host 376 MB).
 3. **Nothing downloaded at run time.** No start-up install, no 下载 or 更新 button, no
    `installAgent` / `cancelInstall` in the host API. A new agent version comes with a new app.
    Lookup: `AGENTHERD_<ID>`, the copy in the app, a copy an older app downloaded into
