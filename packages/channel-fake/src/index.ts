@@ -7,6 +7,7 @@ import type {
   ChannelCapability,
   InboundSink,
   MessageRef,
+  SendOptions,
   SetupUI,
   View,
 } from "@agentherd/protocol";
@@ -17,6 +18,8 @@ export interface SentMessage {
   view: View;
   history: View[];
   pinned: boolean;
+  /** The key it was sent with (ADR 0115). */
+  key?: string;
 }
 
 export class FakeChannel implements Channel {
@@ -25,6 +28,9 @@ export class FakeChannel implements Channel {
   readonly messages: SentMessage[] = [];
   /** References of the messages the test sent to AgentHerd, in order. */
   readonly received: MessageRef[] = [];
+  /** Keys that came again and sent nothing. */
+  readonly repeats: string[] = [];
+  private readonly keyed = new Map<string, MessageRef>();
   private sink: InboundSink | null = null;
   private next = 1;
   private nextIn = 1;
@@ -49,10 +55,24 @@ export class FakeChannel implements Channel {
     this.sink = null;
   }
 
-  async send(view: View): Promise<MessageRef> {
+  /** A repeat of a key gets the first message back and sends nothing, like Feishu (ADR 0115). */
+  async send(view: View, opts?: SendOptions): Promise<MessageRef> {
+    const key = opts?.key;
+    const earlier = key === undefined ? undefined : this.keyed.get(key);
+    if (earlier !== undefined) {
+      this.repeats.push(key as string);
+      return earlier;
+    }
     const ref = { channelId: this.id, id: `m${this.next++}` };
-    const message: SentMessage = { ref, view, history: [view], pinned: false };
+    const message: SentMessage = {
+      ref,
+      view,
+      history: [view],
+      pinned: false,
+      ...(key === undefined ? {} : { key }),
+    };
     this.messages.push(message);
+    if (key !== undefined) this.keyed.set(key, ref);
     this.notify(message);
     return ref;
   }

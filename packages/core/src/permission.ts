@@ -7,6 +7,7 @@ import { matchRules, mentionsGitPush, pushPlans, redact, taskPushPlan } from "@a
 import { readActionChoices } from "./action-choices.ts";
 import { turnPermits } from "./github-watch.ts";
 import { type HerdContext, saveTask } from "./herd-context.ts";
+import type { OutsideActionEnd } from "./outside-actions.ts";
 import { decide, OWNER_LETS } from "./pipeline.ts";
 import { insideTaskCopy, type PublishResult, type PublishTarget } from "./workspace.ts";
 
@@ -186,22 +187,34 @@ export async function onPermission(
           const taskId = following.task.id;
           const auditTarget =
             target === undefined ? {} : { remote: target.remote, branch: target.branch };
-          const published =
+          // The push leaves the Mac: recorded before, settled after (ADR 0115).
+          const recorded =
             target === undefined
-              ? withoutTarget
-              : await ctx.workspaces.publish(workspace, {
-                  ...target,
-                  taskId,
-                  taskTitle: redact(following.task.title, opts.secrets),
-                  beforePush: () => {
-                    if (request.answered || following.ended) return "cancelled";
-                    if (
-                      ctx.mode() !== "observe" &&
-                      matchRules(store.listRules(), item, opts.userHome)?.action === "deny"
-                    )
-                      return "denied-by-rule";
-                  },
-                });
+              ? undefined
+              : recordAction(ctx, taskId, `git push ${target.remote} ${target.branch}`);
+          let published: PublishResult;
+          try {
+            published =
+              target === undefined
+                ? withoutTarget
+                : await ctx.workspaces.publish(workspace, {
+                    ...target,
+                    taskId,
+                    taskTitle: redact(following.task.title, opts.secrets),
+                    beforePush: () => {
+                      if (request.answered || following.ended) return "cancelled";
+                      if (
+                        ctx.mode() !== "observe" &&
+                        matchRules(store.listRules(), item, opts.userHome)?.action === "deny"
+                      )
+                        return "denied-by-rule";
+                    },
+                  });
+          } catch (error) {
+            recorded?.("unsure");
+            throw error;
+          }
+          recorded?.(published.kind === "pushed" ? "done" : "failed");
           if (
             published.kind !== "pushed" &&
             (published.kind === "cancelled" || request.answered || following.ended)
@@ -251,4 +264,26 @@ export async function onPermission(
     false,
     detail,
   );
+}
+
+/** Records a publish before it runs; the returned function settles it. Never throws. */
+function recordAction(
+  ctx: HerdContext,
+  taskId: string,
+  title: string,
+): ((end: OutsideActionEnd) => void) | undefined {
+  const now = () => ctx.clock.now().toISOString();
+  try {
+    const id = ctx.store.actions.start({ taskId, kind: "publish", title, at: now() });
+    return (end) => {
+      try {
+        ctx.store.actions.settle(id, end, now());
+      } catch (error) {
+        ctx.store.audit("actions.error", { taskId, message: (error as Error).message });
+      }
+    };
+  } catch (error) {
+    ctx.store.audit("actions.error", { taskId, message: (error as Error).message });
+    return undefined;
+  }
 }

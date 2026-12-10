@@ -15,6 +15,7 @@ import type {
 import { HERDER_REQUESTS_READ_MAX, HerderStore } from "./herder-store.ts";
 import { MailboxStore, moveWatchesIntoMailbox } from "./mailbox-store.ts";
 import { ftsQuery, MEMORY_TABLES_SQL, MemoryStore } from "./memory-store.ts";
+import { ACTIONS_TABLE_SQL, ActionStore } from "./outside-actions.ts";
 import {
   type AuditRow,
   type DecisionRow,
@@ -83,6 +84,8 @@ export class Store {
   readonly herder: HerderStore;
   /** The Herder's mailbox (ADR 0099). */
   readonly mailbox: MailboxStore;
+  /** Outside actions of tasks (ADR 0115). */
+  readonly actions: ActionStore;
 
   private readonly stmtUpsertSession: StatementSync;
   private readonly stmtGetSession: StatementSync;
@@ -127,6 +130,7 @@ export class Store {
     this.memory = new MemoryStore(this.db, this.secrets);
     this.herder = new HerderStore(this.db);
     this.mailbox = new MailboxStore(this.db);
+    this.actions = new ActionStore(this.db, this.secrets);
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     );
@@ -769,6 +773,10 @@ export class Store {
         }
         moveWatchesIntoMailbox(this.db, new Date().toISOString());
         this.db.prepare("UPDATE schema_version SET version = ?").run(19);
+      }
+      if (version < 20) {
+        this.db.exec(ACTIONS_TABLE_SQL);
+        this.db.prepare("UPDATE schema_version SET version = ?").run(20);
       }
     }
   }

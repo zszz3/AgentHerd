@@ -1,6 +1,6 @@
 # ADR 0040: After a restart, the Herder asks whether to continue cut-off tasks
 
-- Status: Accepted
+- Status: Accepted; the question also names outside steps nobody saw end, see [0115](0115-outside-actions-are-recorded.md)
 - Date: 2026-11-07
 
 ## Context

@@ -117,6 +117,7 @@ import type {
   ModelsView,
   ModelTest,
   ModelTiersView,
+  OutsideActionView,
   OwnerProfile,
   PetFigure,
   PetOnTop,
@@ -1607,6 +1608,17 @@ export class Host implements HostApi {
 
   transcript(taskId: string): TranscriptView {
     return this.herd?.transcript(taskId) ?? { entries: [], live: "" };
+  }
+
+  taskActions(taskId: string): OutsideActionView[] {
+    return (this.herd?.actions(taskId) ?? []).map((a) => ({
+      id: a.id,
+      kind: a.kind,
+      title: a.title,
+      state: a.state,
+      startedAt: a.startedAt,
+      ...(a.endedAt === undefined ? {} : { endedAt: a.endedAt }),
+    }));
   }
 
   herderActivity(limit = HERDER_ACTIVITY_TURNS): HerderActivityView {

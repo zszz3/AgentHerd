@@ -16,6 +16,7 @@ import type {
   InboundImage,
   InboundSink,
   MessageRef,
+  SendOptions,
   SetupUI,
   View,
 } from "@agentherd/protocol";
@@ -595,17 +596,17 @@ class PetChannel implements Channel {
     await this.inner.stop();
   }
 
-  async send(view: View): Promise<MessageRef> {
+  async send(view: View, opts?: SendOptions): Promise<MessageRef> {
     const lines = this.feed.takeEcho(this.inner, view);
     if (lines === undefined) {
-      const ref = await this.inner.send(view);
+      const ref = await this.inner.send(view, opts);
       this.feed.sent(ref, view);
       return ref;
     }
     const echo = echoQuote(lines);
     let ref: MessageRef;
     try {
-      ref = await this.inner.send(withEcho(view, echo));
+      ref = await this.inner.send(withEcho(view, echo), opts);
     } catch (error) {
       this.feed.returnEcho(this.inner, lines);
       throw error;

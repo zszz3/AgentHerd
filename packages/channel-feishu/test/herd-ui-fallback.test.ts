@@ -14,6 +14,7 @@ interface Put {
   op: "send" | "reply" | "patch";
   id: string;
   card: Card;
+  uuid?: string;
 }
 
 const fence = (spec: unknown) => `\`\`\`herd-ui\n${JSON.stringify(spec)}\n\`\`\``;
@@ -56,8 +57,8 @@ async function setup(
 ) {
   const puts: Put[] = [];
   let onCardAction: ((p: unknown) => Promise<Record<string, unknown>>) | null = null;
-  const put = (op: Put["op"], id: string, card: Card): string => {
-    const p = { op, id, card };
+  const put = (op: Put["op"], id: string, card: Card, uuid?: string): string => {
+    const p: Put = { op, id, card, ...(uuid === undefined ? {} : { uuid }) };
     puts.push(p);
     const error = refuse(p);
     if (error !== undefined) throw error;
@@ -68,8 +69,8 @@ async function setup(
       onCardAction = h.onCardAction;
     },
     close: async () => {},
-    sendCard: async (id, card) => put("send", id, card),
-    replyCard: async (id, card) => put("reply", id, card),
+    sendCard: async (id, card, uuid) => put("send", id, card, uuid),
+    replyCard: async (id, card, uuid) => put("reply", id, card, uuid),
     patchCard: async (id, card) => {
       put("patch", id, card);
     },
@@ -244,5 +245,34 @@ describe("Feishu error codes", () => {
     const empty = Object.assign(new Error("x"), { response: { status: 502, data: "<html>" } });
     expect(feishuError("send", empty)).toBe(empty);
     expect(feishuError("send", undefined)).toBeUndefined();
+  });
+});
+
+describe("a message with a key (ADR 0115)", () => {
+  it("gives Feishu the key as uuid, a new one for the plain retry", async () => {
+    const { channel, puts } = await setup();
+    await channel.send({ kind: "text", text: TEXT, target: "ui:abc" }, { key: "row-1" });
+    expect(puts.map((p) => [p.op, p.uuid])).toEqual([
+      ["send", "row-1-s0"],
+      ["send", "row-1-s1"],
+    ]);
+  });
+
+  it("gives the reply and its fallback send uuids of their own", async () => {
+    const { channel, puts } = await setup((put) =>
+      put.op === "reply" ? new FeishuApiError("reply", 230011, "message recalled") : undefined,
+    );
+    const replyTo = { channelId: "feishu", id: "om_owner_msg" };
+    await channel.send({ kind: "text", text: "hi", replyTo }, { key: "row-2" });
+    expect(puts.map((p) => [p.op, p.uuid])).toEqual([
+      ["reply", "row-2-r0"],
+      ["send", "row-2-s0"],
+    ]);
+  });
+
+  it("sends no uuid without a key", async () => {
+    const { channel, puts } = await setup(() => undefined);
+    await channel.send({ kind: "text", text: "hi" });
+    expect(puts[0]?.uuid).toBeUndefined();
   });
 });

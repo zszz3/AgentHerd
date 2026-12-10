@@ -62,6 +62,7 @@ import {
   PLACEHOLDER_QR,
   providers,
   SAMPLE_SUBSCRIPTIONS,
+  sampleActions,
   sampleDoc,
   sampleDocs,
   sampleFeeds,
@@ -1448,6 +1449,7 @@ function installFakeBridge(): void {
     },
     tasks: () => delay(tasks),
     transcript: (taskId) => delay(sampleTranscript(taskId)),
+    taskActions: (taskId) => delay(sampleActions(taskId)),
     herderActivity: () => delay(sampleHerderActivity()),
     herderContext: (known?: string) =>
       delay(

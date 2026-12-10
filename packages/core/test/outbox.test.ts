@@ -81,4 +81,48 @@ describe("Outbox", () => {
     expect(store.outbox()).toEqual([]);
     expect(store.auditRows("send.dropped")).toHaveLength(1);
   });
+
+  it("does not send twice when the channel took a message whose send then failed (ADR 0115)", async () => {
+    const channel = new FakeChannel("owner");
+    const send = channel.send.bind(channel);
+    let tries = 0;
+    // The message arrives, then the answer is lost on the way back.
+    channel.send = async (view, opts) => {
+      tries += 1;
+      const ref = await send(view, opts);
+      if (tries === 1) throw new Error("socket hang up");
+      return ref;
+    };
+    const store = Store.open(":memory:");
+    const clock = new FakeClock();
+    const outbox = new Outbox(channel, store, clock);
+    outbox.start();
+    expect(await outbox.send(text("once"))).toBeUndefined();
+    await clock.advance(2000);
+    expect(tries).toBe(2);
+    expect(channel.messages.map((m) => (m.view as { text: string }).text)).toEqual(["once"]);
+    expect(channel.repeats).toHaveLength(1);
+    expect(store.outbox()).toEqual([]);
+  });
+
+  it("does not send twice after a crash between sending and forgetting (ADR 0115)", async () => {
+    const store = Store.open(":memory:");
+    const channel = new FakeChannel("owner");
+    // The first run's message went out with its row's id; then AgentHerd died before deleting it.
+    const now = new Date().toISOString();
+    store.addOutbox({
+      id: "row-1",
+      view: text("before the crash"),
+      attempts: 0,
+      nextAt: now,
+      createdAt: now,
+    });
+    await channel.send(text("before the crash"), { key: "row-1" });
+    const after = new Outbox(channel, store, new FakeClock());
+    after.start();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(channel.messages).toHaveLength(1);
+    expect(channel.repeats).toEqual(["row-1"]);
+    expect(store.outbox()).toEqual([]);
+  });
 });

@@ -357,13 +357,22 @@ export interface SetupUI {
   showStatus(status: string): void;
 }
 
+/** How one message is sent (ADR 0115). */
+export interface SendOptions {
+  /**
+   * The message's key, at most 40 characters: the channel sends one message per key and returns
+   * that message again on a repeat. A channel that cannot keep keys ignores it.
+   */
+  key?: string;
+}
+
 export interface Channel {
   id: string;
   capabilities: ChannelCapability[];
   setup(ui: SetupUI): Promise<ChannelBinding>;
   start(binding: ChannelBinding, sink: InboundSink): Promise<void>;
   stop(): Promise<void>;
-  send(view: View): Promise<MessageRef>;
+  send(view: View, opts?: SendOptions): Promise<MessageRef>;
   /** In place, no new notification. */
   update(ref: MessageRef, view: View): Promise<void>;
   pin(ref: MessageRef): Promise<void>;

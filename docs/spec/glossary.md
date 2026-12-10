@@ -10,6 +10,7 @@ new type, table, IPC channel or product string.
 | **Approval pipeline** | Guard list → rules → Reviewer → owner, for permission requests and agent questions | Herder (for this) |
 | **Reviewer** | One call to the strongest model for one item, inside the approval pipeline | judge, L2 |
 | **Connection action** | One thing an agent can do through a connection: a tool (`app:<TOOL_SLUG>`) or a 飞书 area's read, new file or change (`lark:<domain>:<kind>`). The owner sets each to **问我** (ask first) or **不问** (run without a card) in its drawer (ADR 0114) | permission, scope (for this) |
+| **Outside action** | A step of a task that leaves the Mac or changes something outside it (an app call that is not read-only, a send, a push, a 飞书 file made or changed), recorded in `actions`. **Unsure**: it started and nobody saw it end (ADR 0115) | side effect, external op |
 | **Relay** | The owner talks directly to one task's session; the Herder steps out | transfer, attach |
 | **Board** | The pinned card that lists all tasks and their stages | dashboard |
 | **Stage** | A task's place on the board: `queued`, `working`, `needs-owner`, `stuck`, `done`, `failed` | status (for tasks) |

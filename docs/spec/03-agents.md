@@ -293,7 +293,8 @@ Agent processes are children of the core. If the core stops, its agent sessions 
   kill) is marked ended, and a relay that pointed at one is shown as ended. The Herder asks
   whether to continue the tasks the stop or crash cut off
   ([ADR 0040](../adr/0040-ask-before-continuing-cut-off-tasks.md)); without a Herder the owner
-  gets one message listing them instead. Task copies left behind are removed.
+  gets one message listing them instead. Either one names, under each task, its outside steps
+  that were running and nobody saw end ([ADR 0115](../adr/0115-outside-actions-are-recorded.md)). Task copies left behind are removed.
   Interrupted ZCode tasks get a separate notice instead of a resume button; the owner can reply
   directly to that notice to continue the task on the saved account.
 - The tasks stay on the board and `session_prompt` continues them
