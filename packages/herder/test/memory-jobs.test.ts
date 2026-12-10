@@ -20,6 +20,8 @@ import {
   DREAM_MIN_ENTRIES,
   DREAM_OPS_MAX,
   DREAM_SYSTEM,
+  EXAMPLES_RETRY_MS,
+  EXAMPLES_SYSTEM,
   EXPERIENCE_SYSTEM,
   LESSON_SYSTEM,
   MemoryWorker,
@@ -907,5 +909,133 @@ describe("silent dream jobs", () => {
     expect(memory.lastLog("dream.written")).toBeUndefined();
     expect(memory.lastLog("dream.done")).toBeDefined();
     expect(memory.list()).toEqual(before);
+  });
+});
+
+describe("example requests (ADR 0117)", () => {
+  const embedder = {
+    model: "test",
+    embed: async (texts: readonly string[]) => texts.map(() => new Float32Array([1, 0])),
+  };
+
+  it("a review writes them with each entry but the profile card", async () => {
+    const { store, worker } = setup({
+      [REVIEW_SYSTEM]: [
+        JSON.stringify({
+          operations: [
+            {
+              action: "add",
+              kind: "experience",
+              content: "小红书 MCP 的 cookie 过期后要先重新登录",
+              examples: ["帮我发到小红书", "小红书发不出去"],
+              evidence: "cookie 过期了，重新登录一下",
+            },
+            {
+              action: "add",
+              kind: "profile",
+              content: "称呼：火哥",
+              examples: ["你好"],
+              evidence: "叫我火哥",
+            },
+          ],
+        }),
+      ],
+    });
+    store.addHerderTurn("owner", "叫我火哥。cookie 过期了，重新登录一下");
+    store.memory.enqueueJob(REVIEW_JOB, { afterId: 0 });
+    await worker.drain();
+    const [profile] = store.memory.list({ kinds: ["profile"] });
+    const [lesson] = store.memory.list({ kinds: ["experience"] });
+    expect(lesson?.examples).toEqual(["帮我发到小红书", "小红书发不出去"]);
+    expect(profile?.examples).toBeUndefined();
+  });
+
+  it("the review is told to leave out what any careful assistant already knows", () => {
+    expect(REVIEW_SYSTEM).toContain("would it hold the same for any other owner");
+    expect(LESSON_SYSTEM).toContain("general know-how");
+    expect(EXPERIENCE_SYSTEM).toContain("general know-how");
+  });
+
+  it("a lesson from a task comes with them", async () => {
+    const { store, worker } = setup({
+      [LESSON_SYSTEM]: [LESSON],
+      [EXPERIENCE_SYSTEM]: [
+        JSON.stringify({
+          action: "add",
+          abstract: "签名失败先看构建日志",
+          details: "日志里直接写着证书过期",
+          examples: ["打包签名又挂了"],
+        }),
+      ],
+    });
+    store.addTranscript("t1", "prompt", "打包失败了，看看");
+    store.addTranscript("t1", "agent", "签名证书过期，已更新，打包成功");
+    store.memory.enqueueJob(LESSON_JOB, { taskId: "t1", signals: SIGNALS });
+    await worker.drain();
+    expect(store.memory.list({ kinds: ["experience"] })[0]?.examples).toEqual(["打包签名又挂了"]);
+  });
+
+  it("fills entries kept before them, then their vectors", async () => {
+    const replies: Record<string, string[]> = { [EXAMPLES_SYSTEM]: [] };
+    const { store, worker, asked } = setup(replies, { embedder });
+    const { ids } = store.memory.write(
+      [
+        { op: "add", kind: "person", abstract: "小王负责前端" },
+        { op: "add", kind: "note", abstract: "周五演示" },
+        { op: "add", kind: "profile", abstract: "称呼：火哥" },
+      ],
+      { actor: "herder", source: "said" },
+    );
+    const [wang, demo] = ids as [string, string];
+    replies[EXAMPLES_SYSTEM]?.push(
+      JSON.stringify({
+        entries: [{ id: wang.slice(0, 8), examples: ["让小王看看", "前端谁负责"] }],
+      }),
+    );
+    await worker.drain();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.user).toContain("小王负责前端");
+    expect(asked[0]?.user).not.toContain("称呼：火哥");
+    expect(store.memory.get(wang)?.examples).toEqual(["让小王看看", "前端谁负责"]);
+    // The model gave none for this one: it is not asked about again.
+    expect(store.memory.get(demo)?.examples).toEqual([]);
+    expect(store.memory.missingExamples(["person", "note"])).toEqual([]);
+    expect(store.memory.missingExampleVectors("test")).toEqual([]);
+    expect(store.memory.exampleVectors("test")).toHaveLength(2);
+    await worker.drain();
+    expect(asked).toHaveLength(1);
+  });
+
+  it("asks nothing without a vector model, and waits after a failure", async () => {
+    const plain = setup({ [EXAMPLES_SYSTEM]: [] });
+    plain.store.memory.write([{ op: "add", kind: "note", abstract: "周五演示" }], {
+      actor: "herder",
+      source: "said",
+    });
+    await plain.worker.drain();
+    expect(plain.asked).toHaveLength(0);
+
+    let now = new Date("2026-12-10T08:00:00Z");
+    const store = Store.open(":memory:");
+    const m = model({ [EXAMPLES_SYSTEM]: [] });
+    const worker = new MemoryWorker({
+      memory: store.memory,
+      transcript: () => [],
+      herderTurnsAfter: () => [],
+      complete: m.complete,
+      embedder,
+      now: () => now,
+    });
+    store.memory.write([{ op: "add", kind: "note", abstract: "周五演示" }], {
+      actor: "herder",
+      source: "said",
+    });
+    await worker.drain();
+    expect(m.asked).toHaveLength(1);
+    await worker.drain();
+    expect(m.asked).toHaveLength(1);
+    now = new Date(now.getTime() + EXAMPLES_RETRY_MS);
+    await worker.drain();
+    expect(m.asked).toHaveLength(2);
   });
 });

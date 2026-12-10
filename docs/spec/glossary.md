@@ -29,6 +29,7 @@ new type, table, IPC channel or product string.
 | **Rule** | A deterministic match + action (L0) | policy |
 | **Guard list** | Built-in matches that always escalate | blocklist |
 | **Precedent** | A past decision used to decide a new item | |
+| **Example request** | A short request the owner might send when a memory entry should come back, written with the entry; a turn brings the entry when it is close to one ([ADR 0117](../adr/0117-memory-comes-back-by-example-requests.md)) | trigger, keyword, query (for this) |
 | **Mode** | How much AgentHerd applies by itself: `observe`, `assist`, `auto` | level |
 | **Channel** | A chat app integration (Feishu first) | IM, notifier |
 | **Owner** | The one person allowed to act on items | admin, user (in code) |

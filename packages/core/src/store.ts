@@ -14,7 +14,12 @@ import type {
 } from "./herder-port.ts";
 import { HERDER_REQUESTS_READ_MAX, HerderStore } from "./herder-store.ts";
 import { MailboxStore, moveWatchesIntoMailbox } from "./mailbox-store.ts";
-import { ftsQuery, MEMORY_TABLES_SQL, MemoryStore } from "./memory-store.ts";
+import {
+  ftsQuery,
+  MEMORY_EXAMPLE_VECTORS_SQL,
+  MEMORY_TABLES_SQL,
+  MemoryStore,
+} from "./memory-store.ts";
 import { ACTIONS_TABLE_SQL, ActionStore } from "./outside-actions.ts";
 import {
   type AuditRow,
@@ -777,6 +782,15 @@ export class Store {
       if (version < 20) {
         this.db.exec(ACTIONS_TABLE_SQL);
         this.db.prepare("UPDATE schema_version SET version = ?").run(20);
+      }
+      if (version < 21) {
+        // Example requests (ADR 0117). A database whose memory tables came at step 5 has them.
+        const has = (
+          this.db.prepare("PRAGMA table_info(memories)").all() as { name: string }[]
+        ).some((c) => c.name === "examples");
+        if (!has) this.db.exec("ALTER TABLE memories ADD COLUMN examples TEXT");
+        this.db.exec(MEMORY_EXAMPLE_VECTORS_SQL);
+        this.db.prepare("UPDATE schema_version SET version = ?").run(21);
       }
     }
   }

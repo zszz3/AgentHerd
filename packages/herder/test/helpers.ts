@@ -1,6 +1,7 @@
 // A HerderHost that records what the Herder does, for unit tests.
 
 import type {
+  Embedder,
   FeedItem,
   FeedQuery,
   FeedSource,
@@ -135,6 +136,8 @@ export function fakeHost(
     failing?: string[];
     profiles?: { id: string; name: string; ownModels?: boolean }[];
     memory?: MemoryStore;
+    /** The vector model memory recall uses (ADR 0117); see {@link topicEmbedder}. */
+    embedder?: Embedder;
     apps?: string[];
     userHome?: string;
     /** Mailbox sources and timers kept in memory (ADR 0099, 0100). */
@@ -222,6 +225,7 @@ export function fakeHost(
     audit: (type, data) => void rec.audits.push({ type, data }),
     recordTurn: (role, text) => void rec.turns.push({ role, text }),
     ...(opts.memory === undefined ? {} : { memory: opts.memory }),
+    ...(opts.embedder === undefined ? {} : { embedder: opts.embedder }),
     ...(opts.mailbox === undefined ? {} : mailboxHost(opts.mailbox)),
     ...(opts.toolNotes === undefined ? {} : { toolNotes: () => opts.toolNotes ?? [] }),
     ...(opts.transcripts === undefined
@@ -281,4 +285,20 @@ export function fakeHost(
     },
   };
   return { host, rec };
+}
+
+/**
+ * A vector model for tests: one direction per topic word. Texts that share topic words are
+ * alike; a text with none is a zero vector, like nothing.
+ */
+export function topicEmbedder(topics: readonly string[]): Embedder & { calls: number } {
+  const e = {
+    model: "topics",
+    calls: 0,
+    async embed(texts: readonly string[]) {
+      e.calls++;
+      return texts.map((t) => Float32Array.from(topics.map((w) => (t.includes(w) ? 1 : 0))));
+    },
+  };
+  return e;
 }

@@ -47,6 +47,9 @@ export function profileField(abstract: string): ProfileField | undefined {
 
 export const ABSTRACT_MAX_CHARS = 200;
 export const BODY_MAX_CHARS = 4000;
+/** Example requests one entry keeps, and the characters of each (ADR 0117). */
+export const EXAMPLES_MAX = 3;
+export const EXAMPLE_MAX_CHARS = 80;
 
 export type MemoryStatus = "active" | "superseded" | "expired" | "deleted";
 /** `said`: the owner's words; `noticed`: the Herder's own; `task`: a task-end job; `review`: a review job; `owner_edit`: the app. */
@@ -93,6 +96,12 @@ export interface MemoryRow {
   body: string;
   /** The owner's words this entry rests on, when it has any. */
   evidence?: string;
+  /**
+   * Example requests: what the owner might say when this entry should come back. A turn is
+   * matched against these, not against the entry's own words (ADR 0117). Undefined while none
+   * were written yet; empty when none could be.
+   */
+  examples?: string[];
   source: MemorySource;
   sourceRef?: string;
   /** ISO date after which the entry no longer applies. */
@@ -113,6 +122,7 @@ export type MemoryOp =
       abstract: string;
       body?: string;
       evidence?: string;
+      examples?: readonly string[];
       scope?: string;
       until?: string;
     }
@@ -123,6 +133,8 @@ export type MemoryOp =
       scope?: string;
       body?: string;
       evidence?: string;
+      /** Left out: the new entry keeps the old one's examples. */
+      examples?: readonly string[];
       until?: string;
     }
   | { op: "remove"; id: string };
@@ -180,6 +192,15 @@ export class MemoryFullError extends Error {
   }
 }
 
+/** One vector per example request of an entry (ADR 0117). */
+export const MEMORY_EXAMPLE_VECTORS_SQL = `CREATE TABLE IF NOT EXISTS memory_example_vectors(
+  memory_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  vec BLOB NOT NULL,
+  PRIMARY KEY(memory_id, model, idx)
+);`;
+
 export const MEMORY_TABLES_SQL = `
 CREATE TABLE IF NOT EXISTS memories(
   id TEXT PRIMARY KEY,
@@ -188,6 +209,7 @@ CREATE TABLE IF NOT EXISTS memories(
   abstract TEXT NOT NULL,
   body TEXT NOT NULL,
   evidence TEXT,
+  examples TEXT,
   source TEXT NOT NULL,
   source_ref TEXT,
   until TEXT,
@@ -218,6 +240,7 @@ CREATE TABLE IF NOT EXISTS memory_vectors(
   model TEXT NOT NULL,
   vec BLOB NOT NULL
 );
+${MEMORY_EXAMPLE_VECTORS_SQL}
 CREATE TABLE IF NOT EXISTS memory_revisions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   batch_id TEXT NOT NULL,
@@ -260,7 +283,35 @@ export const DREAM_JOB = "dream";
 export const JOB_RETRY_MS = [60_000, 600_000, 3_600_000];
 
 const COLUMNS =
-  "id, kind, scope, abstract, body, evidence, source, source_ref, until, status, superseded_by, access_count, last_access_at, rev, created_at, updated_at";
+  "id, kind, scope, abstract, body, evidence, examples, source, source_ref, until, status, superseded_by, access_count, last_access_at, rev, created_at, updated_at";
+
+/**
+ * Example requests as kept: trimmed, one line each, at most {@link EXAMPLES_MAX} of
+ * {@link EXAMPLE_MAX_CHARS} characters, no repeats, secrets redacted.
+ */
+export function cleanExamples(
+  examples: readonly unknown[],
+  secrets?: Record<string, string>,
+): string[] {
+  const out: string[] = [];
+  for (const e of examples) {
+    if (typeof e !== "string") continue;
+    const text = clip(redact(e.replace(/\s+/g, " ").trim(), secrets), EXAMPLE_MAX_CHARS);
+    if (text !== "" && !out.includes(text)) out.push(text);
+    if (out.length === EXAMPLES_MAX) break;
+  }
+  return out;
+}
+
+function parseExamples(json: unknown): string[] | undefined {
+  if (typeof json !== "string") return undefined;
+  try {
+    const list = JSON.parse(json) as unknown;
+    return Array.isArray(list) ? list.filter((e): e is string => typeof e === "string") : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function toRow(r: Record<string, unknown>): MemoryRow {
   const row: MemoryRow = {
@@ -277,6 +328,8 @@ function toRow(r: Record<string, unknown>): MemoryRow {
     updatedAt: String(r.updated_at),
   };
   if (typeof r.evidence === "string") row.evidence = r.evidence;
+  const examples = parseExamples(r.examples);
+  if (examples !== undefined) row.examples = examples;
   if (typeof r.source_ref === "string") row.sourceRef = r.source_ref;
   if (typeof r.until === "string") row.until = r.until;
   if (typeof r.superseded_by === "string") row.supersededBy = r.superseded_by;
@@ -423,6 +476,7 @@ export class MemoryStore {
             abstract: op.abstract,
             ...(op.body === undefined ? {} : { body: op.body }),
             ...(op.evidence === undefined ? {} : { evidence: op.evidence }),
+            ...(op.examples === undefined ? {} : { examples: op.examples }),
             ...(op.until === undefined ? {} : { until: op.until }),
           },
           meta,
@@ -441,6 +495,7 @@ export class MemoryStore {
           abstract: op.abstract,
           body: op.body ?? "",
           ...(op.evidence === undefined ? {} : { evidence: op.evidence }),
+          ...(op.examples === undefined ? {} : { examples: op.examples }),
           ...(op.until === undefined ? {} : { until: op.until }),
         },
         meta,
@@ -462,6 +517,7 @@ export class MemoryStore {
     }
     const id = randomUUID();
     const evidence = op.evidence ?? old.evidence;
+    const examples = op.examples ?? old.examples;
     const until = op.until ?? old.until;
     this.insert(
       {
@@ -471,6 +527,7 @@ export class MemoryStore {
         abstract: op.abstract,
         body: op.body ?? old.body,
         ...(evidence === undefined ? {} : { evidence }),
+        ...(examples === undefined ? {} : { examples }),
         ...(until === undefined ? {} : { until }),
       },
       meta,
@@ -495,6 +552,7 @@ export class MemoryStore {
       abstract: string;
       body: string;
       evidence?: string;
+      examples?: readonly string[];
       until?: string;
     },
     meta: WriteMeta,
@@ -506,7 +564,7 @@ export class MemoryStore {
     if (abstract === "") throw new Error("a memory needs an abstract");
     this.db
       .prepare(
-        "INSERT INTO memories(id, kind, scope, abstract, body, evidence, source, source_ref, until, status, rev, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+        "INSERT INTO memories(id, kind, scope, abstract, body, evidence, examples, source, source_ref, until, status, rev, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
       )
       .run(
         r.id,
@@ -515,6 +573,7 @@ export class MemoryStore {
         abstract,
         clip(redact(r.body, this.secrets), BODY_MAX_CHARS),
         r.evidence === undefined ? null : redact(r.evidence, this.secrets),
+        r.examples === undefined ? null : JSON.stringify(cleanExamples(r.examples, this.secrets)),
         meta.source,
         meta.sourceRef ?? null,
         r.until ?? null,
@@ -586,6 +645,9 @@ export class MemoryStore {
         if (rev.before === undefined) {
           this.db.prepare("DELETE FROM memories WHERE id = ?").run(rev.memoryId);
           this.db.prepare("DELETE FROM memory_vectors WHERE memory_id = ?").run(rev.memoryId);
+          this.db
+            .prepare("DELETE FROM memory_example_vectors WHERE memory_id = ?")
+            .run(rev.memoryId);
         } else {
           const b = rev.before;
           this.db
@@ -735,6 +797,101 @@ export class MemoryStore {
       if (hits.length >= limit) break;
     }
     return hits;
+  }
+
+  /**
+   * Entries a turn is about (ADR 0117): the query's vector against each entry's example requests
+   * and its own words; the best similarity is the score, and only `minSimilarity` or more counts.
+   * No keywords: across the owner's own messages they brought back the wrong entry four times in
+   * five. Empty while the vector model is not ready.
+   */
+  async searchByExamples(
+    query: string,
+    embedder: Embedder | undefined,
+    opts: { kinds?: readonly MemoryKind[]; limit?: number; minSimilarity: number },
+  ): Promise<MemoryHit[]> {
+    if (embedder === undefined || query.trim() === "") return [];
+    let qv: Float32Array | undefined;
+    try {
+      qv = (await embedder.embed([query]))?.[0];
+    } catch {
+      qv = undefined;
+    }
+    if (qv === undefined) return [];
+    this.sweep();
+    const kinds = opts.kinds ?? MEMORY_KINDS;
+    const best = new Map<string, number>();
+    const keep = (id: string, sim: number) => {
+      if (sim > (best.get(id) ?? -1)) best.set(id, sim);
+    };
+    for (const v of this.vectors(embedder.model, kinds)) keep(v.id, cosine(qv, v.vec));
+    for (const v of this.exampleVectors(embedder.model, kinds)) keep(v.id, cosine(qv, v.vec));
+    const hits: MemoryHit[] = [];
+    for (const [id, score] of [...best].sort((a, b) => b[1] - a[1])) {
+      if (score < opts.minSimilarity) break;
+      const row = this.get(id);
+      if (row === undefined || row.status !== "active") continue;
+      hits.push({ ...row, score });
+      if (hits.length >= (opts.limit ?? 10)) break;
+    }
+    return hits;
+  }
+
+  // --- example requests (ADR 0117) ---
+
+  /** Sets the example requests of an entry written before it had any; its old vectors go. */
+  setExamples(id: string, examples: readonly unknown[]): void {
+    this.db
+      .prepare("UPDATE memories SET examples = ? WHERE id = ?")
+      .run(JSON.stringify(cleanExamples(examples, this.secrets)), id);
+    this.db.prepare("DELETE FROM memory_example_vectors WHERE memory_id = ?").run(id);
+  }
+
+  /** Active entries of `kinds` that have no example requests yet. */
+  missingExamples(kinds: readonly MemoryKind[] = MEMORY_KINDS): MemoryRow[] {
+    return this.list({ kinds }).filter((r) => r.examples === undefined);
+  }
+
+  setExampleVectors(id: string, model: string, vecs: readonly Float32Array[]): void {
+    this.db
+      .prepare("DELETE FROM memory_example_vectors WHERE memory_id = ? AND model = ?")
+      .run(id, model);
+    const insert = this.db.prepare(
+      "INSERT INTO memory_example_vectors(memory_id, model, idx, vec) VALUES (?, ?, ?, ?)",
+    );
+    vecs.forEach((vec, i) => {
+      insert.run(id, model, i, new Uint8Array(vec.buffer, vec.byteOffset, vec.byteLength));
+    });
+  }
+
+  /** Vectors of the example requests of active entries of `kinds`, one row per example. */
+  exampleVectors(
+    model: string,
+    kinds: readonly MemoryKind[] = MEMORY_KINDS,
+  ): { id: string; vec: Float32Array }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT v.memory_id, v.vec FROM memory_example_vectors v JOIN memories m ON m.id = v.memory_id WHERE v.model = ? AND m.status = 'active' AND m.kind IN (${kinds.map(() => "?").join(", ")})`,
+      )
+      .all(model, ...kinds);
+    return rows.map((r) => {
+      const copy = (r.vec as Uint8Array).slice();
+      return {
+        id: String(r.memory_id),
+        vec: new Float32Array(copy.buffer, 0, copy.byteLength / 4),
+      };
+    });
+  }
+
+  /** Active entries with example requests but no vectors for them from `model`. */
+  missingExampleVectors(model: string): MemoryRow[] {
+    const have = new Set(
+      this.db
+        .prepare("SELECT DISTINCT memory_id FROM memory_example_vectors WHERE model = ?")
+        .all(model)
+        .map((r) => String(r.memory_id)),
+    );
+    return this.list().filter((r) => (r.examples?.length ?? 0) > 0 && !have.has(r.id));
   }
 
   /** Counts a use of entries the Herder was shown. */
