@@ -6,8 +6,14 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isHostRunning } from "@agentherd/host/server";
 import { app, type UtilityProcess, utilityProcess } from "electron";
+import { runsPackaged } from "./packaged.ts";
 
 let child: UtilityProcess | undefined;
+
+/** The packaged app, not a development bundle renamed to AgentHerd. */
+function packaged(): boolean {
+  return runsPackaged(app.isPackaged, app.getAppPath(), process.resourcesPath);
+}
 
 /**
  * The host's sources: in the packaged app under Resources/host/packages (scripts/package-mac.ts,
@@ -15,7 +21,7 @@ let child: UtilityProcess | undefined;
  */
 function hostEntry(): string {
   if (process.env.AGENTHERD_HOST_ENTRY !== undefined) return process.env.AGENTHERD_HOST_ENTRY;
-  return app.isPackaged
+  return packaged()
     ? join(process.resourcesPath, "host", "packages", "host", "bin", "host.ts")
     : resolve(app.getAppPath(), "../../packages/host/bin/host.ts");
 }
@@ -26,14 +32,14 @@ function hostEntry(): string {
  */
 export function agentsDir(): string | undefined {
   if (process.env.AGENTHERD_AGENTS !== undefined) return process.env.AGENTHERD_AGENTS;
-  const dir = app.isPackaged
+  const dir = packaged()
     ? join(process.resourcesPath, "agents")
     : resolve(app.getAppPath(), "agents");
   return existsSync(dir) ? dir : undefined;
 }
 
 function dwsPath(): string | undefined {
-  const directory = app.isPackaged
+  const directory = packaged()
     ? join(process.resourcesPath, "dws")
     : resolve(app.getAppPath(), "dws");
   const executable = join(directory, process.platform === "win32" ? "dws.exe" : "dws");
