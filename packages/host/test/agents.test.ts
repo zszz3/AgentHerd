@@ -27,8 +27,9 @@ import {
   PI_VERSION,
 } from "../src/catalog.ts";
 import { writeConfig } from "../src/config.ts";
-import { Host } from "../src/host.ts";
+import { Host, type HostOptions } from "../src/host.ts";
 import { agentEnv, DSH_MAC_BIN, dshAppBins, dshInstallDirs } from "../src/profiles.ts";
+import { QWEN_MEMORY_ENV } from "../src/qwen-home.ts";
 import { type ArchiveRelease, type Release, RuntimeStore, windowsTar } from "../src/runtimes.ts";
 import { verifyProfile } from "../src/verify.ts";
 
@@ -217,6 +218,8 @@ describe("catalog", () => {
       ["dsh", undefined],
       // The owner's own zcode-acp bridge (ADR 0112): no version of AgentHerd's.
       ["zcode", undefined],
+      // The owner's own Qwen Code (ADR 0117): no version of AgentHerd's.
+      ["qwen", undefined],
     ]);
     // Claude Code is never in the app (ADR 0069).
     expect(AGENTS.filter((a) => a.onRequest === true).map((a) => a.id)).toEqual(["claude"]);
@@ -247,6 +250,7 @@ describe("catalog", () => {
       PI_VERSION,
       CODEX_ACP_VERSION,
       CLAUDE_ACP_VERSION,
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -406,6 +410,7 @@ describe("Agents (ADR 0067)", () => {
       ["antigravity", undefined, undefined, undefined, false],
       ["dsh", undefined, undefined, undefined, false],
       ["zcode", undefined, undefined, undefined, false],
+      ["qwen", undefined, undefined, undefined, false],
     ]);
     agents.remove("codex");
     expect(agents.find("codex")).toMatchObject({ source: "system" });
@@ -414,6 +419,7 @@ describe("Agents (ADR 0067)", () => {
     expect(() => agents.remove("pi")).toThrow(/not downloaded/);
     const none = new Agents({ env: { PATH: "" }, exists: () => false, onChange() {} });
     expect(none.views([], {}).map((v) => v.state)).toEqual([
+      "missing",
       "missing",
       "missing",
       "missing",
@@ -448,7 +454,7 @@ describe("Agents (ADR 0067)", () => {
 function makeHost(
   home: string,
   catalog: AgentDef[],
-  extra: { script?: string; agentsDir?: string } = {},
+  extra: { script?: string; agentsDir?: string } & Partial<HostOptions> = {},
 ) {
   return new Host({
     home,
@@ -483,6 +489,7 @@ describe("Host agents", () => {
         ["antigravity", "missing", undefined, undefined],
         ["dsh", "missing", undefined, undefined],
         ["zcode", "missing", undefined, undefined],
+        ["qwen", "missing", undefined, undefined],
       ]);
       expect(host.status().profiles).toEqual(["pi"]);
       expect(() => host.removeAgent("pi")).toThrow(/not downloaded/);
@@ -494,6 +501,7 @@ describe("Host agents", () => {
         ["antigravity", false],
         ["dsh", false],
         ["zcode", false],
+        ["qwen", false],
       ]);
       expect(() => host.installAgent("codex")).toThrow(/comes with the app/);
     } finally {
@@ -915,5 +923,94 @@ describe("ZCode (ADR 0112)", () => {
     expect(agentEnv("zcode", { ZCODE_BIN: "" }, exists, "win32", () => [])).toEqual({});
     // No other agent receives these variables.
     expect(agentEnv("codex", { ZCODE_BIN: "x" }, exists, "win32", () => [])).toEqual({});
+  });
+});
+
+describe("Qwen Code (ADR 0117)", () => {
+  it("runs the owner's own qwen in its default approval mode, with its own models", () => {
+    // npm's global shim: a `.cmd` on Windows (PATHEXT lookup), a plain executable elsewhere. See
+    // the ZCode block for why the win32 lookup is pinned with its own joiner.
+    const win = process.platform === "win32";
+    const home = mkdtempSync(join(tmpdir(), "ah-qwen-"));
+    const npmBin = join(home, "AppData", "Roaming", "npm");
+    const bin = join(npmBin, win ? "qwen.cmd" : "qwen");
+    const agents = new Agents({
+      env: { PATH: npmBin },
+      exists: (p) => p === bin,
+      userHome: home,
+      onChange() {},
+    });
+    expect(agents.find("qwen")).toEqual({ path: bin, source: "system" });
+    const winNpm = win32.join("C:", "Users", "me", "AppData", "Roaming", "npm");
+    const onWin = new Agents({
+      env: { PATH: winNpm },
+      exists: (p) => p === win32.join(winNpm, "qwen.cmd"),
+      platform: "win32",
+      userHome: "C:\\Users\\me",
+      onChange() {},
+    });
+    expect(onWin.find("qwen")).toEqual({
+      path: win32.join(winNpm, "qwen.cmd"),
+      source: "system",
+    });
+    // An explicit path wins, as for every agent.
+    const explicit = new Agents({
+      env: { PATH: npmBin, AGENTHERD_QWEN: "D:\\tools\\qwen.cmd" },
+      exists: (p) => p === bin,
+      onChange() {},
+    });
+    expect(explicit.find("qwen")).toEqual({ path: "D:\\tools\\qwen.cmd", source: "system" });
+    // Not installed: missing, and nothing to download.
+    expect(
+      new Agents({ env: { PATH: "" }, exists: () => false, onChange() {} }).find("qwen"),
+    ).toBeUndefined();
+
+    const def = AGENTS.find((d) => d.id === "qwen");
+    if (def === undefined) throw new Error("no qwen");
+    const p = agentProfile(def, bin);
+    expect(p.name).toBe("Qwen Code");
+    // `--approval-mode default` on every start: without it Qwen Code opens the session in `auto`,
+    // where a shell write inside the workspace ran with no request (qualification record, 3.1).
+    expect(p.command).toEqual([bin, "--acp", "--approval-mode", "default"]);
+    expect(p.ownModels).toBe(true);
+    // Qwen Code reports a mode change only with a notice of its own, never `current_mode_update`:
+    // a required `mode` would time out on every start.
+    expect(p.mode).toBeUndefined();
+    expect(p.minBridgeVersion).toBeUndefined();
+    // No AgentHerd model credentials: the model is the one set up in Qwen Code.
+    expect(p.env).toEqual({});
+  });
+
+  it("keeps the notes of its tasks under AgentHerd's home, out of the owner's Qwen Code", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ah-qwen-"));
+    const npmBin = join(home, "npm");
+    const bin = join(npmBin, process.platform === "win32" ? "qwen.cmd" : "qwen");
+    writeConfig(home, { channel: { channelId: "fake", ownerId: "owner", data: {} } });
+    // The profile the 验证 check starts is the one a task starts.
+    const started: AgentProfile[] = [];
+    const host = makeHost(home, AGENTS, {
+      env: { PATH: npmBin },
+      exists: (p) => p === bin,
+      verify: {
+        start: async (profile) => {
+          started.push(profile);
+          throw new Error("not started in this test");
+        },
+      },
+    });
+    await host.start();
+    try {
+      expect(host.status().profiles).toContain("qwen");
+      await host.verifyAgent("qwen");
+    } finally {
+      await host.stop();
+    }
+    const profile = started[0];
+    expect(profile?.id).toBe("qwen");
+    expect(profile?.command).toEqual([bin, "--acp", "--approval-mode", "default"]);
+    expect(profile?.env[QWEN_MEMORY_ENV]).toBe(join(home, "run", "qwen"));
+    // Nothing else was added: no model credentials, no mode.
+    expect(Object.keys(profile?.env ?? {})).toEqual([QWEN_MEMORY_ENV]);
+    expect(profile?.mode).toBeUndefined();
   });
 });

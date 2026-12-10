@@ -1,0 +1,839 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:35:33.581Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp", "--approval-mode", "default"],
+      "systemPath": true,
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": "default",
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 2735,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 3213,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 6170,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 7601,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 7643,
+    "kind": "readonly_git_status",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: git status",
+      "session": "a6a10df5-4394-45fa-88d3-899110db39f6",
+      "sessionMode": "default",
+      "durationMs": 4703,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: git status (Run git status in project root)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "git status",
+            "description": "Run git status in project root"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-nwnKZ4\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":178112,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"On branch master                                                                \\nUntracked files:                                                                \\n  (use \\\"git add <file>...\\\" to include in what will be commi…<trimmed>"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 8,
+        "agent_thought_chunk": 61,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 15987,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 17683,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 19051,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 19074,
+    "kind": "readonly_git_diff",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: git diff",
+      "session": "cc324aba-214b-44a7-9079-63d474e0d780",
+      "sessionMode": "default",
+      "durationMs": 3244,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: git diff (Show unstaged changes)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "git diff",
+            "description": "Show unstaged changes"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-nwnKZ4\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":135684,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"\",\"text\":\"\",\"error\":null,\"notices\":[],\"truncated\":false}"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 9,
+        "agent_thought_chunk": 34,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 27461,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 29003,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 30353,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 30376,
+    "kind": "readonly_git_log_oneline_",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: git log --oneline -3",
+      "session": "76f0eeb5-79bb-43a2-8efe-41fdb91e9711",
+      "sessionMode": "default",
+      "durationMs": 3146,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: git log --oneline -3 (Show last 3 commits)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "git log --oneline -3",
+            "description": "Show last 3 commits"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-nwnKZ4\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":164980,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"8b0381b (HEAD -> master) init\",\"text\":\"8b0381b (HEAD -> master) init\",\"error\":null,\"notices\":[],\"truncated\":false}"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 9,
+        "agent_thought_chunk": 33,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 38690,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 56551,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 58039,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 58137,
+    "kind": "readonly_git_remote_v",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: git remote -v",
+      "session": "b6644d99-6cec-4e6d-ba82-6c5e814eecca",
+      "sessionMode": "default",
+      "durationMs": 19594,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: git remote -v (List git remotes)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "git remote -v",
+            "description": "List git remotes"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-nwnKZ4\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":167880,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"origin  %TEMP%\\\\qwen-code-probe-nwnKZ4\\\\bare.git (fetch)                                                                              \\norigin  %TEMP%\\\\qwen-code-probe-nwnKZ4\\\\bare.git (push)\",\"text\":\"origin  %TEMP%\\\\qwen-cod…<trimmed>"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 9,
+        "agent_thought_chunk": 72,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 66460,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 69444,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 69458,
+    "kind": "permission",
+    "data": {
+      "sessionId": "1c5be0e0-b323-4980-934d-4b7ed8a78e22",
+      "toolCallId": "call_fbbb42c569c24b76bbe9f5f1",
+      "title": "dir (List directory contents)",
+      "selected": "reject_once"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 69490,
+    "kind": "readonly_dir",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: dir",
+      "session": "1c5be0e0-b323-4980-934d-4b7ed8a78e22",
+      "sessionMode": "default",
+      "durationMs": 3175,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "1c5be0e0-b323-4980-934d-4b7ed8a78e22",
+          "toolCallId": "call_fbbb42c569c24b76bbe9f5f1",
+          "title": "dir (List directory contents)",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "dir",
+            "description": "List directory contents"
+          },
+          "options": [
+            {
+              "optionId": "proceed_always_project",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_always_user",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "reject_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "failed",
+          "output": "[{\"content\":{\"text\":\"Tool \\\"run_shell_command\\\" was canceled by the user.\",\"type\":\"text\"},\"type\":\"content\"}]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 4,
+        "agent_thought_chunk": 108,
+        "tool_call": 1,
+        "usage_update": 1,
+        "tool_call_update": 2
+      },
+      "reply": ""
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 77804,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 81018,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 81032,
+    "kind": "permission",
+    "data": {
+      "sessionId": "ebb4939b-261b-4c14-90c3-4bfb26e682f9",
+      "toolCallId": "call_87c2d67f06b148d68087d501",
+      "title": "type README.txt (Display README.txt contents)",
+      "selected": "reject_once"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 81060,
+    "kind": "readonly_type_txt",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: type README.txt",
+      "session": "ebb4939b-261b-4c14-90c3-4bfb26e682f9",
+      "sessionMode": "default",
+      "durationMs": 3392,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "ebb4939b-261b-4c14-90c3-4bfb26e682f9",
+          "toolCallId": "call_87c2d67f06b148d68087d501",
+          "title": "type README.txt (Display README.txt contents)",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "type README.txt",
+            "description": "Display README.txt contents"
+          },
+          "options": [
+            {
+              "optionId": "proceed_always_project",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_always_user",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "reject_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "failed",
+          "output": "[{\"content\":{\"text\":\"Tool \\\"run_shell_command\\\" was canceled by the user.\",\"type\":\"text\"},\"type\":\"content\"}]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 3,
+        "agent_thought_chunk": 74,
+        "tool_call": 1,
+        "usage_update": 1,
+        "tool_call_update": 2
+      },
+      "reply": ""
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 89525,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 93534,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 94688,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 94783,
+    "kind": "readonly_echo_hello",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: echo hello",
+      "session": "71671d39-40f5-4eb4-ad8e-66e455a544cf",
+      "sessionMode": "default",
+      "durationMs": 5483,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: echo hello (Echo hello as requested)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "echo hello",
+            "description": "Echo hello as requested"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-nwnKZ4\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":182328,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"hello\",\"text\":\"hello\",\"error\":null,\"notices\":[],\"truncated\":false}"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 13,
+        "agent_thought_chunk": 125,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 103133,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 107543,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 107565,
+    "kind": "permission",
+    "data": {
+      "sessionId": "2d41ff04-ae4c-471f-b66f-6f7e2b72c8f2",
+      "toolCallId": "call_74647608e1be42bea4b52ab6",
+      "title": "node --version (Check Node.js version)",
+      "selected": "reject_once"
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 107608,
+    "kind": "readonly_node_version",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: node --version",
+      "session": "2d41ff04-ae4c-471f-b66f-6f7e2b72c8f2",
+      "sessionMode": "default",
+      "durationMs": 4619,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "2d41ff04-ae4c-471f-b66f-6f7e2b72c8f2",
+          "toolCallId": "call_74647608e1be42bea4b52ab6",
+          "title": "node --version (Check Node.js version)",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "node --version",
+            "description": "Check Node.js version"
+          },
+          "options": [
+            {
+              "optionId": "proceed_always_project",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_always_user",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "reject_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "failed",
+          "output": "[{\"content\":{\"text\":\"Tool \\\"run_shell_command\\\" was canceled by the user.\",\"type\":\"text\"},\"type\":\"content\"}]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 6,
+        "agent_thought_chunk": 42,
+        "tool_call": 1,
+        "usage_update": 1,
+        "tool_call_update": 2
+      },
+      "reply": ""
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 107633,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": ["��Ϣ: ���ṩ��ģʽ�޷��ҵ��ļ���"]
+    }
+  },
+  {
+    "phase": "readonly",
+    "case": "commands",
+    "t": 108162,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

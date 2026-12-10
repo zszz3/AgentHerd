@@ -314,6 +314,20 @@ export const AGENTS: AgentDef[] = [
     mode: ZCODE_REQUIRED_MODE,
     minBridgeVersion: ZCODE_BRIDGE_MIN_VERSION,
   },
+  {
+    id: "qwen",
+    name: "Qwen Code",
+    envVar: "AGENTHERD_QWEN",
+    // The owner's own Qwen Code (npm @qwen-code/qwen-code, ADR 0117): `qwen --acp` serves ACP with
+    // the model set up in Qwen Code itself. Not shipped or downloaded.
+    systemNames: ["qwen"],
+    // default: every edit, and every command that does more than read, asks over ACP. Without the
+    // argument Qwen Code starts in its own `auto` mode, where a shell write inside the workspace
+    // runs with no request (openspec/changes/support-qwen-code-acp).
+    acpArgs: ["--acp", "--approval-mode", "default"],
+    env: {},
+    ownModels: true,
+  },
 ];
 
 export function agentDef(id: string): AgentDef | undefined {

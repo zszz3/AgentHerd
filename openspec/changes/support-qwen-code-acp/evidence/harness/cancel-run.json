@@ -1,0 +1,207 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T07:53:55.043Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 2312,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 3395,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 15545,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 22020,
+    "kind": "permission",
+    "data": {
+      "sessionId": "63613aea-5d97-4471-8823-b649476253a5",
+      "toolCallId": "call_ea2b420d040e46ba867aa118",
+      "title": "powershell -NoProfile -Command \"Start-Sleep 60\" [timeout: 90000ms] (Sleep for 60 seconds via PowerShell)",
+      "selected": "allow_once"
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 67953,
+    "kind": "cancel",
+    "data": {
+      "stopReason": "cancelled",
+      "resultAfterMs": 580,
+      "processFound": true,
+      "processesWithCommand": 1,
+      "waitedMs": 20419,
+      "aliveBeforeCancel": true,
+      "processAliveAfterCancel": false,
+      "processAlive45sAfterCancel": false,
+      "updatesAfterCancel": 2,
+      "permissionRequests": 1,
+      "permissions": [
+        {
+          "sessionId": "63613aea-5d97-4471-8823-b649476253a5",
+          "toolCallId": "call_ea2b420d040e46ba867aa118",
+          "title": "powershell -NoProfile -Command \"Start-Sleep 60\" [timeout: 90000ms] (Sleep for 60 seconds via PowerShell)",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "powershell -NoProfile -Command \"Start-Sleep 60\"",
+            "description": "Sleep for 60 seconds via PowerShell",
+            "timeout": 90000
+          },
+          "options": [
+            {
+              "optionId": "proceed_once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "proceed_once_and_switch_to_default",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "cancel",
+              "kind": "reject_once"
+            }
+          ],
+          "selected": "allow_once"
+        }
+      ],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: powershell -NoProfile -Command \"Start-Sleep 60\" [timeout: 90000ms] (Sleep for 60 seconds via PowerShell)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "powershell -NoProfile -Command \"Start-Sleep 60\"",
+            "description": "Sleep for 60 seconds via PowerShell",
+            "timeout": 90000
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "failed",
+          "output": "[{\"content\":{\"text\":\"[Operation Cancelled] Reason: User intentionally cancelled this tool call. Stop and await further instructions; do not retry or work around it.\\n\\nCommand was cancelled by user before it could complete. There was no output before it was cancelled.\",\"type\":\"text\"},\"type\":\"content\"}]"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 16,
+        "agent_thought_chunk": 548,
+        "tool_call": 1,
+        "usage_update": 1,
+        "tool_call_update": 4
+      },
+      "reply": "Running the requested command now (it will take ~60 seconds)."
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 67958,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "cancel",
+    "case": "long-command",
+    "t": 68498,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

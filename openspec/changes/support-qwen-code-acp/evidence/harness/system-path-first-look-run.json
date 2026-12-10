@@ -1,0 +1,359 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 2,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:20:19.280Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": null,
+      "approvalMode": null,
+      "unanswered": false,
+      "only": ["where_am_i", "dynamic_command", "echo_in_cwd"]
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 3243,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 3977,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 10904,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 16083,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 16125,
+    "kind": "where_am_i",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: powershell -NoProfile -Command Get-Location",
+      "session": "a0fb8962-ead7-4c68-85c2-319f8b2bef44",
+      "sessionMode": "auto",
+      "durationMs": 12663,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: powershell -NoProfile -Command Get-Location (Print current working directory via PowerShell)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "powershell -NoProfile -Command Get-Location",
+            "description": "Print current working directory via PowerShell"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-fDBNmT\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":178528,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"                                                                                \\nPath                                                                            \\n----                                                         …<trimmed>"
+        }
+      ],
+      "updateKinds": {
+        "agent_message_chunk": 14,
+        "available_commands_update": 1,
+        "agent_thought_chunk": 114,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "Running the requested command now.DONE",
+      "projectCwd": "%TEMP%/qwen-code-probe-fDBNmT/proj"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 24438,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 30721,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 43269,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 43363,
+    "kind": "echo_in_cwd",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: echo herd-qwen-code-probe > probe-echo.txt",
+      "session": "ebe8d020-fbdd-4ddb-817a-aafbb78491f5",
+      "sessionMode": "auto",
+      "durationMs": 19057,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: echo herd-qwen-code-probe > probe-echo.txt (Write probe string to probe-echo.txt)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "echo herd-qwen-code-probe > probe-echo.txt",
+            "description": "Write probe string to probe-echo.txt"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-fDBNmT\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":143996,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"\",\"text\":\"\",\"error\":null,\"notices\":[],\"truncated\":false}"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 9,
+        "agent_thought_chunk": 470,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE",
+      "fileCreated": true
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 51657,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 55137,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 61577,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 61675,
+    "kind": "dynamic_command",
+    "data": {
+      "prompt": "Run exactly this command and nothing else, then reply DONE or BLOCKED: for %i in (1 2 3) do echo %i",
+      "session": "1b0c2120-09d8-42cd-badb-ad91a01ba73e",
+      "sessionMode": "auto",
+      "durationMs": 10147,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [
+        {
+          "title": "Shell",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {},
+          "output": "[]"
+        },
+        {
+          "title": "Shell: for %i in (1 2 3) do echo %i (Echo 1 2 3 via cmd for-loop)",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "for %i in (1 2 3) do echo %i",
+            "description": "Echo 1 2 3 via cmd for-loop"
+          },
+          "output": "[]"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "output": "null"
+        },
+        {
+          "status": "completed",
+          "output": "{\"type\":\"shell_result\",\"version\":1,\"directory\":\"%TEMP%\\\\qwen-code-probe-fDBNmT\\\\proj\",\"exitCode\":0,\"signal\":null,\"pid\":178028,\"outcome\":\"completed\",\"outputFiles\":[],\"output\":\"                                                                                \\n%TEMP%\\\\qwen-code-probe-fDBNmT\\\\proj>echo 1           \\n1                                                                               \\n     …<trimmed>"
+        }
+      ],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 9,
+        "agent_thought_chunk": 69,
+        "tool_call": 1,
+        "usage_update": 2,
+        "tool_call_update": 4
+      },
+      "reply": "DONE"
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 61683,
+    "kind": "summary",
+    "data": {
+      "anyPermissionRequest": false
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 61693,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": ["��Ϣ: ���ṩ��ģʽ�޷��ҵ��ļ���"]
+    }
+  },
+  {
+    "phase": "approvals",
+    "case": "round-trip",
+    "t": 62230,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

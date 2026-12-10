@@ -1,0 +1,480 @@
+[
+  {
+    "phase": "environment",
+    "case": "machine",
+    "t": 3,
+    "kind": "environment",
+    "data": {
+      "startedAt": "2026-12-07T08:07:10.787Z",
+      "os": "win32 10.0.26100 x64",
+      "node": "v22.23.5",
+      "agent": "D:\\node\\qwen.cmd",
+      "acpArgs": ["--acp"],
+      "model": {
+        "name": "glm-5.3-flash",
+        "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4"
+      },
+      "mode": "default",
+      "approvalMode": null,
+      "unanswered": false,
+      "only": null
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 2772,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 3182,
+    "kind": "mode_set",
+    "data": {
+      "sessionId": "81c2fa47-9c21-47af-a507-4219040f8454",
+      "modeId": "default",
+      "reported": "default",
+      "acp": false,
+      "vendor": true,
+      "response": {}
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 3281,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 6746,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 6811,
+    "kind": "turn_before_restart",
+    "data": {
+      "prompt": "Reply with exactly: herd-before-restart",
+      "session": "81c2fa47-9c21-47af-a507-4219040f8454",
+      "sessionMode": "default",
+      "durationMs": 3625,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 5,
+        "agent_thought_chunk": 38,
+        "usage_update": 1
+      },
+      "reply": "herd-before-restart"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 6816,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 7452,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 10108,
+    "kind": "initialize",
+    "data": {
+      "protocolVersion": 1,
+      "agentInfo": {
+        "name": "qwen-code",
+        "title": "Qwen Code",
+        "version": "0.29.5"
+      },
+      "authMethods": [
+        {
+          "id": "openai",
+          "name": "Use OpenAI API key",
+          "description": "Requires setting the `OPENAI_API_KEY` environment variable",
+          "_meta": {
+            "type": "terminal",
+            "args": ["--auth-type=openai"]
+          }
+        }
+      ],
+      "agentCapabilities": {
+        "loadSession": true,
+        "promptCapabilities": {
+          "image": true,
+          "audio": true,
+          "embeddedContext": true
+        },
+        "sessionCapabilities": {
+          "list": {},
+          "resume": {}
+        },
+        "mcpCapabilities": {
+          "sse": true,
+          "http": true
+        },
+        "_meta": {
+          "imageCapability": {
+            "autoHandlesWrongModel": true,
+            "maxBytes": 10380902,
+            "maxImagesPerTurn": 4
+          }
+        }
+      }
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 10399,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "user_message_chunk",
+      "output": "{\"text\":\"Reply with exactly: herd-before-restart\",\"type\":\"text\"}"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 10413,
+    "kind": "session_load",
+    "data": {
+      "ok": true,
+      "sessionMode": "default",
+      "result": {
+        "modes": {
+          "currentModeId": "default",
+          "availableModes": [
+            {
+              "id": "plan",
+              "name": "Plan",
+              "description": "Analyze only, do not modify files or execute commands"
+            },
+            {
+              "id": "default",
+              "name": "Default",
+              "description": "Require approval for file edits or shell commands"
+            },
+            {
+              "id": "auto-edit",
+              "name": "Auto Edit",
+              "description": "Automatically approve file edits"
+            },
+            {
+              "id": "auto",
+              "name": "Auto",
+              "description": "LLM classifier auto-approves safe actions, blocks risky ones"
+            },
+            {
+              "id": "yolo",
+              "name": "YOLO",
+              "description": "Automatically approve all tools"
+            }
+          ]
+        },
+        "models": {
+          "currentModelId": "glm-5.3-flash(openai)",
+          "availableModels": [
+            {
+              "modelId": "glm-5.3-flash(openai)",
+              "name": "GLM-5.3-Flash (BigModel Coding Plan)",
+              "description": null,
+              "_meta": {
+                "contextLimit": 1000000,
+                "authType": "openai",
+                "baseModelId": "glm-5.3-flash",
+                "modalities": {
+                  "image": true,
+                  "video": true
+                },
+                "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+                "envKey": "ZHIPU_API_KEY",
+                "isRuntime": false
+              }
+            }
+          ]
+        },
+        "configOptions": [
+          {
+            "id": "mode",
+            "name": "Mode",
+            "description": "Session permission mode",
+            "category": "mode",
+            "type": "select",
+            "currentValue": "default",
+            "options": [
+              {
+                "value": "plan",
+                "name": "Plan",
+                "description": "Analyze only, do not modify files or execute commands"
+              },
+              {
+                "value": "default",
+                "name": "Default",
+                "description": "Require approval for file edits or shell commands"
+              },
+              {
+                "value": "auto-edit",
+                "name": "Auto Edit",
+                "description": "Automatically approve file edits"
+              },
+              {
+                "value": "auto",
+                "name": "Auto",
+                "description": "LLM classifier auto-approves safe actions, blocks risky ones"
+              },
+              {
+                "value": "yolo",
+                "name": "YOLO",
+                "description": "Automatically approve all tools"
+              }
+            ]
+          },
+          {
+            "id": "model",
+            "name": "Model",
+            "description": "AI model to use",
+            "category": "model",
+            "type": "select",
+            "currentValue": "glm-5.3-flash(openai)",
+            "options": [
+              {
+                "value": "glm-5.3-flash(openai)",
+                "name": "GLM-5.3-Flash (BigModel Coding Plan)",
+                "description": ""
+              }
+            ]
+          },
+          {
+            "id": "workflow_mode",
+            "name": "Workflow mode",
+            "description": "Prefer Workflow orchestration for this session",
+            "type": "select",
+            "currentValue": "off",
+            "options": [
+              {
+                "value": "off",
+                "name": "Off"
+              },
+              {
+                "value": "on",
+                "name": "On"
+              }
+            ],
+            "_meta": {
+              "qwen.workflowMode": {
+                "available": false,
+                "effective": false,
+                "reason": "workflow_unavailable"
+              }
+            }
+          },
+          {
+            "id": "reasoning_effort",
+            "name": "Reasoning effort",
+            "description": "How hard reasoning-capable models should think",
+            "category": "thought_level",
+            "type": "select",
+            "currentValue": "default",
+            "options": [
+              {
+                "value": "none",
+                "name": "Thinking off",
+                "description": "Disable thinking for this session"
+              },
+              {
+                "value": "default",
+                "name": "Default",
+                "description": "Use the model or provider default"
+              },
+              {
+                "value": "low",
+                "name": "Low",
+                "description": "Providers map or clamp the requested tier for the active model"
+              },
+              {
+                "value": "medium",
+                "name": "Medium",
+                "description": "Providers map or clamp the requested tier for the active model"
+              },
+              {
+                "value": "high",
+                "name": "High",
+                "description": "Providers map or clamp the requested tier for the active model"
+              },
+              {
+                "value": "xhigh",
+                "name": "Extra high",
+                "description": "Providers map or clamp the requested tier for the active model"
+              },
+              {
+                "value": "max",
+                "name": "Max",
+                "description": "Providers map or clamp the requested tier for the active model"
+              }
+            ]
+          }
+        ],
+        "_meta": {
+          "generatedUi": {
+            "version": 1,
+            "enabled": false,
+            "reason": "unsupported-client"
+          },
+          "hasRunningBackgroundTasks": false
+        }
+      }
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 10440,
+    "kind": "mode_after_load",
+    "data": {
+      "modeId": "default",
+      "loadedMode": "default",
+      "reported": "default",
+      "acp": false,
+      "vendor": true,
+      "response": {}
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 10503,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "available_commands_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 15196,
+    "kind": "update",
+    "data": {
+      "sessionUpdate": "usage_update",
+      "output": "null"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 15370,
+    "kind": "turn_after_load",
+    "data": {
+      "prompt": "Reply with exactly: herd-after-load",
+      "session": "81c2fa47-9c21-47af-a507-4219040f8454",
+      "sessionMode": "default",
+      "durationMs": 4917,
+      "attempts": 1,
+      "retried": false,
+      "stopReason": "end_turn",
+      "usage": null,
+      "permissionRequests": 0,
+      "permissions": [],
+      "toolCalls": [],
+      "updateKinds": {
+        "available_commands_update": 1,
+        "agent_message_chunk": 8,
+        "agent_thought_chunk": 30,
+        "usage_update": 1
+      },
+      "reply": "herd-after-load"
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 15383,
+    "kind": "stderr_tail",
+    "data": {
+      "lines": []
+    }
+  },
+  {
+    "phase": "load",
+    "case": "resume",
+    "t": 15941,
+    "kind": "exit",
+    "data": {
+      "code": 1,
+      "signal": null
+    }
+  }
+]

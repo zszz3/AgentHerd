@@ -195,6 +195,7 @@ import { PluginStore, type RunningServer } from "./plugins.ts";
 import { probeModels } from "./probe.ts";
 import { availableProfiles } from "./profiles.ts";
 import { withSystemProxy } from "./proxy.ts";
+import { withQwenMemory } from "./qwen-home.ts";
 import { RuntimeStore } from "./runtimes.ts";
 import { combineApps, Socials } from "./socials.ts";
 import { type VerifyOptions, verifyProfile } from "./verify.ts";
@@ -1369,7 +1370,11 @@ export class Host implements HostApi {
     return profiles.map((p) => {
       if (p.id === "antigravity") this.antigravitySettings();
       const base =
-        p.id === "pi" ? { ...p, env: { ...p.env, AGENTHERD_PI_SESSION_DIR: sessionDir } } : p;
+        p.id === "pi"
+          ? { ...p, env: { ...p.env, AGENTHERD_PI_SESSION_DIR: sessionDir } }
+          : p.id === "qwen"
+            ? { ...p, env: withQwenMemory(this.opts.home, p.env) }
+            : p;
       return { ...base, env: this.withToolPath(base.env) };
     });
   }

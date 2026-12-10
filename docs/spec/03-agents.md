@@ -2,7 +2,8 @@
 
 Applied ADRs: [0015](../adr/0015-acp-is-the-only-runtime-protocol.md),
 [0016](../adr/0016-one-rule-source-exported-to-agents.md), [0014](../adr/0014-acp-first-real-agent.md),
-[0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md).
+[0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
+[0117](../adr/0117-qwen-code-the-owners-own-install.md).
 
 AgentHerd reaches agents in two ways, from one rule set:
 
@@ -26,20 +27,21 @@ An agent is a profile in configuration, not a package:
 
 ```json
 {
-  "id": "qwen",
-  "name": "Qwen Code",
-  "command": ["qwen", "--acp"],
+  "id": "my-agent",
+  "name": "My Agent",
+  "command": ["my-agent", "--acp"],
   "env": { "NO_BROWSER": "1" },
   "exporter": null
 }
 ```
 
-A profile may add `"mcp": false` to start the agent without AgentHerd's `agentherd` MCP
-server ([09-agent-tools.md](09-agent-tools.md)). An agent that signs in and picks models itself
-adds `"ownModels": true` (Antigravity, ADR 0104); an agent whose session must run in a verified
-permission mode adds `"mode": "<mode id>"` — before the first prompt of a new, loaded or replaced
-session, AgentHerd sends `session/set_mode` and starts work only when the running session itself
-reports that mode back (ZCode, [ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)).
+A profile with the id of a built-in agent replaces it. A profile may add `"mcp": false` to start
+the agent without AgentHerd's `agentherd` MCP server ([09-agent-tools.md](09-agent-tools.md)). An
+agent that signs in and picks models itself adds `"ownModels": true` (Antigravity, ADR 0104); an
+agent whose session must run in a verified permission mode adds `"mode": "<mode id>"` — before the
+first prompt of a new, loaded or replaced session, AgentHerd sends `session/set_mode` and starts
+work only when the running session itself reports that mode back (ZCode,
+[ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)).
 
 | Agent | Command | Status |
 | --- | --- | --- |
@@ -49,9 +51,11 @@ reports that mode back (ZCode, [ADR 0112](../adr/0112-zcode-the-owners-own-accou
 | Antigravity | The owner's own `agy acp --cli_dir_name agentherd`, with `~/.gemini/antigravity-cli/agentherd/settings.json` `toolPermission: request-review` (ask before edits, commands, web and MCP); own Google sign-in and models, a named model set with `session/set_config_option` ([ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md)) | Tested 2026-11-23 with `agy` 1.5.15: commands and writes ask over ACP; model switch works; used only when the owner names it |
 | DeepSeek Harness | The owner's own DSH desktop app: `dsh acp` from the installed app (before `PATH`), env `DSH_PERMISSION_MODE=read-only` (writes ask); own models, a named model matched to the session's model ids and set with `session/set_config_option` ([ADR 0106](../adr/0106-dsh-the-owners-own-desktop-app.md)) | Tested 2026-11-24 on Windows with DSH 0.2.1-rc.2: a write asked and a denial blocked it; model switch works; used only when the owner names it |
 | ZCode | The owner's `zcode-acp server` (npm `zcode-acp-server` **0.95.1 or newer**; install or upgrade with `npm install -g zcode-acp-server`), a community bridge that finds ZCode's backend. Uses ZCode's sign-in and models and requires a confirmed `build` session ([ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)). | Windows desktop backend: confirmed `build` on new and loaded sessions on 0.95.1 and 0.97.0; recorded permission requests for sampled commands and `WebFetch`, but no requests for built-in `Read` attempts. See [qualification evidence](../../openspec/changes/support-zcode-acp/evidence/qualification.md) for the observations and their limits **(verify, Q03)** |
-| Qwen Code, others | Their ACP mode, as a config.json profile | **(verify, Q02)** |
+| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option`; its notes under `<home>/run/qwen` ([ADR 0117](../adr/0117-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
+| Others | Their ACP mode, as a config.json profile | Gemini CLI, OpenCode, Goose and Kimi **(verify, Q02)** |
 
-The desktop app has built-in profiles for Pi, Codex, Claude Code, Antigravity, DeepSeek Harness and ZCode and lets the user
+The desktop app has built-in profiles for Pi, Codex, Claude Code, Antigravity, DeepSeek Harness,
+ZCode and Qwen Code and lets the user
 add any ACP command. Claude Code's CLI may not be redistributed, so it is not in the app
 ([ADR 0069](../adr/0069-claude-code-the-owners-own-or-downloaded.md)): see
 [Claude Code](#claude-code).
@@ -251,6 +255,44 @@ topic `agents`.
 
 How each agent asks the user a question over ACP (permission request, or a message that ends
 the turn) is open **(verify, Q03)**.
+
+### Qwen Code
+
+Qwen Code is the owner's own install (npm `@qwen-code/qwen-code`), started as
+`qwen --acp --approval-mode default`
+([ADR 0117](../adr/0117-qwen-code-the-owners-own-install.md)). AgentHerd ships nothing of it and
+writes nothing in the owner's `~/.qwen`.
+
+- **Which `qwen`.** `AGENTHERD_QWEN`, then `qwen` on `PATH` (on Windows, npm's `qwen.cmd` shim).
+  Missing shows on the **Agent** page with how to install it.
+- **Sign-in and models.** The model is the one set up in Qwen Code itself. The profile has
+  `ownModels`: the task runs on that model unless the owner names one. Qwen Code's model ids carry
+  the provider (`glm-5.3-flash(openai)`); a named model is matched by that id or by its display
+  name, and a bare name is sent as the owner said it.
+- **Approval mode.** `--approval-mode default` is on every start, so a session never opens in
+  Qwen Code's own `auto`, where a shell write into the workspace ran with no request. In `default`
+  every edit and command asks over ACP, except read-only git commands, `echo` without a redirect
+  and reads inside the workspace (`.env` included). A web fetch asks, and so does a read outside
+  the workspace. The model cannot change the mode. The profile has no `mode`: Qwen Code reports a
+  mode change only with `qwen/notify/session/mode-update`, never with `current_mode_update`, so
+  the approval mode is the one the launch argument asks for. AgentHerd does not read
+  `modes.currentModeId` back.
+- **Answers.** AgentHerd answers by option kind: an allowed step gets `proceed_once` and a denied
+  one gets `cancel`. The two `proceed_always_*` options are never picked. A request that no guard
+  and no rule matches is approved without a card outside observe mode, as for every agent; a mass
+  delete, a step that leaves the Mac and the owner's extra guards go to the owner.
+- **Notes.** Qwen Code writes notes on its own after a turn, about the owner and about the
+  project. The profile sets `QWEN_CODE_MEMORY_BASE_DIR=<home>/run/qwen`, so the notes of an
+  AgentHerd task stay there and out of the owner's own Qwen Code. The transcripts of the task's
+  sessions stay under the owner's `~/.qwen`, like those of any Qwen Code session.
+- **Account choice.** Qwen Code is never an automatic pick (see
+  [04-herder.md](04-herder.md#what-the-herder-does-with-a-direct-message)).
+- 验证 starts it in an empty temporary folder and opens a session. It does not check the approval
+  mode and sends no prompt.
+
+Checked on Windows 11 with Qwen Code 0.29.5 and one model. The list of what runs without a
+request was sampled, not read from Qwen Code's source. macOS and Linux were not run. See the
+[qualification record](../../openspec/changes/support-qwen-code-acp/evidence/qualification.md).
 
 ### Task folders
 
