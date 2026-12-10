@@ -251,7 +251,7 @@ export function MemoryPage() {
     <div className="flex flex-col gap-6">
       <Section
         title="你的画像"
-        hint="主管从聊天里看出来的你：怎么称呼、在做什么、习惯和喜好。每次都会看，不对就改"
+        hint="主管从聊天里看出来的你：怎么称呼、做什么的、喜欢怎样的回答。每次都会看，不对就改"
         actions={
           <span className="flex items-center gap-1 text-ink-muted text-xs">
             <UserRound size={12} />
