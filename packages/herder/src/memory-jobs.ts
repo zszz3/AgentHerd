@@ -179,7 +179,7 @@ const RELATED_KINDS: readonly MemoryKind[] = [
 
 export const REVIEW_SYSTEM = `You keep the long-term memory of a secretary (the Herder) that works for one owner. You read a stretch of their recent conversation and keep what it shows, sorted by who it comes from.
 From the owner's own lines ([owner], [owner tapped]):
-- profile: the owner's profile card, one entry per field, written "<field>：<value>" in the owner's language. Fields: 称呼 (what they want to be called, or the name they go by), 身份 (who they are, their job), 在做 (what they are working on these days), 作息 (when they work and rest), 回答方式 (how they like answers), 喜好 (likes and dislikes), 在意 (what they care about now). Keep what their words show, even said in passing.
+- profile: the owner's profile card, one entry per field, written "<field>：<value>" in the owner's language. Fields: 称呼 (what they want to be called, or the name they go by), 身份 (who they are: their job or role), 回答方式 (how they like answers). No other fields: what they work on goes to project, a lasting preference to owner, and their hours, likes and passing concerns are not kept. Keep what their words show, even said in passing.
 - owner: how the owner wants the secretary to work: preferences and rules about reporting, checking, asking, tools. No "from now on" is needed, but a request for one task is not a preference.
 - person: people the owner told about (who they are, what they do).
 - project: what a project is or who owns it.

@@ -7,7 +7,8 @@ other message, its relayed replies were long, and an error silently dropped the 
 Applied ADRs: [0035](../adr/0035-herder-finds-projects-owner-picks.md),
 [0036](../adr/0036-message-cards-by-kind.md), [0037](../adr/0037-herder-retries-and-never-drops.md),
 [0038](../adr/0038-herder-memory.md), [0043](../adr/0043-tasks-work-on-hidden-copies.md),
-[0117](../adr/0117-memory-comes-back-by-example-requests.md).
+[0117](../adr/0117-memory-comes-back-by-example-requests.md),
+[0118](../adr/0118-the-profile-card-keeps-three-fields.md).
 
 ## 1. Finding the project
 
@@ -58,7 +59,7 @@ event log apart from memory, `until`), rakazo (revisions, "data, not instruction
 
 | Kind | Holds | Written by / rule | Used |
 | --- | --- | --- | --- |
-| `profile` 画像 | The owner's profile card, one line 「<field>：<value>」 per field: 称呼, 身份, 在做, 作息, 回答方式, 喜好, 在意 ([ADR 0091](../adr/0091-the-owners-profile-card.md)) | Herder or review, with the owner's typed words as evidence, no lasting marker; a new entry for a field replaces the old; the owner edits it on the 记忆 page | Every turn, first |
+| `profile` 画像 | The owner's profile card, one line 「<field>：<value>」 per field: 称呼, 身份, 回答方式 ([ADR 0091](../adr/0091-the-owners-profile-card.md); three fields since [ADR 0118](../adr/0118-the-profile-card-keeps-three-fields.md), entries of the old 在做, 作息, 喜好, 在意 are deleted when the database is opened) | Herder or review, with the owner's typed words as evidence, no lasting marker; a new entry for a field replaces the old; the owner edits it on the 记忆 page | Every turn, first |
 | `owner` 关于你 | The owner's preferences and rules for how the Herder works | Herder or review, with the owner's own typed words as evidence; no lasting marker needed (ADR 0101) | Each turn it fits |
 | `decision` 定了的事 | What the owner settled for good about the work, decided or refused, with their words ([ADR 0057](../adr/0057-decisions-the-owner-made.md)) | Herder in an owner turn, only with the owner's typed words as evidence and a lasting or settling marker (以后, 不做, 定了, 一律, …); never a review | Each turn it fits; every new task's added context |
 | `person` 人 | People the owner works with: who, role, how to reach | Herder in a turn, or review | Each turn it fits |

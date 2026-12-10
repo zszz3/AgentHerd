@@ -25,26 +25,20 @@ describe("the profile card on the 记忆 page (ADR 0091)", () => {
     expect(profileFieldOf("称呼：火哥")).toBe("称呼");
     expect(profileFieldOf("回答方式: 先说结论")).toBe("回答方式");
     expect(profileFieldOf("报告用中文")).toBeUndefined();
-    expect(profileValueOf("在做：AgentHerd 的桌宠")).toBe("AgentHerd 的桌宠");
+    expect(profileFieldOf("在做：AgentHerd")).toBeUndefined();
+    expect(profileValueOf("身份：AgentHerd 的作者")).toBe("AgentHerd 的作者");
   });
 
   it("shows every field in order, filled from profile entries only", () => {
     const rows = profileRows([
+      entry("profile", "回答方式：先说结论"),
       entry("profile", "在做：AgentHerd"),
       entry("owner", "称呼：别用这个"),
       entry("profile", "称呼：火哥"),
     ]);
-    expect(rows.map((r) => r.field)).toEqual([
-      "称呼",
-      "身份",
-      "在做",
-      "作息",
-      "回答方式",
-      "喜好",
-      "在意",
-    ]);
+    expect(rows.map((r) => r.field)).toEqual(["称呼", "身份", "回答方式"]);
     expect(rows[0]?.value).toBe("火哥");
     expect(rows[1]).toEqual({ field: "身份", value: "" });
-    expect(rows[2]?.entry?.abstract).toBe("在做：AgentHerd");
+    expect(rows[2]?.entry?.abstract).toBe("回答方式：先说结论");
   });
 });

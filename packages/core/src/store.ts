@@ -15,6 +15,7 @@ import type {
 import { HERDER_REQUESTS_READ_MAX, HerderStore } from "./herder-store.ts";
 import { MailboxStore, moveWatchesIntoMailbox } from "./mailbox-store.ts";
 import {
+  deleteDroppedProfileFields,
   ftsQuery,
   MEMORY_EXAMPLE_VECTORS_SQL,
   MEMORY_TABLES_SQL,
@@ -791,6 +792,11 @@ export class Store {
         if (!has) this.db.exec("ALTER TABLE memories ADD COLUMN examples TEXT");
         this.db.exec(MEMORY_EXAMPLE_VECTORS_SQL);
         this.db.prepare("UPDATE schema_version SET version = ?").run(21);
+      }
+      if (version < 22) {
+        // The profile card keeps three fields; the four it dropped are deleted (ADR 0118).
+        deleteDroppedProfileFields(this.db);
+        this.db.prepare("UPDATE schema_version SET version = ?").run(22);
       }
     }
   }

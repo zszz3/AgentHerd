@@ -784,7 +784,8 @@ describe("the owner's profile card (ADR 0091)", () => {
     expect(t.host.setProfile("称呼", "  火哥 ")).toEqual({ 称呼: "火哥" });
     expect(readConfig(t.home).profileWaiting).toEqual({ 称呼: "火哥" });
     expect(() => t.host.setProfile("爱好" as "称呼", "爬山")).toThrow(/field must be one of/);
-    expect(() => t.host.setProfile("在做", "很".repeat(61))).toThrow(/at most 60/);
+    expect(() => t.host.setProfile("在做" as "称呼", "AgentHerd")).toThrow(/field must be one of/);
+    expect(() => t.host.setProfile("身份", "很".repeat(61))).toThrow(/at most 60/);
 
     expect(t.host.setupFeishu().phase).toBe("starting");
     await until(() => t.host.status().channel.connected);
@@ -793,8 +794,8 @@ describe("the owner's profile card (ADR 0091)", () => {
     expect(card.map((e) => [e.abstract, e.source])).toEqual([["称呼：火哥", "owner_edit"]]);
     expect(t.host.memories().used.profile).toBe(5);
 
-    expect(t.host.setProfile("在做", "AgentHerd")).toEqual({ 称呼: "火哥", 在做: "AgentHerd" });
-    expect(t.host.setProfile("称呼", "")).toEqual({ 在做: "AgentHerd" });
+    expect(t.host.setProfile("身份", "agent 开发")).toEqual({ 称呼: "火哥", 身份: "agent 开发" });
+    expect(t.host.setProfile("称呼", "")).toEqual({ 身份: "agent 开发" });
     expect(t.host.memories().deleted.map((e) => e.abstract)).toContain("称呼：火哥");
   });
 });

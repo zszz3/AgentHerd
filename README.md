@@ -52,7 +52,7 @@ Click the pet in the corner of your screen to tell the Herder what you want. The
 - **A mailbox.** "Keep an eye on new issues in openai/codex." A GitHub repository, an RSS feed, a Hacker News search, your own script and timers are looked at by code on their own clock; only new things reach the Herder. What matters now reaches you now; the rest waits for a morning digest.
 - **Your Feishu docs and calendar.** Sign in once with the official lark-cli and tasks read your docs, sheets and calendar and write results as new docs. Changing existing things asks you.
 - **Plugins.** Install Claude Code plugins and Gemini CLI extensions. You see what they run before you install.
-- **Memory.** The Herder remembers what to call you, what you work on, and what you corrected. You can see and edit it on the Memory page.
+- **Memory.** The Herder remembers what to call you, who you are, your projects, and what you corrected. You can see and edit it on the Memory page.
 
 ## Agents
 
