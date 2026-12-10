@@ -6,6 +6,7 @@
 
 import {
   type Completer,
+  cleanExamples,
   type Embedder,
   MemoryFullError,
   type MemoryKind,
@@ -49,8 +50,40 @@ export const RECALL_KINDS: readonly MemoryKind[] = [
   "case",
   "experience",
 ];
-/** A blended score under this is not related enough to show (when vectors are ready). */
-export const RECALL_MIN_SCORE = 0.45;
+/**
+ * A turn brings an entry back when its words are at least this similar to one of the entry's
+ * example requests or to the entry itself (ADR 0117). Measured on the owner's 159 messages: 0.65
+ * kept 13 of 14 right; the old blended 0.45 kept 12 of 61.
+ */
+export const RECALL_MIN_SIMILARITY = 0.65;
+/**
+ * An entry a turn brought back comes along for this long after, so a short follow-up (「发好了么」)
+ * that names no topic keeps it (ADR 0117). Only a direct match starts the time again.
+ */
+export const RECALL_CARRY_MS = 10 * 60_000;
+
+/** Entries recent turns matched, kept for {@link RECALL_CARRY_MS}; lives as long as the Herder. */
+export class RecallCarry {
+  private readonly hits = new Map<string, number>();
+  private readonly windowMs: number;
+
+  constructor(windowMs = RECALL_CARRY_MS) {
+    this.windowMs = windowMs;
+  }
+
+  /** Records that a turn at `nowMs` matched these entries. */
+  hit(ids: readonly string[], nowMs: number): void {
+    for (const id of ids) this.hits.set(id, nowMs);
+  }
+
+  /** Entries matched within the window before `nowMs`, latest match first. */
+  ids(nowMs: number): string[] {
+    for (const [id, at] of this.hits) {
+      if (nowMs - at > this.windowMs || at > nowMs) this.hits.delete(id);
+    }
+    return [...this.hits].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  }
+}
 /** The query a turn searches with is cut to this many characters. */
 export const RECALL_QUERY_CHARS = 1500;
 /** The heading of the memory block; old saved turns start their recall block the same way. */
@@ -111,7 +144,16 @@ export interface ToolOp {
   content?: string;
   details?: string;
   evidence?: string;
+  /** Requests the owner might send when the entry should come back (ADR 0117). */
+  examples?: string[];
   until?: string;
+}
+
+/** The example requests of a proposed op, cleaned; undefined when it named none. */
+export function opExamples(op: Pick<ToolOp, "examples">): string[] | undefined {
+  if (!Array.isArray(op.examples)) return undefined;
+  const list = cleanExamples(op.examples);
+  return list.length === 0 ? undefined : list;
 }
 
 /**
@@ -132,7 +174,7 @@ export function opProblem(op: ToolOp, turn: TurnContext, old?: MemoryRow): strin
   if (op.action === "remove") return undefined;
   const content = (op.content ?? "").trim();
   if (content === "") return "content is empty";
-  const text = `${content}\n${op.details ?? ""}`;
+  const text = `${content}\n${op.details ?? ""}\n${(opExamples(op) ?? []).join("\n")}`;
   const evidence = op.evidence?.trim() ?? "";
   const ownerWords = kind !== undefined && OWNER_WORDS_KINDS.includes(kind);
   if (ownerWords && evidence !== "" && !isVerbatim(evidence, turn.typedText)) {
@@ -207,6 +249,18 @@ const opSchema = obj({
         "Required for profile, owner, decision and person: the owner's words this rests on, copied exactly from this message. For experience, note and project: what happened that shows it, in your words.",
     }),
   ),
+  examples: opt(
+    arr(
+      str({
+        description: "A short request in the owner's words, e.g. 「帮我把这篇发到小红书」",
+      }),
+      {
+        // Extra examples are cut, not rejected: a write must not fail over a fourth example.
+        description:
+          "Not for profile. 2–3 requests the owner might send when this entry should come back: memory comes along in a turn when the owner says something like one of them. Write the kind of request, not one item: 「这个仓库有什么能做的 issue」 rather than an issue number.",
+      },
+    ),
+  ),
   until: opt(str({ description: "YYYY-MM-DD after which it no longer applies" })),
 });
 const memorySchema = obj({ operations: arr(opSchema, { minItems: 1, maxItems: MAX_OPS }) });
@@ -248,7 +302,7 @@ export function memoryTools(
       label: "Remember",
       description: `Keeps, changes or removes long-term memory, in one batch.
 WHEN: the owner's words show who they are (a name to call them, their job, what they are working on, when they work or sleep, how they like answers, what they like or care about): keep it on their profile card. The owner says how they want things done (no 「以后」 needed, but not a request for this one task), settles something for good about the work (a decision: 「不做…」「…直接推」「定了…」), tells you about a person or a project, or corrects something you remembered (replace it). The owner says 「记住…」, or corrects how you did something, or you tell them you will do something differently next time (「下次…」「以后我会…」): keep the lesson as experience in the same turn (「推荐 issue 前，开着的和被关掉的 PR 都要看」). Also a note of yours about tools or ways of working that will still be true next month.
-SKIP: task progress or results (AgentHerd keeps those), folders and paths (found again with project_find), guesses, anything you would be unsure of. If unsure, leave it out. Never tell the owner you saved something unless they asked you to remember.
+SKIP: task progress or results (AgentHerd keeps those), folders and paths (found again with project_find), guesses, anything you would be unsure of. Also general know-how that would hold for any owner (check prices on the official site, verify facts, be careful): you know it already. Ask: would this still hold for someone else? If yes, leave it out. Keep what is about this owner: their projects, accounts, tools, setup, people, and what they corrected. If unsure, leave it out. Never tell the owner you saved something unless they asked you to remember.
 Profile, owner and note memory is small; when full, the call fails with what is there: retry as ONE batch that removes or shortens entries.`,
       parameters: memorySchema,
       execute: async (_id: string, args: { operations: ToolOp[] }) => {
@@ -260,6 +314,7 @@ Profile, owner and note memory is small; when full, the call fails with what is 
           const problem = opProblem(op, t, old);
           if (problem !== undefined) throw new Error(`not saved: ${problem}`);
           const content = (op.content ?? "").trim();
+          const examples = opExamples(op);
           if (op.action === "add") {
             ops.push({
               op: "add",
@@ -267,6 +322,7 @@ Profile, owner and note memory is small; when full, the call fails with what is 
               abstract: content,
               ...(op.details === undefined ? {} : { body: op.details }),
               ...(op.evidence === undefined ? {} : { evidence: op.evidence.trim() }),
+              ...(examples === undefined || op.kind === "profile" ? {} : { examples }),
               ...(op.until === undefined ? {} : { until: op.until }),
             });
           } else if (op.action === "replace" && old !== undefined) {
@@ -276,6 +332,7 @@ Profile, owner and note memory is small; when full, the call fails with what is 
               abstract: content,
               ...(op.details === undefined ? {} : { body: op.details }),
               ...(op.evidence === undefined ? {} : { evidence: op.evidence.trim() }),
+              ...(examples === undefined || old.kind === "profile" ? {} : { examples }),
               ...(op.until === undefined ? {} : { until: op.until }),
             });
           } else if (old !== undefined) {
@@ -330,13 +387,17 @@ const MEMORY_DATA_NOTE =
  * 0101): the owner's profile card (ADR 0091), the top rules, then entries that fit the turn —
  * what the owner asked for or decided, people, projects, notes, cases and lessons — at most
  * {@link RECALL_MAX_HITS} and {@link RECALL_MAX_CHARS}. `query` is what the turn is about: the
- * owner's words, a timer's job, the letters, a task's result. Empty when there is nothing.
+ * owner's words, a timer's job, the letters, a task's result. An entry fits when the query is
+ * like one of its example requests (ADR 0117); entries `carry` holds from the last ten minutes
+ * come too. Without the vector model only the card and the rules come. Empty when there is nothing.
  */
 export async function turnMemory(
   memory: MemoryStore,
   query: string,
   embedder?: Embedder,
+  opts: { carry?: RecallCarry; now?: Date } = {},
 ): Promise<string> {
+  const nowMs = (opts.now ?? new Date()).getTime();
   const card = memory.list({ kinds: ["profile"] }).reverse(); // oldest first
   const topIds = new Set<string>();
   const topRuleLines: string[] = [];
@@ -359,15 +420,27 @@ export async function turnMemory(
   const hits =
     q === ""
       ? []
-      : await memory.searchHybrid(q, embedder, {
+      : await memory.searchByExamples(q, embedder, {
           kinds: RECALL_KINDS,
           limit: RECALL_MAX_HITS + topIds.size,
-          minScore: RECALL_MIN_SCORE,
+          minSimilarity: RECALL_MIN_SIMILARITY,
         });
+  const direct = hits.filter((h) => !topIds.has(h.id));
+  // Entries recent turns matched follow the direct matches; they do not start the time again.
+  const carried = (opts.carry?.ids(nowMs) ?? [])
+    .filter((id) => !topIds.has(id) && !direct.some((h) => h.id === id))
+    .map((id) => memory.get(id))
+    .filter(
+      (r): r is MemoryRow =>
+        r !== undefined && r.status === "active" && RECALL_KINDS.includes(r.kind),
+    );
+  opts.carry?.hit(
+    direct.map((h) => h.id),
+    nowMs,
+  );
   const recalledIds: string[] = [];
   const recalledLines: string[] = [];
-  for (const hit of hits) {
-    if (topIds.has(hit.id)) continue;
+  for (const hit of [...direct, ...carried]) {
     const line = `${entryLine(hit)} · ${KIND_NAMES[hit.kind]}`;
     const cost = line.length + (recalledLines.length > 0 ? 1 : 0);
     if (used + cost > RECALL_MAX_CHARS) continue;

@@ -33,7 +33,7 @@ import {
 import { errorKind, HELD_RETRY_MS, RETRY_DELAYS_MS, shortError } from "./errors.ts";
 import { herdUiFixPrompt, herdUiPrompt } from "./herd-ui-prompt.ts";
 import { LOOKUP_TOOL_NAMES, type LookupOptions, lookupTools } from "./lookup.ts";
-import { memoryTools, TURN_MEMORY_HEADING, turnMemory } from "./memory.ts";
+import { memoryTools, RecallCarry, TURN_MEMORY_HEADING, turnMemory } from "./memory.ts";
 import type { TierPlacement } from "./model-guide.ts";
 import {
   accountsPrompt,
@@ -169,6 +169,8 @@ export class Herder implements HerderPort {
   private readonly sessionId: string;
   /** Recalled memory for the active turn, appended as an ephemeral tail note in transformContext. */
   private activeTurnMemory = "";
+  /** Entries recent turns brought back; a follow-up within ten minutes keeps them (ADR 0117). */
+  private readonly recallCarry = new RecallCarry();
   /** The whole conversation and its folds (ADR 0045). */
   private readonly context: HerderContext;
   /** The log as last written to the store, to write only what changed. */
@@ -953,7 +955,10 @@ export class Herder implements HerderPort {
     const memory = this.host.memory;
     if (memory === undefined) return "";
     try {
-      return await turnMemory(memory, turnSubject(job, this.lastOwnerText), this.host.embedder);
+      return await turnMemory(memory, turnSubject(job, this.lastOwnerText), this.host.embedder, {
+        carry: this.recallCarry,
+        now: new Date(this.now()),
+      });
     } catch (err) {
       this.host.audit("memory.recall.error", { message: String(err) });
       return "";

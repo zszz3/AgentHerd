@@ -182,7 +182,11 @@ function EntryRow({ entry, onChange }: { entry: Entry; onChange: (v: MemoryView)
           <button
             type="button"
             className="min-w-0 flex-1 text-left text-ink text-md"
-            disabled={entry.body === "" && entry.evidence === undefined}
+            disabled={
+              entry.body === "" &&
+              entry.evidence === undefined &&
+              (entry.examples?.length ?? 0) === 0
+            }
             onClick={() => setOpen(!open)}
             title={entry.body === "" ? undefined : "展开详情"}
           >
@@ -211,6 +215,9 @@ function EntryRow({ entry, onChange }: { entry: Entry; onChange: (v: MemoryView)
       {open && (
         <div className="whitespace-pre-wrap rounded-md bg-control-hover px-3 py-2 text-ink-2 text-sm">
           {entry.evidence !== undefined && <div>依据：「{entry.evidence}」</div>}
+          {(entry.examples?.length ?? 0) > 0 && (
+            <div>说到这些时会想起：{entry.examples?.map((e) => `「${e}」`).join("")}</div>
+          )}
           {entry.body}
         </div>
       )}

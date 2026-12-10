@@ -291,7 +291,7 @@ export const MAILBOX_V19_SQL = MAILBOX_V19_COLUMNS.map(
   ([table, column, def]) => `ALTER TABLE ${table} ADD COLUMN ${column} ${def};`,
 ).join("\n");
 
-export const LATEST_SCHEMA_VERSION = 20;
+export const LATEST_SCHEMA_VERSION = 21;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
