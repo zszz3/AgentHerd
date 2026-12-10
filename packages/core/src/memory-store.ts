@@ -33,16 +33,43 @@ export const RESIDENT_CAPS: Record<ResidentKind, number> = {
 
 /**
  * What the owner's profile card holds (ADR 0091): one entry per field, written 「称呼：火哥」. A new
- * entry for a field the card already has takes the old one's place.
+ * entry for a field the card already has takes the old one's place. Three fields since ADR 0118.
  */
-export const PROFILE_FIELDS = ["称呼", "身份", "在做", "作息", "回答方式", "喜好", "在意"] as const;
+export const PROFILE_FIELDS = ["称呼", "身份", "回答方式"] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
+/** Fields the card had before ADR 0118; their entries are deleted when the database is opened. */
+export const DROPPED_PROFILE_FIELDS = ["在做", "作息", "喜好", "在意"] as const;
+
+/** The field name an entry starts with, e.g. 「称呼」 for 「称呼：火哥」, known or not. */
+function fieldName(abstract: string): string | undefined {
+  const m = /^\s*([^：:]{1,8})\s*[：:]\s*\S/.exec(abstract);
+  return m?.[1]?.trim();
+}
 
 /** The field a profile entry is about, e.g. 「称呼」 for 「称呼：火哥」; undefined when it names none. */
 export function profileField(abstract: string): ProfileField | undefined {
-  const m = /^\s*([^：:]{1,8})\s*[：:]\s*\S/.exec(abstract);
-  const name = m?.[1]?.trim();
+  const name = fieldName(abstract);
   return PROFILE_FIELDS.find((f) => f === name);
+}
+
+/**
+ * Deletes every profile entry, in any status, for a field the card no longer has (ADR 0118), with
+ * its vectors and revisions, so it is gone from the 记忆 page and from 最近忘掉的 too. Returns how
+ * many entries it deleted.
+ */
+export function deleteDroppedProfileFields(db: DatabaseSync): number {
+  const rows = db.prepare("SELECT id, abstract FROM memories WHERE kind = 'profile'").all() as {
+    id: string;
+    abstract: string;
+  }[];
+  const dropped: readonly string[] = DROPPED_PROFILE_FIELDS;
+  const ids = rows.filter((r) => dropped.includes(fieldName(r.abstract) ?? "")).map((r) => r.id);
+  for (const id of ids) {
+    db.prepare("DELETE FROM memory_vectors WHERE memory_id = ?").run(id);
+    db.prepare("DELETE FROM memory_revisions WHERE memory_id = ?").run(id);
+    db.prepare("DELETE FROM memories WHERE id = ?").run(id);
+  }
+  return ids.length;
 }
 
 export const ABSTRACT_MAX_CHARS = 200;

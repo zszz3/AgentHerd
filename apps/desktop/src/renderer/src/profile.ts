@@ -12,11 +12,7 @@ import {
 export const PROFILE_LABELS: Record<ProfileFieldName, { label: string; empty: string }> = {
   称呼: { label: "怎么叫你", empty: "还没定，主管就不叫名字" },
   身份: { label: "你是谁", empty: "还不知道" },
-  在做: { label: "最近在做", empty: "还不知道" },
-  作息: { label: "作息", empty: "还不知道" },
   回答方式: { label: "喜欢的回答", empty: "还不知道" },
-  喜好: { label: "喜欢和不喜欢", empty: "还不知道" },
-  在意: { label: "最近在意", empty: "还不知道" },
 };
 
 /** The field an entry is about, e.g. 「称呼」 for 「称呼：火哥」. */

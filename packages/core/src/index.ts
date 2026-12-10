@@ -156,6 +156,8 @@ export {
   cleanExamples,
   cosine,
   DREAM_JOB,
+  DROPPED_PROFILE_FIELDS,
+  deleteDroppedProfileFields,
   type Embedder,
   EXAMPLE_MAX_CHARS,
   EXAMPLES_MAX,

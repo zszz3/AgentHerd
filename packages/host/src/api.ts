@@ -411,18 +411,11 @@ export interface HerderActivityView {
 }
 
 /**
- * Fields of the owner's profile card (ADR 0091), in the order the app shows them. The same list as
- * PROFILE_FIELDS in @agentherd/core; kept here because this file has no runtime imports.
+ * Fields of the owner's profile card (ADR 0091, three since ADR 0118), in the order the app shows
+ * them. The same list as PROFILE_FIELDS in @agentherd/core; kept here because this file has no
+ * runtime imports.
  */
-export const PROFILE_FIELD_NAMES = [
-  "称呼",
-  "身份",
-  "在做",
-  "作息",
-  "回答方式",
-  "喜好",
-  "在意",
-] as const;
+export const PROFILE_FIELD_NAMES = ["称呼", "身份", "回答方式"] as const;
 export type ProfileFieldName = (typeof PROFILE_FIELD_NAMES)[number];
 /** The owner's profile card: the value of each field it has. */
 export type OwnerProfile = Partial<Record<ProfileFieldName, string>>;

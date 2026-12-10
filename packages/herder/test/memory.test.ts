@@ -729,11 +729,29 @@ describe("decisions (ADR 0057)", () => {
 
 describe("the owner's profile card (ADR 0091)", () => {
   it("keeps what the owner shows about themselves without 「以后」, one entry per field", async () => {
-    const { store, call } = setupTools("我叫我借此火，叫我火哥就行，最近在做 AgentHerd");
+    const { store, call } = setupTools("我叫我借此火，叫我火哥就行，我是做 agent 开发的");
     expect(
       await call("memory", {
         operations: [
           { action: "add", kind: "profile", content: "称呼：火哥", evidence: "叫我火哥就行" },
+          {
+            action: "add",
+            kind: "profile",
+            content: "身份：agent 开发",
+            evidence: "我是做 agent 开发的",
+          },
+        ],
+      }),
+    ).toContain("saved");
+    const rows = store.memory.list({ kinds: ["profile"] });
+    expect(rows.map((r) => r.abstract).sort()).toEqual(["称呼：火哥", "身份：agent 开发"]);
+  });
+
+  it("the card has three fields: what to call the owner, who they are, how they like answers (ADR 0118)", async () => {
+    const { store, call } = setupTools("最近在做 AgentHerd，我一般半夜还在写代码");
+    await expect(
+      call("memory", {
+        operations: [
           {
             action: "add",
             kind: "profile",
@@ -742,9 +760,8 @@ describe("the owner's profile card (ADR 0091)", () => {
           },
         ],
       }),
-    ).toContain("saved");
-    const rows = store.memory.list({ kinds: ["profile"] });
-    expect(rows.map((r) => r.abstract).sort()).toEqual(["在做：AgentHerd", "称呼：火哥"]);
+    ).rejects.toThrow(/「称呼：…」「身份：…」「回答方式：…」/);
+    expect(store.memory.list({ kinds: ["profile"] })).toEqual([]);
   });
 
   it("a profile entry names one of its fields and rests on the owner's words", () => {

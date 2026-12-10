@@ -400,14 +400,15 @@ describe("reviews keep the owner's profile card (ADR 0091)", () => {
         JSON.stringify({
           operations: [
             add("称呼：火哥", "叫我火哥"),
+            add("身份：agent 开发", "我是做 agent 开发的"),
             add("作息：常写代码到半夜", "我一般半夜还在写代码"),
             { action: "add", kind: "decision", content: "不做 Windows 版", evidence: "叫我火哥" },
           ],
         }),
-        JSON.stringify({ operations: [add("作息：最近早睡", "这周开始早睡了")] }),
+        JSON.stringify({ operations: [add("身份：做 AI 产品", "我现在转做 AI 产品了")] }),
       ],
     });
-    store.addHerderTurn("owner", "叫我火哥，我一般半夜还在写代码");
+    store.addHerderTurn("owner", "叫我火哥，我是做 agent 开发的，我一般半夜还在写代码");
     store.memory.enqueueJob(REVIEW_JOB, { afterId: 0 });
     await worker.drain();
     expect(asked[0]?.system).toContain("profile: the owner's profile card");
@@ -416,14 +417,15 @@ describe("reviews keep the owner's profile card (ADR 0091)", () => {
         .list({ kinds: ["profile"] })
         .map((r) => r.abstract)
         .sort();
-    expect(card()).toEqual(["作息：常写代码到半夜", "称呼：火哥"]);
+    // 作息 is no longer on the card (ADR 0118): the review cannot keep it.
+    expect(card()).toEqual(["称呼：火哥", "身份：agent 开发"]);
     expect(store.memory.list({ kinds: ["decision"] })).toHaveLength(0);
 
-    store.addHerderTurn("owner", "这周开始早睡了");
+    store.addHerderTurn("owner", "我现在转做 AI 产品了");
     store.memory.enqueueJob(REVIEW_JOB, { afterId: 0 });
     await worker.drain();
     expect(asked[1]?.user).toContain("[profile] 称呼：火哥");
-    expect(card()).toEqual(["作息：最近早睡", "称呼：火哥"]);
+    expect(card()).toEqual(["称呼：火哥", "身份：做 AI 产品"]);
   });
 });
 
