@@ -25,6 +25,9 @@ import { eventsPrompt, LATE_NIGHT_HINT, nowLine, systemPrompt } from "../src/pro
 import type { TurnContext } from "../src/tools.ts";
 import { fakeHost, topicEmbedder } from "./helpers.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 function turn(typedText: string, kind: TurnContext["kind"] = "owner"): TurnContext {
   return {
     kind,
@@ -792,8 +795,8 @@ describe("the owner's profile card (ADR 0091)", () => {
 
   it("the prompt tells the Herder to call the owner by the card's 称呼 and when to save", () => {
     const system = systemPrompt("zh-CN");
-    expect(system).toContain("主人画像 is the owner's profile card");
-    expect(system).toContain("Each turn ends with [记忆召回]");
-    expect(system).toContain("keep that lesson as experience in the same turn");
+    expect(flat(system)).toContain("主人画像 is the owner's profile card");
+    expect(flat(system)).toContain("Each turn ends with [记忆召回]");
+    expect(flat(system)).toContain("keep that lesson as experience in the same turn");
   });
 });

@@ -12,6 +12,9 @@ import { herdUiFixPrompt, herdUiPrompt } from "../src/herd-ui-prompt.ts";
 import { Herder } from "../src/herder.ts";
 import { fakeHost } from "./helpers.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 let faux: FauxProviderRegistration[] = [];
 afterEach(() => {
   for (const f of faux) f.unregister();
@@ -54,10 +57,10 @@ describe("herd-ui in the Herder (ADR 0074)", () => {
     }
     // The pet offers 打开 only for file items, so the Herder is told a path in words stays text
     // and that it picks which files matter (owner, m22988).
-    expect(system).toContain("Only a file item gets an 打开 button");
+    expect(flat(system)).toContain("Only a file item gets an 打开 button");
     // A picture to look at is shown, not named by its path (ADR 0075).
     expect(system).toContain("![飞书邮箱授权码](/tmp/lark-mail-auth.png)");
-    expect(system).toContain("Do it also when a task's message only");
+    expect(flat(system)).toContain("Do it also when a task's message only names");
     expect(rec.said).toEqual(["好"]);
   });
 

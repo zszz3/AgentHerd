@@ -8,6 +8,9 @@ import { Herder } from "../src/herder.ts";
 import { accountsPrompt, systemPrompt } from "../src/prompt.ts";
 import { fakeHost } from "./helpers.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 const faux: { unregister(): void }[] = [];
 afterEach(() => {
   for (const f of faux.splice(0)) f.unregister();
@@ -27,9 +30,9 @@ describe("connected accounts in the system prompt (ADR 0089)", () => {
       "Connected accounts (kept up to date; session_list shows the same):\n- 小红书: signed in\n- 知乎: turned on, not signed in\n- Apps: gmail",
     );
     expect(accountsPrompt({ socials: [], apps: [] })).toContain("- None.");
-    expect(systemPrompt("zh-CN")).toContain("A 小红书 or 知乎 link from the owner");
-    expect(systemPrompt("zh-CN")).toContain(
-      "never\n  say you cannot open it or ask for a screenshot",
+    expect(flat(systemPrompt("zh-CN"))).toContain("A 小红书 or 知乎 link from the owner");
+    expect(flat(systemPrompt("zh-CN"))).toContain(
+      "never say you cannot open it or ask for a screenshot",
     );
   });
 
