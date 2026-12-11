@@ -143,3 +143,4 @@ figure box hit the pet and the rest pass through. macOS visual verification
 remains pending.
 
 Pet history regression: an owner message remains visible alongside a stored approval card with no body (host pet conversation test).
+A report with no stored body keeps its title and leaves the task reply visible.

@@ -499,6 +499,42 @@ describe("cards in the pet (ADR 0072)", () => {
     expect(result.history[0]?.text).toBe("Remind me later");
   });
 
+  it.each([undefined, null])("keeps both approval lines when the second body is %s", (body) => {
+    const at = "2026-11-18T10:00:00Z";
+    const first = { n: 1, itemId: "a", title: "First", body: "Details", risk: "high", options: [] };
+    const second = { ...first, n: 2, itemId: "b", title: "Second", body };
+    const view = { kind: "item", ...first, lines: [first, second] };
+    const card = { at, updatedAt: at, ref: "fake:a", view: JSON.parse(JSON.stringify(view)) };
+    const result = petConversation(
+      [],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.cards[0]?.view).toMatchObject({
+      body: "Details",
+      lines: [first, { ...second, body: "" }],
+    });
+  });
+
+  it("keeps a task reply visible when its stored report has no body", () => {
+    const at = "2026-11-18T10:00:00Z";
+    const card = {
+      ref: "fake:r",
+      at,
+      updatedAt: at,
+      view: JSON.parse(JSON.stringify({ ...REPORT, body: undefined })),
+    };
+    const result = petConversation(
+      [{ id: 1, at, role: "herder", taskId: REPORT.taskId, text: "Task completed" }],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.history[0]?.text).toBe("Task completed");
+    expect(result.cards[0]?.view).toMatchObject({ title: REPORT.title, body: "" });
+  });
+
   it("cuts long reports for the pet", () => {
     const long: OwnerCard = {
       ref: "f:1",

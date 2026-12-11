@@ -249,7 +249,7 @@ function shownAsCard(turn: HerderTurn, views: readonly PetCardView[]): boolean {
     if (view.kind === "ask" && turn.role === "ask" && text.startsWith(plain(view.text))) {
       return true;
     }
-    if (view.kind === "report" && turn.taskId === view.taskId) {
+    if (view.kind === "report" && view.body != null && turn.taskId === view.taskId) {
       if (turn.role === "herder" && text === plain(view.body)) return true;
       if (turn.role === "event" && text === plain(`${view.title}: ${view.body}`)) return true;
     }
@@ -266,7 +266,7 @@ function forPet(view: PetCardView): PetCardView {
   if (view.kind === "report") {
     return {
       ...view,
-      body: cut(view.body, PET_CARD_TEXT_MAX),
+      body: cut(view.body ?? "", PET_CARD_TEXT_MAX),
       ...(view.fullReply === undefined
         ? {}
         : { fullReply: cut(view.fullReply, PET_CARD_TEXT_MAX) }),
