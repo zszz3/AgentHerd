@@ -141,3 +141,7 @@ the window behind the pet. The `pet-dock-controls` fixture also checks Miku's
 tilted frame: on each side between 75 and 85 percent of sampled points inside the
 figure box hit the pet and the rest pass through. macOS visual verification
 remains pending.
+
+### Subscription GPT task routing
+
+With Pi and Codex installed, start a task with a subscription GPT model. Both an explicit model name and automatic model selection launch Pi with the selected service. An explicit Codex request reports incompatibility. Covered by `packages/herder/test/tools.test.ts`.

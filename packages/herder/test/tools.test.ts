@@ -351,6 +351,31 @@ describe("tools", () => {
     expect(rec.started[0]?.profileId).toBe("codex");
   });
 
+  it("starts a subscription GPT in Pi when Codex is installed", async () => {
+    const ref = "openai-codex/gpt-6.2-sol";
+    const { call, rec } = tools(
+      { ownerText: "fix it" },
+      {
+        models: [{ ref, agents: ["pi"] }],
+        profiles: [
+          { id: "pi", name: "Pi" },
+          { id: "codex", name: "Codex" },
+        ],
+      },
+    );
+    const start = { name: "fix", project: tmpdir(), ownerText: "fix it" };
+    expect(await call("session_list", {})).toContain(`${ref}: pi`);
+    await call("session_start", { ...start, model: "gpt-6.2-sol" });
+    await call("session_start", start);
+    expect(rec.started.map(({ model, profileId }) => [model, profileId])).toEqual([
+      [ref, "pi"],
+      [ref, "pi"],
+    ]);
+    await expect(call("session_start", { ...start, profile: "codex", model: ref })).rejects.toThrow(
+      /cannot run/,
+    );
+  });
+
   it("skips default models incompatible with automatic agent allocation", async () => {
     const { call, rec } = tools(
       { ownerText: "fix it" },
