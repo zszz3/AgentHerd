@@ -275,10 +275,10 @@ function forPet(view: PetCardView): PetCardView {
   if (view.kind === "item") {
     return {
       ...view,
-      body: cut(view.body, 2000),
+      body: cut(view.body ?? "", 2000),
       ...(view.lines === undefined
         ? {}
-        : { lines: view.lines.map((l) => ({ ...l, body: cut(l.body, 600) })) }),
+        : { lines: view.lines.map((l) => ({ ...l, body: cut(l.body ?? "", 600) })) }),
     };
   }
   if (view.kind === "text") return { ...view, text: cut(view.text, maxFor(view.text, 2000)) };

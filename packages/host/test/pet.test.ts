@@ -480,6 +480,25 @@ describe("cards in the pet (ADR 0072)", () => {
     ).toBe("f:a");
   });
 
+  it("reads a stored approval card without a body after an owner message", () => {
+    const card: OwnerCard = {
+      ref: "fake:old",
+      at: "2026-11-18T10:00:00Z",
+      updatedAt: "2026-11-18T10:00:00Z",
+      view: JSON.parse(
+        '{"kind":"item","itemId":"i1","title":"Check files","options":[],"risk":"high"}',
+      ),
+    };
+    const result = petConversation(
+      [{ id: 1, at: card.at, role: "owner", text: "Remind me later" }],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.cards[0]?.view).toMatchObject({ title: "Check files", body: "" });
+    expect(result.history[0]?.text).toBe("Remind me later");
+  });
+
   it("cuts long reports for the pet", () => {
     const long: OwnerCard = {
       ref: "f:1",

@@ -141,3 +141,5 @@ the window behind the pet. The `pet-dock-controls` fixture also checks Miku's
 tilted frame: on each side between 75 and 85 percent of sampled points inside the
 figure box hit the pet and the rest pass through. macOS visual verification
 remains pending.
+
+Pet history regression: an owner message remains visible alongside a stored approval card with no body (host pet conversation test).
