@@ -17,6 +17,9 @@ import {
 } from "../src/lookup.ts";
 import { systemPrompt } from "../src/prompt.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 interface Call {
   url: string;
   headers: Record<string, string>;
@@ -401,10 +404,10 @@ describe("lookup tools (ADR 0071)", () => {
 describe("asked for projects or about a file (ADR 0085)", () => {
   it("names real projects first, and sends a task to read a file without asking", () => {
     const system = systemPrompt("zh-CN");
-    expect(system).toContain("Search with source research (or github and web)");
-    expect(system).toContain("Put the projects first, each with its link, stars, last push");
-    expect(system).toContain(
-      "start a small task\n  for it at once with the path in it; do not ask first",
+    expect(flat(system)).toContain("Search with source research (or github and web)");
+    expect(flat(system)).toContain("Put the projects first, each with its link, stars, last push");
+    expect(flat(system)).toContain(
+      "start a small task for it at once with the path in it; do not ask first",
     );
     const tools = lookupTools({});
     expect(JSON.stringify(tools[0]?.parameters)).toContain(
@@ -555,8 +558,8 @@ describe("research search (ADR 0086)", () => {
 
   it("lets the Herder pick research for projects and comparisons", () => {
     const system = systemPrompt("zh-CN");
-    expect(system).toContain("one plain web_search is enough");
-    expect(system).toContain("web_search with source research");
+    expect(flat(system)).toContain("one plain web_search is enough");
+    expect(flat(system)).toContain("web_search with source research");
     const tools = lookupTools({});
     expect(JSON.stringify(tools[0]?.parameters)).toContain(
       "research: web, GitHub and Hacker News at once",

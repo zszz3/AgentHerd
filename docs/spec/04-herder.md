@@ -9,7 +9,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
 [0114](../adr/0114-the-owner-sets-each-connection-action.md),
 [0115](../adr/0115-outside-actions-are-recorded.md),
-[0116](../adr/0116-the-herders-answers-name-their-sources.md).
+[0116](../adr/0116-the-herders-answers-name-their-sources.md),
+[0119](../adr/0119-the-herders-prompt-says-each-thing-once.md).
 
 AgentHerd has three roles:
 
@@ -186,9 +187,12 @@ later task gets and which counts as the owner allowing that step.
   each message gets a ref (the owner's messages and tool results only; the Herder's own replies go
   without one, and a line it writes that begins like a ref tag never reaches the owner,
   [ADR 0073](../adr/0073-the-pets-conversation-looks-like-a-chat.md)), and parts the Herder folded
-  with `compress` show as its summary. Summaries
-  keep unresolved owner instructions verbatim; `search_context` and `decompress` bring folded parts
-  back. The working window is the owner's pick on the 上下文 tab (64K, 128K by default, 256K or the
+  with `compress` show as its summary. The Herder folds by its own rules, not the kernel's rules
+  for coding agents, in the system prompt and in every nudge
+  ([ADR 0119](../adr/0119-the-herders-prompt-says-each-thing-once.md)): summaries keep the owner's
+  unfinished requests verbatim with their refs and an `Open objectives:` line, and the names,
+  folders and models of the tasks they mention; `search_context` and `decompress` bring folded
+  parts back. The working window is the owner's pick on the 上下文 tab (64K, 128K by default, 256K or the
   model's whole window), never more than the model's own
   ([ADR 0097](../adr/0097-the-owner-picks-the-herders-working-window.md)). At 90 % of it AgentHerd folds the oldest
   whole turns itself (never the current one); a "context too long" error folds about half and
@@ -201,6 +205,11 @@ later task gets and which counts as the owner allowing that step.
   and fold nudges as ephemeral tail notes without mutating persisted user messages, and re-anchors
   Anthropic `cache_control` breakpoints onto the last persisted message before those notes
   ([ADR 0113](../adr/0113-turn-memory-rides-after-the-conversation.md)).
+- The system prompt is grouped (Tasks, Looking things up, Apps and accounts, Mailbox, Memory,
+  Rules, How you talk, the folding rules, Showing things, Connected accounts) and says each thing
+  once. A detail that only matters when the owner names it (an agent, ZCode, quotes, funds, news)
+  lives in the description of the tool that uses it; a test keeps the whole prompt under 22,000
+  characters (ADR 0119).
 - The 主管 page's 上下文 tab shows the last request split into system prompt, memory, tools, folds,
   the owner, the Herder and tool results against the window, each request's token use and cache
   hits (`herder_requests`), a trend, every item, and the folds with their originals

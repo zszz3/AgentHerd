@@ -14,6 +14,9 @@ import { actFrom, sourceConfig } from "../src/mailbox-tools.ts";
 import { lettersLine, lettersPrompt, quietReply, systemPrompt } from "../src/prompt.ts";
 import { fakeHost } from "./helpers.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 const faux: { unregister(): void }[] = [];
 afterEach(() => {
   for (const f of faux.splice(0)) f.unregister();
@@ -79,9 +82,9 @@ describe("letters in the Herder (ADR 0099)", () => {
       "[Mailbox digest, not from the owner]",
     );
     const system = systemPrompt("zh-CN");
-    expect(system).toContain("call mailbox_add with one");
-    expect(system).toContain("add a timer: mailbox_add kind timer");
-    expect(system).toContain("call mailbox_change with trial false");
+    expect(flat(system)).toContain("call mailbox_add with one");
+    expect(flat(system)).toContain("add a timer: mailbox_add kind timer");
+    expect(flat(system)).toContain("call mailbox_change with trial false");
     expect(system).not.toMatch(/mail_watch|intake_watch|social_watch|schedule_add/);
   });
 

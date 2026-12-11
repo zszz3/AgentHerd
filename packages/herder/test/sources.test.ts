@@ -16,6 +16,9 @@ import {
   withoutSourceCards,
 } from "../src/sources.ts";
 
+/** The prompt with its line breaks folded, so a check does not depend on where a line wraps. */
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
 const keys = (links: string[]) => new Set(links.map(linkKey));
 const seen = (...links: string[]): SeenLinks => ({ read: keys(links), listed: new Set() });
 
@@ -23,15 +26,17 @@ describe("the prompt asks for 出处 (ADR 0116)", () => {
   it("asks to look facts up first, to end with the pages used, and to say when nothing was looked up", () => {
     for (const locale of ["zh-CN", "en"] as const) {
       const prompt = systemPrompt(locale);
-      expect(prompt).toContain("your first step is web_search");
-      expect(prompt).toContain("one page on one line,\n    「出处：<title> <link>」");
-      expect(prompt).toContain("「出处：没查，凭我知道的」");
-      expect(prompt).toContain("a result marked 汇总页 only when nothing else has it");
+      expect(flat(prompt)).toContain("your first step is web_search");
+      expect(flat(prompt)).toContain("one page on one line, 「出处：<title> <link>」");
+      expect(flat(prompt)).toContain("「出处：没查，凭我知道的」");
+      expect(flat(prompt)).toContain("a result marked 汇总页 only when nothing else has it");
     }
   });
 
   it("keeps a page the answer only took a fact from out of the herd-ui block", () => {
-    expect(herdUiPrompt()).toContain("A page you only took a fact from is named in the 出处 line");
+    expect(flat(herdUiPrompt())).toContain(
+      "A page you only took a fact from is named in the 出处 line",
+    );
   });
 });
 

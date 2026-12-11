@@ -109,6 +109,14 @@ const addSchema = obj({
   trial: trialSchema,
 });
 
+/** mailbox_try needs only what to look at; the rest of mailbox_add's arguments would not be used. */
+const trySchema = obj({
+  kind: oneOf(MAILBOX_KINDS, { description: "As for mailbox_add." }),
+  name: opt(str()),
+  note: opt(str()),
+  config: opt(configSchema),
+});
+
 const changeSchema = obj({
   source: str({ description: "Id (or its first characters) or name of the source." }),
   paused: opt(bool()),
@@ -380,16 +388,16 @@ export function mailboxTools(host: HerderHost, turn: () => TurnContext): AgentTo
         label: "Try a mailbox source",
         description:
           "Looks at a source once without keeping it: what it would bring now. Use it before adding a script, or to check a repository, feed, search or account works. For a timer it says when it would run.",
-        parameters: addSchema,
+        parameters: trySchema,
         execute: async (
           _id: string,
-          args: { kind: MailboxKind; name: string; note: string; config?: ConfigArgs },
+          args: { kind: MailboxKind; name?: string; note?: string; config?: ConfigArgs },
         ) => {
           if (host.tryMailboxSource === undefined) throw new Error("sources cannot be tried here");
           const letters = await host.tryMailboxSource({
             kind: args.kind,
-            name: args.name,
-            note: args.note,
+            name: args.name ?? "try",
+            note: args.note ?? "",
             config: sourceConfig(args.kind, args.config),
           });
           if (args.kind === "timer") {

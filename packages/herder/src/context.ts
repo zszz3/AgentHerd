@@ -26,7 +26,6 @@ import {
   prune,
   rebuildCompressionState,
   renderNudgeText,
-  resolvePrompts,
   searchBlocks,
 } from "@agentherd/context-kernel";
 import {
@@ -42,6 +41,7 @@ import {
 } from "@agentherd/core";
 import type { AgentMessage, AgentTool, AgentToolResult } from "@agentherd/herder-loop";
 import { bool, int, obj, opt, str } from "@earendil-works/pi-schema";
+import { HERDER_FOLD_SECTIONS, herderFoldPrompts } from "./fold-rules.ts";
 import { OWNER_LABEL } from "./prompt.ts";
 
 /** The first resident memory block (`[记忆 · <kind> — … 用量 N/cap 字]`), not a mention of one in the rules. */
@@ -694,7 +694,7 @@ function foldKey(f: HerderFoldRecord): string {
 
 export class HerderContext {
   private readonly core = createCore();
-  private readonly prompts: Prompts = resolvePrompts(undefined, { languagePreservation: true });
+  private readonly prompts: Prompts = herderFoldPrompts();
   private readonly hooks: ContextHooks;
   state: CompressionState;
   /** Tokens of the last request, for the status report. */
@@ -854,9 +854,9 @@ export class HerderContext {
     }
   }
 
-  /** Compression rules for the system prompt (billion-context's, unchanged). */
+  /** The folding rules of the system prompt: the Herder's own, in the kernel's order (ADR 0119). */
   systemPrompt(): string {
-    return buildCompressSystemPrompt(this.prompts);
+    return buildCompressSystemPrompt(this.prompts, HERDER_FOLD_SECTIONS);
   }
 
   private config(): Config {
