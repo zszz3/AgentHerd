@@ -1,10 +1,11 @@
-// One model service: its models (with a per-model test), key or sign-in (ADR 0068), edit and
-// delete actions.
+// One model service: its models (with a per-model test), key or sign-in (ADR 0068), a test of
+// the whole service, edit and delete actions.
 
 import type { SubscriptionView } from "@agentherd/host/api";
 import { CheckCircle2, Loader2, Pencil, Play, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { devOpen } from "../dev-bridge";
+import { type ModelOutcome, type TestLine, testLine } from "../service-test";
 import { applyModels, call, errorText, host, type ServiceView, useApp } from "../store";
 import { providerName } from "./labels";
 import { Modal } from "./Modal";
@@ -19,12 +20,56 @@ type TestResult =
   | { state: "ok"; text: string }
   | { state: "error"; text: string };
 
-export function ServiceCard({ service }: { service: ServiceView }) {
+interface ServiceTest {
+  line: TestLine;
+  at: Date;
+}
+
+/** The last test of each service while the window is open, so leaving the page keeps it. */
+const lastTests = new Map<string, ServiceTest>();
+
+async function testOne(serviceId: string, model: string): Promise<ModelOutcome> {
+  try {
+    return { model, test: await host().testModel({ serviceId, model }) };
+  } catch (error) {
+    return { model, test: { ok: false, message: errorText(error) } };
+  }
+}
+
+function clock(at: Date): string {
+  return at.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** `testSignal` going up (全部测试 on the list) starts the same test as the card's button. */
+export function ServiceCard({
+  service,
+  testSignal = 0,
+}: {
+  service: ServiceView;
+  testSignal?: number;
+}) {
   const [editing, setEditing] = useState(() => devOpen() === `edit-${service.id}`);
   const [armedDelete, setArmedDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [test, setTest] = useState<ServiceTest | "running" | undefined>(() =>
+    lastTests.get(service.id),
+  );
   const subscription = service.auth === "subscription";
+
+  const runTest = async () => {
+    if (test === "running" || service.models.length === 0) return;
+    setTest("running");
+    const outcomes = await Promise.all(service.models.map((m) => testOne(service.id, m)));
+    const done = { line: testLine(outcomes), at: new Date() };
+    lastTests.set(service.id, done);
+    setTest(done);
+  };
+  const runRef = useRef(runTest);
+  runRef.current = runTest;
+  useEffect(() => {
+    if (testSignal > 0) void runRef.current();
+  }, [testSignal]);
 
   const remove = async () => {
     setBusy(true);
@@ -61,16 +106,32 @@ export function ServiceCard({ service }: { service: ServiceView }) {
               <span className="text-ink-dim">·</span>
               <span className="shrink-0">{service.models.length} 个模型</span>
               <span className="text-ink-dim">·</span>
-              <span className="flex shrink-0 items-center gap-1">
-                <Dot tone={service.hasKey ? "green" : "amber"} />
-                {subscription
-                  ? service.hasKey
-                    ? "已登录"
-                    : "未登录"
-                  : service.hasKey
-                    ? "Key 已保存"
-                    : "Key 未保存"}
-              </span>
+              {test === "running" ? (
+                <span className="flex shrink-0 items-center gap-1">
+                  <Loader2 size={12} className="animate-spin" />
+                  测试中…
+                </span>
+              ) : test !== undefined ? (
+                <span
+                  className="flex min-w-0 items-center gap-1"
+                  title={`${test.line.detail}\n测试于 ${clock(test.at)}`}
+                >
+                  <Dot tone={test.line.tone} />
+                  <span className="truncate">{test.line.text}</span>
+                </span>
+              ) : (
+                <span className="flex shrink-0 items-center gap-1">
+                  {/* A saved key says nothing about whether the service answers: gray until tested. */}
+                  <Dot tone={service.hasKey ? "gray" : "amber"} />
+                  {subscription
+                    ? service.hasKey
+                      ? "已登录"
+                      : "未登录"
+                    : service.hasKey
+                      ? "Key 已保存"
+                      : "Key 未保存"}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -90,6 +151,14 @@ export function ServiceCard({ service }: { service: ServiceView }) {
                     {service.hasKey ? "重新登录" : "登录"}
                   </Button>
                 )}
+                <Button
+                  variant="ghost"
+                  onClick={() => void runTest()}
+                  disabled={test === "running" || service.models.length === 0}
+                  title="用保存的 Key 或登录，给每个模型发一句话，看能不能回"
+                >
+                  测试
+                </Button>
                 <Button variant="ghost" onClick={() => setEditing(true)}>
                   编辑
                 </Button>
