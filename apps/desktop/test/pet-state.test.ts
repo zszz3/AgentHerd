@@ -524,9 +524,13 @@ describe("the conversation's new look (ADR 0073)", () => {
   });
 
   it("says how AgentHerd is doing under 主管, and names models short", () => {
-    expect(statusOf(false, 2)).toBe("还没连上飞书");
-    expect(statusOf(true, 0)).toBe("飞书已连接");
-    expect(statusOf(true, 2)).toBe("飞书已连接 · 2 个任务在跑");
+    const feishu = { bound: true, connected: true };
+    expect(statusOf(false, 2, feishu)).toBe("桌宠对话未就绪");
+    expect(statusOf(true, 0, feishu)).toBe("飞书已连接");
+    expect(statusOf(true, 2, feishu)).toBe("飞书已连接 · 2 个任务在跑");
+    expect(statusOf(true, 0, { bound: false, connected: false })).toBe("本机");
+    expect(statusOf(true, 1, { bound: false, connected: false })).toBe("本机 · 1 个任务在跑");
+    expect(statusOf(true, 0, { bound: true, connected: false })).toBe("本机 · 飞书未连接");
     expect(modelName("deepseek/deepseek-flash")).toBe("deepseek-flash");
     expect(modelName(undefined)).toBeUndefined();
   });

@@ -63,6 +63,7 @@ interface Entry {
 /** One message in the chat holding one or more items. */
 interface Card {
   id: string;
+  channelId: string;
   entries: Entry[];
   ref?: MessageRef;
   /** Card updates run one after another, so a late update never overwrites a newer one. */
@@ -252,7 +253,12 @@ export class Inbox {
       }
       return;
     }
-    const card = this.card?.id === inbound.target ? this.card : undefined;
+    const card =
+      this.card?.id === inbound.target
+        ? this.card
+        : source === "local"
+          ? this.earlierBatch(inbound.target)
+          : undefined;
     if (card !== undefined) {
       if (inbound.action !== ALLOW_ALL && inbound.action !== SKIP_ALL) {
         store.audit("inbound.dropped", { reason: "unknown-action", action: inbound.action });
@@ -320,6 +326,17 @@ export class Inbox {
     }
   }
 
+  /** After binding, only the desktop can still see an earlier desktop batch.
+   * A separate approval never accepts a batch action, even with a guessed card ID. */
+  private earlierBatch(id: string): Card | undefined {
+    for (const [entry] of this.queues.values()) {
+      if (entry?.separateCard !== false) continue;
+      const card = entry.card;
+      if (card?.id === id && card.channelId !== this.opts.channel.id) return card;
+    }
+    return undefined;
+  }
+
   private shown(itemId: string): Entry | undefined {
     for (const queue of this.queues.values()) {
       const head = queue[0];
@@ -334,7 +351,11 @@ export class Inbox {
   private async show(entry: Entry): Promise<void> {
     const { channel, store } = this.opts;
     const open = this.card;
-    if (!entry.separateCard && open?.entries.some((e) => !e.closing)) {
+    if (
+      !entry.separateCard &&
+      open?.channelId === channel.id &&
+      open.entries.some((e) => !e.closing)
+    ) {
       const card = open;
       card.entries.push(entry);
       entry.card = card;
@@ -346,6 +367,7 @@ export class Inbox {
     }
     const card: Card = {
       id: `card-${entry.item.id}`,
+      channelId: channel.id,
       entries: [entry],
       updating: Promise.resolve(),
     };
@@ -416,6 +438,10 @@ export class Inbox {
           : this.texts.skippedByYou;
     for (const entry of entries) {
       if (entry.closing) continue;
+      if (source === "channel" && entry.card?.channelId !== this.opts.channel.id) {
+        store.audit("inbound.dropped", { reason: "different-channel", itemId: entry.item.id });
+        continue;
+      }
       if (action === "allow" && entry.channelApproval && source !== "channel") {
         store.audit("inbound.dropped", {
           reason: "channel-approval-required",

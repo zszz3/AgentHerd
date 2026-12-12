@@ -7,6 +7,7 @@
 // into a dot, which counts what came meanwhile.
 
 import {
+  type ChannelStatus,
   PET_DROP_MAX,
   type PetCard,
   type PetFigure,
@@ -192,6 +193,7 @@ export function Pet() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const working = countWorking(tasks);
   const [online, setOnline] = useState(true);
+  const [channel, setChannel] = useState<ChannelStatus>();
   const [flash, setFlash] = useState<{ mood: "celebrate" | "error"; until: number }>();
   const [lastActive, setLastActive] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -320,9 +322,10 @@ export function Pet() {
     h.pet()
       .then((v) => apply(v, true))
       .catch(() => undefined);
-    const onStatus = (s: { pet?: PetSettings }) => {
+    const onStatus = (s: { pet?: PetSettings; channel: ChannelStatus }) => {
       setFigure(s.pet?.figure ?? "deepseek");
       setSettings(s.pet);
+      setChannel(s.channel);
     };
     h.status()
       .then(onStatus)
@@ -1140,7 +1143,7 @@ export function Pet() {
     <div className="pet-talk">
       {armLine}
       {arm?.kind !== "arm" && waiting}
-      {offline && <div className="pet-note">AgentHerd 还没连上飞书，先在 App 里设置好。</div>}
+      {offline && <div className="pet-note">桌宠对话暂不可用，请等待 AgentHerd 服务就绪。</div>}
       {note !== undefined && <div className="pet-note">{note}</div>}
       {drops.length > 0 && (
         <div className="pet-drops">
@@ -1167,7 +1170,7 @@ export function Pet() {
           disabled={offline}
           placeholder={
             offline
-              ? "连上飞书后才能说话"
+              ? "等待服务就绪…"
               : (suggestion ??
                 (drops.length > 0 ? "说点什么，或直接发送" : "跟主管说…（可以把文件拖到我身上）"))
           }
@@ -1245,7 +1248,7 @@ export function Pet() {
               <b>主管</b>
               <small>
                 <i className={offline ? "pet-online off" : "pet-online"} />
-                {statusOf(!offline, working)}
+                {statusOf(!offline, working, channel)}
               </small>
             </span>
             <button
@@ -1289,7 +1292,9 @@ export function Pet() {
               cardsPage
             ) : entries.length === 0 ? (
               <div className="pet-empty">
-                还没有和主管的对话。在这里或飞书里说的话都会出现在这儿。
+                {channel?.connected
+                  ? "还没有和主管的对话。在这里或飞书里说的话都会出现在这儿。"
+                  : "还没有和主管的对话。输入消息，告诉主管你要做什么。"}
               </div>
             ) : (
               entries.map((entry, i) => {

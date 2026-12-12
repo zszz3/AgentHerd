@@ -124,6 +124,11 @@ describe("Host", () => {
     expect(s.herder).toEqual({ on: false, reason: "no model chosen for the Herder" });
     expect(s.mode).toBe("assist");
     expect(t.host.tasks()).toEqual({ tasks: [], items: [] });
+    expect(t.host.pet().connected).toBe(true);
+    expect(t.channels).toHaveLength(0);
+    await t.host.petSay("/help");
+    expect(t.host.pet().last?.text).toContain("/run");
+    expect(readConfig(t.home).channel).toBeUndefined();
   });
 
   it("binds the channel through setup and connects", async () => {
@@ -534,7 +539,6 @@ describe("Host", () => {
 
   it("timers and GitHub work live in the 信箱; a timer shows when it runs next (ADR 0100)", async () => {
     const off = makeHost(false);
-    await off.host.start();
     expect(off.host.mailbox().on).toBe(false);
     await expect(
       off.host.mailboxAdd({
@@ -544,6 +548,8 @@ describe("Host", () => {
         when: { kind: "daily", at: "09:00" },
       }),
     ).rejects.toThrow(/not running/);
+    await off.host.start();
+    expect(off.host.mailbox().on).toBe(true);
 
     const t = makeHost(true);
     await t.host.start();
@@ -779,7 +785,6 @@ describe("the owner's profile card (ADR 0091)", () => {
 
   it("keeps a 称呼 set in the guide until AgentHerd runs, then writes it to memory", async () => {
     const t = makeHost();
-    await t.host.start();
     expect(t.host.ownerProfile()).toEqual({});
     expect(t.host.setProfile("称呼", "  火哥 ")).toEqual({ 称呼: "火哥" });
     expect(readConfig(t.home).profileWaiting).toEqual({ 称呼: "火哥" });
@@ -787,6 +792,9 @@ describe("the owner's profile card (ADR 0091)", () => {
     expect(() => t.host.setProfile("在做" as "称呼", "AgentHerd")).toThrow(/field must be one of/);
     expect(() => t.host.setProfile("身份", "很".repeat(61))).toThrow(/at most 60/);
 
+    await t.host.start();
+    expect(readConfig(t.home).profileWaiting).toBeUndefined();
+    expect(t.host.ownerProfile()).toEqual({ 称呼: "火哥" });
     expect(t.host.setupFeishu().phase).toBe("starting");
     await until(() => t.host.status().channel.connected);
     expect(readConfig(t.home).profileWaiting).toBeUndefined();

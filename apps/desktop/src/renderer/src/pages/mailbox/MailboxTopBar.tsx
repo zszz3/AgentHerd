@@ -135,7 +135,7 @@ export function MailboxTopBar({
                 </div>
                 <p className="mb-2.5 text-[11px] text-ink-muted leading-relaxed">
                   归类为「待汇总」的信会在这里攒着（当前 {pendingDigest}{" "}
-                  封），到点合并成一条发到飞书。
+                  封），到点合并成一条消息发给你。
                 </p>
                 <div className="grid grid-cols-3 gap-1.5">
                   {DIGEST_HOUR_CHOICES.map((h) => {

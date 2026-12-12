@@ -2,14 +2,15 @@
 
 Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0004](../adr/0004-electron-app-with-headless-core.md),
 [0005](../adr/0005-channel-abstraction-feishu-first.md), [0010](../adr/0010-typescript-pnpm-monorepo.md),
-[0015](../adr/0015-acp-is-the-only-runtime-protocol.md), [0016](../adr/0016-one-rule-source-exported-to-agents.md).
+[0015](../adr/0015-acp-is-the-only-runtime-protocol.md), [0016](../adr/0016-one-rule-source-exported-to-agents.md),
+[0121](../adr/0121-desktop-with-optional-chat.md).
 
 ## 1. Layers
 
 ```mermaid
 flowchart TB
   subgraph Top["Channels (top)"]
-    FS["Feishu"]
+    FS["Feishu (optional)"]
     MORE["Slack, Telegram, ... (later)"]
   end
   subgraph Core["AgentHerd core (one process)"]
@@ -27,7 +28,7 @@ flowchart TB
     A3["any ACP agent"]
     CFG["Agents' own permission configs<br/>(for terminal sessions)"]
   end
-  UI["Desktop app (manage only)"]
+  UI["Desktop app and pet"]
   FS <--> INB
   INB <--> HD
   HD --> RULES
@@ -114,10 +115,14 @@ Rules:
   `updateSettings`, `transcript` (a task's conversation), `herderActivity` (what the Herder did,
   see 08 §6), `herderContext`, `herderMessages`, `herderContextFold`, `herderContextText` (what its next request carries,
   its folds as a tree, its requests and token use, read from herd.db alone; ADR 0093, ADR 0096), `pluginCatalog`, `plugins`, `previewPlugin`, `installPlugin`, `setPlugin`, `removePlugin` (plugins, ADR 0094), `mailbox`, `mailboxAdd`, `mailboxSet`, `mailboxRemove`, `mailboxRun`, `mailboxTry` (the 信箱 page, ADR 0099), `docs`, `doc`, `checkDoc`, `createDoc`, `createDocFolder`, `renameDoc`, `moveDoc`, `saveDoc, removeDoc`, `pinDoc` (the 文档 page: articles in `~/.agentherd/docs`, ADR 0108), `pet`, `petSay`, `petPress` (the desktop pet, ADR 0070: what it shows, and the
-  owner's message or button press, delivered to the herd as if from the channel; the cards
-  AgentHerd sent, ADR 0072), `stopTask` (the owner stops a task from the pet's task card, ADR
+  owner's message or button press with local provenance, and cards under ADR 0072),
+  `stopTask` (the owner stops a task from the pet's task card, ADR
   0072). Later:
   `rule.*`, `export.*`.
+
+The host starts the same Herd with or without a remote binding. `status.channel` describes
+the remote account. `pet().connected` means the desktop can deliver input locally. The first
+successful binding attaches to the running Herd and keeps the same store, tasks and Herder.
 
 ## 5. Storage
 

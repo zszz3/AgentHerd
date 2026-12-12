@@ -1135,7 +1135,7 @@ export class Host implements HostApi {
   }
 
   async reconnect(): Promise<HostStatus> {
-    await this.restartHerd();
+    if (this.config().channel !== undefined || this.herd === undefined) await this.restartHerd();
     return this.status();
   }
 
@@ -1144,7 +1144,7 @@ export class Host implements HostApi {
     const config = this.config();
     this.profileList = this.buildProfiles(config);
     this.refreshHerderChoice();
-    if (config.channel === undefined || this.stopped) {
+    if (this.stopped) {
       this.emitStatus();
       return;
     }
@@ -1153,8 +1153,8 @@ export class Host implements HostApi {
     const herd = new Herd({
       home: this.opts.home,
       userHome: this.opts.userHome ?? homedir(),
-      channel: this.petFeed.wrap(this.opts.createChannel(locale)),
-      binding: config.channel,
+      channel: this.petFeed.wrap(config.channel && this.opts.createChannel(locale)),
+      binding: config.channel ?? PetFeed.desktopBinding(),
       mode: config.mode ?? "assist",
       locale,
       profiles: this.herdProfiles(),
@@ -1269,17 +1269,19 @@ export class Host implements HostApi {
     });
     herd.registry.onChange(() => this.emitTasks());
     try {
-      await herd.start();
+      // Recovery can send a card before start resolves. Keep it in this Herd's store.
       this.herd = herd;
+      await herd.start();
       this.writeWaitingProfile();
       this.startMemoryWorker(herd);
-      this.connected = true;
+      this.connected = config.channel !== undefined;
       this.channelError = undefined;
       this.log(
-        `[herd] connected; agents: ${this.profileList.map((p) => p.id).join(", ") || "none"}`,
+        `[herd] ${this.connected ? "connected" : "desktop only"}; agents: ${this.profileList.map((p) => p.id).join(", ") || "none"}`,
       );
     } catch (error) {
-      this.channelError = (error as Error).message;
+      this.herd = undefined;
+      this.channelError = redact((error as Error).message);
       this.log(`[herd] could not connect: ${this.channelError}`);
       await herd.stop().catch(() => {});
     }
@@ -2097,14 +2099,27 @@ export class Host implements HostApi {
       .setup(ui)
       .then(async (binding) => {
         if (run !== this.setupRun) return;
-        writeConfig(this.opts.home, { ...this.config(), channel: binding });
+        const save = () => {
+          if (run !== this.setupRun) throw new Error("Setup cancelled");
+          writeConfig(this.opts.home, { ...this.config(), channel: binding });
+        };
+        if (config.channel === undefined && this.herd !== undefined) {
+          await this.petFeed.bind(channel, binding, save);
+          this.connected = true;
+          this.channelError = undefined;
+          this.emitStatus();
+        } else {
+          save();
+          await this.restartHerd();
+          if (!this.connected) throw new Error(this.channelError ?? "Channel did not connect");
+        }
+        if (run !== this.setupRun) return;
         this.log(`[setup] bound to ${binding.data.appId ?? binding.channelId}`);
         this.setSetup({ phase: "connected" });
-        await this.restartHerd();
       })
       .catch((error: Error) => {
         if (run !== this.setupRun) return;
-        this.setSetup({ phase: "failed", error: error.message });
+        this.setSetup({ phase: "failed", error: redact(error.message) });
       });
     return this.setup;
   }

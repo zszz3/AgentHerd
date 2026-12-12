@@ -184,7 +184,7 @@ describe("the menu bar (ADR 0079)", () => {
     expect(
       menuBarModel({ connected: true, tasks: [], view: { ...view(), connected: false }, now })
         .status,
-    ).toBe("还没连上飞书");
+    ).toBe("桌宠对话未就绪");
     expect(menuBarModel({ connected: true, tasks: [], view: view(), now })).toMatchObject({
       title: "",
       status: "没有任务在跑",

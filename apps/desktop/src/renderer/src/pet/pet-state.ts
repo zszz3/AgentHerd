@@ -1,7 +1,14 @@
 // What the desktop pet looks like and shows (ADR 0070). No model calls: its mood follows what the
 // host reports. Pure functions, so they are easy to test.
 
-import type { PetCard, PetCardView, PetLine, PetView, TasksView } from "@agentherd/host/api";
+import type {
+  ChannelStatus,
+  PetCard,
+  PetCardView,
+  PetLine,
+  PetView,
+  TasksView,
+} from "@agentherd/host/api";
 
 type ReportView = Extract<PetCardView, { kind: "report" }>;
 type Task = TasksView["tasks"][number];
@@ -304,9 +311,14 @@ export function eventOf(text: string): { task?: string; text: string } {
 }
 
 /** The line under 「主管」 at the top of the conversation. */
-export function statusOf(connected: boolean, working: number): string {
-  if (!connected) return "还没连上飞书";
-  return working > 0 ? `飞书已连接 · ${working} 个任务在跑` : "飞书已连接";
+export function statusOf(
+  connected: boolean,
+  working: number,
+  channel: ChannelStatus | undefined,
+): string {
+  if (!connected) return "桌宠对话未就绪";
+  const mode = channel?.connected ? "飞书已连接" : channel?.bound ? "本机 · 飞书未连接" : "本机";
+  return working > 0 ? `${mode} · ${working} 个任务在跑` : mode;
 }
 
 /** The model of a task without its service: "deepseek/deepseek-flash" → "deepseek-flash". */

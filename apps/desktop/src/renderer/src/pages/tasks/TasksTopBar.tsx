@@ -76,7 +76,7 @@ export function TasksTopBar({
       </div>
 
       <span className="hidden truncate text-ink-muted text-xs md:inline">
-        在飞书或桌宠里让主管开任务，这里实时看进度与直接审批
+        用桌宠或已绑定的飞书派任务，在这里看进度、处理审批
       </span>
     </header>
   );

@@ -29,7 +29,7 @@ export function FeishuSection() {
               ? channel.appId !== undefined
                 ? `应用 ${channel.appId}`
                 : "飞书机器人已就绪"
-              : "用飞书扫一次码，任务进度和审批请求会发到飞书"
+              : "可直接用桌宠派任务。绑定后也能在飞书里派任务、看进度和处理审批"
           }
           trailing={
             <Button

@@ -741,10 +741,12 @@ interface Decision {
 
 ### Where owner decisions go
 
-Applied ADR: [0012](../adr/0012-channel-is-the-only-decision-surface.md).
+Applied ADRs: [0012](../adr/0012-channel-is-the-only-decision-surface.md),
+[0070](../adr/0070-a-desktop-pet.md), [0121](../adr/0121-desktop-with-optional-chat.md).
 
-- Every item for the owner goes to the channel. The desktop app manages AgentHerd but is not
-  where the owner answers.
+- The pet shows owner cards even before the owner binds Feishu. Its answers always carry the
+  local source. Approvals requiring a chat response still require the bound chat owner.
+  A remote answer cannot approve a batch created only on the desktop.
 - The item waits for the owner. A reminder is sent every `remindMinutes` (default 30) while
   it is open. AgentHerd never decides for the owner because time passed.
 - If the channel is disconnected, the item stays in the inbox, shows in the desktop app, and

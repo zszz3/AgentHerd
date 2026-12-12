@@ -47,9 +47,9 @@ export function SidebarStatus() {
     );
   }
 
-  // Connected is the normal state; the sidebar stays quiet about it.
-  if (channel?.connected) return null;
-  const tone = retry ? "red" : channel?.bound ? "amber" : "gray";
+  // A desktop-only installation is healthy without a Feishu binding.
+  if (!channel?.bound || channel.connected) return null;
+  const tone = retry ? "red" : "amber";
   return (
     <div ref={root} className="relative mt-auto px-1.5 py-2.5">
       {showPopover && (

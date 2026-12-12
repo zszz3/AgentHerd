@@ -71,7 +71,7 @@ AgentHerd 是一个桌面 App，让 Pi、Codex、Claude Code、Antigravity 和 Z
 
 ## 开始使用
 
-需要 macOS 或 Windows、Node 22.18+、pnpm，以及一个飞书（或 Lark）账号。
+需要 macOS 或 Windows、Node 22.18+ 和 pnpm。飞书或 Lark 账号可选。
 
 ```bash
 pnpm install
@@ -79,7 +79,7 @@ pnpm --filter @agentherd/desktop fetch-agents   # 从源码运行时，下载 Pi
 pnpm --filter @agentherd/desktop start
 ```
 
-第一次打开会一步步带你：告诉主管怎么称呼你、选形象、扫码接飞书、加模型服务和 Key（电脑上 Claude Code、Codex、CC Switch 等已经配好的会自动找出来，点一下就能加；也可以用 ChatGPT、Claude、Copilot 等订阅账号登录）、给主管选模型。然后点一下桌宠，跟主管说要做什么就行。
+第一次打开时，选好称呼和形象，点击「先用桌宠」跳过飞书，再添加模型服务、给主管选模型。也可以使用自动发现的服务或支持的订阅账号。点一下桌宠就能派任务。需要远程使用时，可在「设置」里绑定飞书。要求在飞书里确认的操作仍需绑定账号。
 
 <details>
 <summary>Windows、打包、开发和命令行</summary>

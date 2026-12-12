@@ -197,7 +197,7 @@ export function TasksPage() {
           <EmptyState
             icon={<ListTodo size={20} strokeWidth={1.75} />}
             title="还没有任务"
-            text="在飞书或桌宠里跟主管说要做什么，它会替你开任务，进度和对话会实时显示在这里。"
+            text="点击桌宠，告诉主管你要做什么，进度和对话会实时显示在这里。绑定飞书后也能在飞书里派任务。"
           />
         </div>
       </div>

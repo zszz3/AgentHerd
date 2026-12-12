@@ -272,6 +272,10 @@ A turn that failed is rolled back out of `herder_messages` (ADR 0037), so it sho
 
 ## 7. The desktop pet's talk shortcut
 
+The first run offers 「先用桌宠」. Once the owner selects a Herder model, the desktop works
+without a Feishu binding. The pet shows 「本机」 in this mode. Connecting Feishu later keeps
+the current conversation and any running tasks ([ADR 0121](../adr/0121-desktop-with-optional-chat.md)).
+
 From any app, press 「和主管说话」 (Ctrl+Shift+Space on Windows, Shift+Command+Space on macOS)
 to open the pet's conversation and focus its input. If the pet is on another page, the shortcut
 switches to the conversation. Press it again while the conversation is open to close the panel;
