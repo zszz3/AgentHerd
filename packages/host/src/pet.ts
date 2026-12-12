@@ -1,5 +1,5 @@
-// The desktop pet (ADR 0070): a tee in front of the chat channel. Everything AgentHerd sends to
-// the owner still goes to Feishu; the pet sees the same views, shows the latest one in its bubble
+// The desktop pet (ADR 0070, 0121) works on its own or alongside a chat channel.
+// When bound, Feishu sees the same views. The pet shows the latest one in its bubble
 // with the buttons of whatever waits for the owner, and passes what the owner types or presses
 // there back in as the owner's own message or button press; what the owner typed is quoted on top
 // of the Herder's next chat answer rather than sent alone, so the chat app does not ring for it.
@@ -7,6 +7,7 @@
 // back past restarts, with the cards sent to the owner (reports, approvals, questions) kept in
 // herd.db too (ADR 0072). It never writes text of its own and makes no model calls.
 
+import { randomUUID } from "node:crypto";
 import type { HerderTurn, OwnerCard } from "@agentherd/core";
 import { quietReply, withoutContextMarks } from "@agentherd/herder";
 import type {
@@ -347,20 +348,35 @@ export class PetFeed {
   private readonly open = new Map<string, View>();
   private sink: InboundSink | undefined;
   private ownerId: string | undefined;
-  private inner: Channel | undefined;
+  private active: PetChannel | undefined;
   private held: HeldEcho | undefined;
   /** The echo quoted on a chat message, by message ref. */
   private readonly echoed = new Map<string, string>();
   private readonly opts: PetFeedOptions;
 
+  /** Only the local API can inject messages before a chat account is bound. Never saved to config. */
+  static desktopBinding(): ChannelBinding {
+    return { channelId: "desktop", ownerId: "desktop", data: {} };
+  }
+
   constructor(opts: PetFeedOptions) {
     this.opts = opts;
   }
 
-  /** The channel the herd uses: the same as `inner`, and the pet sees what it sends. */
-  wrap(inner: Channel): Channel {
-    this.inner = inner;
-    return new PetChannel(inner, this);
+  /** One channel for the lifetime of the Herd, even when the owner connects Feishu later. */
+  wrap(inner?: Channel): Channel {
+    this.active = new PetChannel(inner, this);
+    return this.active;
+  }
+
+  private get inner(): Channel | undefined {
+    return this.active?.inner;
+  }
+
+  /** Attach the first chat account without stopping running tasks or reopening the store. */
+  async bind(channel: Channel, binding: ChannelBinding, save: () => void): Promise<void> {
+    if (this.active === undefined) throw new Error("AgentHerd 还没启动");
+    await this.active.bind(channel, binding, save);
   }
 
   private changed(): void {
@@ -486,7 +502,7 @@ export class PetFeed {
 
   private inbound(): { sink: InboundSink; ownerId: string } {
     if (this.sink === undefined || this.ownerId === undefined) {
-      throw new Error("AgentHerd 还没连上飞书，先在 App 里设置好");
+      throw new Error("AgentHerd 还没启动");
     }
     return { sink: this.sink, ownerId: this.ownerId };
   }
@@ -499,8 +515,9 @@ export class PetFeed {
   }
 
   /** @internal The herd stopped: its cards can no longer be answered. */
-  detach(inner: Channel): void {
-    if (inner !== this.inner) return;
+  detach(channel: Channel): void {
+    if (channel !== this.active) return;
+    this.active = undefined;
     this.sink = undefined;
     this.ownerId = undefined;
     this.open.clear();
@@ -560,43 +577,79 @@ export class PetFeed {
   }
 }
 
-class PetChannel implements Channel {
-  readonly id: string;
-  readonly capabilities: ChannelCapability[];
-  private readonly inner: Channel;
-  private readonly feed: PetFeed;
+type HerdSink = (inbound: Parameters<InboundSink>[0], source?: "local") => ReturnType<InboundSink>;
 
-  constructor(inner: Channel, feed: PetFeed) {
+class PetChannel implements Channel {
+  inner: Channel | undefined;
+  private readonly feed: PetFeed;
+  private binding?: ChannelBinding;
+  private sink: HerdSink | undefined;
+
+  constructor(inner: Channel | undefined, feed: PetFeed) {
     this.inner = inner;
     this.feed = feed;
-    this.id = inner.id;
-    this.capabilities = inner.capabilities;
+  }
+
+  get id(): string {
+    return this.inner?.id ?? "desktop";
+  }
+
+  get capabilities(): ChannelCapability[] {
+    return this.inner?.capabilities ?? ["buttons", "free-text", "update-message"];
   }
 
   setup(ui: SetupUI): Promise<ChannelBinding> {
+    if (this.inner === undefined) return Promise.resolve(PetFeed.desktopBinding());
     return this.inner.setup(ui);
   }
 
-  async start(
-    binding: ChannelBinding,
-    sink: (inbound: Parameters<InboundSink>[0], source?: "local") => ReturnType<InboundSink>,
-  ): Promise<void> {
-    // The owner moved on in the chat: what they typed in the pet goes first, alone, so it is
-    // never quoted on an answer to something else.
-    await this.inner.start(binding, async (inbound) => {
-      await this.feed.flush(this.inner);
-      await sink(inbound);
-    });
+  async start(binding: ChannelBinding, sink: HerdSink): Promise<void> {
+    this.binding = binding;
+    this.sink = sink;
+    if (this.inner !== undefined) await this.listen(this.inner, binding);
     this.feed.attach(binding, (inbound) => sink(inbound, "local"));
   }
 
+  private listen(channel: Channel, binding: ChannelBinding): Promise<void> {
+    return channel.start(binding, async (inbound) => {
+      // A candidate account cannot send commands until its owner is installed.
+      if (this.inner !== channel || this.sink === undefined) return;
+      await this.feed.flush(channel);
+      await this.sink?.(inbound);
+    });
+  }
+
+  async bind(channel: Channel, binding: ChannelBinding, save: () => void): Promise<void> {
+    try {
+      await this.listen(channel, binding);
+      const sink = this.sink;
+      if (this.inner !== undefined || this.binding === undefined || sink === undefined) {
+        throw new Error("Desktop channel changed during setup");
+      }
+      save();
+      // The Herd and the inbox share this binding. Switch both owner checks in one step.
+      Object.assign(this.binding, binding);
+      this.inner = channel;
+      this.feed.attach(binding, (inbound) => sink(inbound, "local"));
+    } catch (error) {
+      await channel.stop().catch(() => {});
+      throw error;
+    }
+  }
+
   async stop(): Promise<void> {
-    await this.feed.flush(this.inner);
-    this.feed.detach(this.inner);
-    await this.inner.stop();
+    this.sink = undefined;
+    if (this.inner !== undefined) await this.feed.flush(this.inner);
+    this.feed.detach(this);
+    await this.inner?.stop();
   }
 
   async send(view: View, opts?: SendOptions): Promise<MessageRef> {
+    if (this.inner === undefined) {
+      const ref = { channelId: this.id, id: opts?.key ?? randomUUID() };
+      this.feed.sent(ref, view);
+      return ref;
+    }
     const lines = this.feed.takeEcho(this.inner, view);
     if (lines === undefined) {
       const ref = await this.inner.send(view, opts);
@@ -619,11 +672,13 @@ class PetChannel implements Channel {
 
   async update(ref: MessageRef, view: View): Promise<void> {
     const echo = this.feed.echoOf(ref);
-    await this.inner.update(ref, echo === undefined ? view : withEcho(view, echo));
+    if (this.inner !== undefined && ref.channelId === this.inner.id) {
+      await this.inner.update(ref, echo === undefined ? view : withEcho(view, echo));
+    }
     this.feed.updated(ref, view);
   }
 
-  pin(ref: MessageRef): Promise<void> {
-    return this.inner.pin(ref);
+  async pin(ref: MessageRef): Promise<void> {
+    if (this.inner !== undefined && ref.channelId === this.inner.id) await this.inner.pin(ref);
   }
 }

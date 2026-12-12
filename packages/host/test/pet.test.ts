@@ -305,7 +305,7 @@ describe("PetFeed (ADR 0070)", () => {
     await t.channel.stop();
     expect(t.feed.connected).toBe(false);
     expect(t.feed.pending()).toEqual([]);
-    await expect(t.feed.say("在吗")).rejects.toThrow("还没连上飞书");
+    await expect(t.feed.say("在吗")).rejects.toThrow("还没启动");
   });
 
   it("a late stop of the old channel leaves the new one alone", async () => {

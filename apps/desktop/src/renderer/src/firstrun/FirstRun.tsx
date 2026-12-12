@@ -181,11 +181,11 @@ export function FirstRun() {
       body = <FigureBody figure={figure} pick={(f) => void pickFigure(f)} />;
       break;
     case "feishu":
-      title = "绑定飞书";
-      hint = "扫一次码，AgentHerd 会建好机器人。之后进度和审批请求都发到飞书。";
+      title = "绑定飞书（可选）";
+      hint = "你可以直接用桌宠派任务。扫码绑定后，也能在飞书里派任务、看进度和处理审批。";
       body = <FeishuBody flow={flow} />;
-      ready = flow.bound;
-      reason = ready ? undefined : "扫码绑定后才能继续";
+      if (!flow.bound) primary = flow.running ? "取消绑定并继续" : "先用桌宠";
+      busy = flow.busy;
       break;
     case "service":
       if (part === "list") {
@@ -225,14 +225,17 @@ export function FirstRun() {
       break;
     case "herder":
       title = "给主管选模型";
-      hint = "主管在飞书里回答你、帮你开任务、跟进进度。它不会替你批准任何请求。";
+      hint = "主管会回答你、帮你开任务、跟进进度。它不会替你批准任何请求。";
       body = <HerderBody herder={herder} />;
       ready = herderRef !== undefined && herder.testing === null;
       reason = herderRef === undefined ? "先选一个模型" : undefined;
       break;
     case "done":
-      title = "准备好了";
-      hint = "没完成的项目，之后在「设置」「主管」「模型」页都能补上。";
+      title = herderRef === undefined ? "引导完成" : "准备好了";
+      hint =
+        herderRef === undefined
+          ? "在「模型」页给主管选好模型，就能用桌宠派任务。"
+          : "点击桌面上的桌宠，告诉主管你要做什么。在「任务」页可以查看进度。";
       body = <DoneBody />;
       primary = "进入 AgentHerd";
       onPrimary = finish;
@@ -275,8 +278,8 @@ export function FirstRun() {
                 欢迎使用 AgentHerd
               </h1>
               <p className="max-w-[400px] text-base text-ink-muted leading-6">
-                在飞书里跟主管说要做什么，它在你的电脑上开 Agent
-                去做，做完用自己的话告诉你；要推送、发消息这类出这台电脑的事，会先问你。
+                点击桌宠，告诉主管你要做什么。主管会在这台电脑上安排 Agent
+                执行任务，完成后告诉你结果。你也可以绑定飞书，随时跟进任务。
               </p>
             </div>
             <Button variant="primary" type="submit" className="mt-2 h-10 min-w-[200px] text-base">
@@ -311,7 +314,7 @@ export function FirstRun() {
                   {primary}
                 </Button>
               </div>
-              {step !== "done" && (
+              {step !== "done" && step !== "feishu" && (
                 <button
                   type="button"
                   onClick={forward}

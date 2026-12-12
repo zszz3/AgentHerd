@@ -1,7 +1,7 @@
 # 05. Channels
 
 Applied ADRs: [0005](../adr/0005-channel-abstraction-feishu-first.md), [0019](../adr/0019-relay-verbatim-board-and-reports.md),
-[0115](../adr/0115-outside-actions-are-recorded.md).
+[0115](../adr/0115-outside-actions-are-recorded.md), [0121](../adr/0121-desktop-with-optional-chat.md).
 
 A **channel** is the chat app through which AgentHerd reaches the owner. The core does not
 know which chat app is in use. v1 ships one channel: **Feishu** (the same code serves Lark,
@@ -65,7 +65,11 @@ inbound messages from anyone else are dropped and logged.
 
 ## 2. What the owner sees
 
-The owner talks to one bot in a direct chat. What it sends there:
+The desktop pet works before setup. The owner can choose 「先用桌宠」 and connect Feishu
+later in Settings. Local messages and cards use the desktop channel. The first connection
+keeps tasks running and starts forwarding new views. It does not replay old desktop messages.
+Earlier local approvals stay on the desktop. The next board update creates a new remote board.
+The following table describes the bound bot's direct chat.
 
 | Message | When | Notifies? |
 | --- | --- | --- |

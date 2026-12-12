@@ -209,10 +209,6 @@ async function start(home: string, args: string[], out: Out): Promise<number> {
     args,
     options: { script: { type: "string" }, mode: { type: "string" } },
   });
-  const config = readConfig(home);
-  if (config.channel === undefined) {
-    out('No channel. Run "agentherd setup feishu" first (or bind in the desktop app).');
-  }
   if (values.mode !== undefined && values.mode !== "observe" && values.mode !== "assist") {
     out(`--mode must be observe or assist, not "${values.mode}"`);
     return 2;
@@ -232,7 +228,11 @@ async function start(home: string, args: string[], out: Out): Promise<number> {
   if (status.profiles.length === 0) {
     out("[herd] no agent profiles: install Pi, add profiles, or pass --script.");
   }
-  out("[herd] send /help to the bot. Ctrl-C to stop.");
+  out(
+    status.channel.bound
+      ? "[herd] send /help to the bot. Ctrl-C to stop."
+      : "[herd] open the desktop pet to send a task. Feishu is optional. Ctrl-C to stop.",
+  );
   await new Promise<void>((done) => {
     const onSignal = () => {
       process.off("SIGINT", onSignal);

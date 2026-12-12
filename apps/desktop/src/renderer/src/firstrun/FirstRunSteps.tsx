@@ -264,11 +264,11 @@ export function DoneBody() {
     <Group className={BODY}>
       <Row
         icon={row(channel?.bound === true)}
-        title="飞书"
+        title="飞书（可选）"
         description={
           channel?.bound === true
             ? `已绑定${channel.appId !== undefined ? ` · ${channel.appId}` : ""}`
-            : "还没绑定，之后在「设置」里绑定"
+            : "使用桌宠，之后可在「设置」里绑定飞书"
         }
         trailing={<MessageSquare size={15} strokeWidth={1.75} className="text-ink-dim" />}
       />

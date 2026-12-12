@@ -63,7 +63,7 @@ export function MailboxPage() {
           <EmptyState
             icon={<Inbox size={20} />}
             title="信箱尚未启动"
-            text="连上飞书、AgentHerd 开始工作后，就能在这里添加来源并查看主管对每封信的处理。"
+            text="AgentHerd 开始工作后，就能在这里添加来源并查看主管对每封信的处理。"
           />
         </div>
       </div>

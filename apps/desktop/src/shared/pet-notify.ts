@@ -198,7 +198,7 @@ export function menuBarModel(input: {
   const quiet = quietLine(input.status?.pet, input.now);
   let status: string;
   if (!input.connected) status = "AgentHerd 服务未连接";
-  else if (input.view?.connected === false) status = "还没连上飞书";
+  else if (input.view?.connected === false) status = "桌宠对话未就绪";
   else status = running > 0 ? `${running} 个任务在跑` : "没有任务在跑";
   const tooltip = [
     "AgentHerd",

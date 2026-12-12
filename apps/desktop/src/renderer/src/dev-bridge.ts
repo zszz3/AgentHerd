@@ -2,6 +2,7 @@
 // It is installed only when the preload script did not set `window.agentherd`.
 // `?sim=` picks the starting state:
 //   fresh (default)  not bound, no Herder model: the first run opens
+//   local            no Feishu binding, Herder chosen
 //   bound            bound and connected, no Herder model
 //   network          bound, but connecting to Feishu failed; 重新连接 then works
 //   ready            bound, connected, Herder chosen
@@ -82,7 +83,16 @@ import { fakeProfile, profileFieldOf } from "./profile";
 
 type Listener<T> = (value: T) => void;
 
-const SIMS = ["fresh", "bound", "network", "ready", "empty", "no-agent", "offline"] as const;
+const SIMS = [
+  "fresh",
+  "local",
+  "bound",
+  "network",
+  "ready",
+  "empty",
+  "no-agent",
+  "offline",
+] as const;
 
 type Sim = (typeof SIMS)[number];
 
@@ -104,7 +114,7 @@ function installFakeBridge(): void {
     version: "0.0.0-dev",
     home: "~/.agentherd",
     channel:
-      sim === "fresh"
+      sim === "fresh" || sim === "local"
         ? { bound: false, connected: false }
         : sim === "network"
           ? {
@@ -354,7 +364,7 @@ function installFakeBridge(): void {
     ...(petSim === "waiting" ? [waitingCard] : []),
   ];
   let pet: PetView = {
-    connected: sim !== "fresh" && sim !== "network",
+    connected: true,
     last: petHistory.at(-1),
     history: petHistory,
     cards: petCards,

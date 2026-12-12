@@ -71,7 +71,7 @@ To use ZCode, sign in to ZCode and install the bridge with `npm install -g zcode
 
 ## Get started
 
-Needs macOS or Windows, Node 22.18+, pnpm and a Feishu (or Lark) account.
+Needs macOS or Windows, Node 22.18+ and pnpm. A Feishu or Lark account is optional.
 
 ```bash
 pnpm install
@@ -79,7 +79,7 @@ pnpm --filter @agentherd/desktop fetch-agents   # from source: download Pi and C
 pnpm --filter @agentherd/desktop start
 ```
 
-The first run walks you through it: what the Herder should call you, its figure, a QR scan for Feishu, a model service and key (those already set up in Claude Code, Codex, CC Switch and similar apps are found for you, one tap to add; or a ChatGPT, Claude, Copilot or other plan), and the Herder's model. Then click the pet and tell the Herder what you want.
+On first run, choose a name and figure, select **先用桌宠** to skip Feishu, then add a model service and pick the Herder's model. You can reuse a detected service or a supported subscription. Click the pet to give it a task. Connect Feishu later in Settings for remote access. Actions that require approval in chat still need a bound account.
 
 <details>
 <summary>Windows, packaging, development and the command line</summary>

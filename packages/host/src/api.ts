@@ -52,7 +52,7 @@ export const API_VERSION = 1;
 export interface ChannelStatus {
   bound: boolean;
   appId?: string;
-  /** Connected to the chat app and following tasks. */
+  /** Connected to the external chat app. The desktop pet also works without a binding. */
   connected: boolean;
   error?: string;
 }
@@ -731,7 +731,7 @@ export interface PetPending {
 }
 
 export interface PetView {
-  /** The chat channel is up, so the owner can talk and press buttons. */
+  /** The desktop can send messages and press buttons, with or without a chat account. */
   connected: boolean;
   /** The latest line AgentHerd sent; never the owner's own. */
   last?: PetLine;

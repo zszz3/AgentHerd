@@ -16,14 +16,13 @@ Each interruption is small. Together they decide how many agents one person can 
 
 AgentHerd watches the coding agents on your machine. It handles the routine prompts that
 have a clear precedent and pings you, one item at a time, only when a decision really needs
-you. You answer from your phone in a chat app. Feishu is the first supported chat app.
+you. Use the desktop pet directly or connect Feishu to answer from your phone.
 
 Tagline: **Herd your coding agents. Only get pinged when it matters.**
 
 ## 3. Users
 
-- Primary: an individual developer who runs 2 to 20 agent sessions on one computer and uses
-  Feishu (or Lark) every day.
+- Primary: an individual developer who runs 2 to 20 agent sessions on one computer.
 - Later: the same developer with Slack, Telegram or another chat app.
 - Not in scope for v1: teams that share one AgentHerd, or agents that run on remote servers.
 
@@ -32,10 +31,10 @@ Tagline: **Herd your coding agents. Only get pinged when it matters.**
 | ID | Goal |
 | --- | --- |
 | G1 | See every running agent session and its state (working, waiting for approval, asking, stopped, looping, error) in one place. |
-| G2 | Get each item that needs you as one Feishu card. Approve, deny or answer from the card. |
+| G2 | Get cards in the pet and, when connected, in Feishu. Approve, deny or answer from the card where supported. |
 | G3 | Let AgentHerd decide routine items by rules and precedent, and show why it decided. |
-| G4 | Start new agent tasks from Feishu and follow their progress. |
-| G5 | Set up in less than 5 minutes: install, scan one QR code, done. |
+| G4 | Start tasks from the pet or Feishu and follow their progress. |
+| G5 | Set up in less than 5 minutes. Pick a model and optionally scan a QR code for Feishu. |
 | G6 | Supervise any agent that speaks ACP, with no agent-specific code, and apply the same rules to terminal sessions by exporting them ([03-agents.md](03-agents.md)). |
 | G7 | Keep agents and AgentHerd running when the laptop lid is closed (macOS, opt-in). See [02-architecture.md](02-architecture.md#7-keep-running-with-the-lid-closed). |
 

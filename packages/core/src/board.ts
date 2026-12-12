@@ -92,7 +92,7 @@ export class Board {
     const view = boardView(this.opts.tasks(), this.opts.clock.now());
     const { channel, store } = this.opts;
     try {
-      if (this.ref === undefined || resend) {
+      if (this.ref?.channelId !== channel.id || resend) {
         this.ref = await channel.send(view);
         await channel.pin(this.ref);
         store.audit("board.sent", { rows: view.rows.length });
