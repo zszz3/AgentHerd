@@ -142,5 +142,5 @@ tilted frame: on each side between 75 and 85 percent of sampled points inside th
 figure box hit the pet and the rest pass through. macOS visual verification
 remains pending.
 
-Pet history regression: an owner message remains visible alongside a stored approval card with no body (host pet conversation test).
-A report with no stored body keeps its title and leaves the task reply visible.
+The host pet conversation test loads approval cards, approval lines and reports with missing,
+null, numeric or object bodies. Each keeps its title. Owner messages and task replies stay visible.

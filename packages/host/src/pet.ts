@@ -249,7 +249,7 @@ function shownAsCard(turn: HerderTurn, views: readonly PetCardView[]): boolean {
     if (view.kind === "ask" && turn.role === "ask" && text.startsWith(plain(view.text))) {
       return true;
     }
-    if (view.kind === "report" && view.body != null && turn.taskId === view.taskId) {
+    if (view.kind === "report" && typeof view.body === "string" && turn.taskId === view.taskId) {
       if (turn.role === "herder" && text === plain(view.body)) return true;
       if (turn.role === "event" && text === plain(`${view.title}: ${view.body}`)) return true;
     }
@@ -261,12 +261,16 @@ function shownAsCard(turn: HerderTurn, views: readonly PetCardView[]): boolean {
   return false;
 }
 
+function storedBody(body: unknown, max: number): string {
+  return typeof body === "string" ? cut(body, max) : "";
+}
+
 /** A card as the pet gets it: long texts cut, the app has the rest. */
 function forPet(view: PetCardView): PetCardView {
   if (view.kind === "report") {
     return {
       ...view,
-      body: cut(view.body ?? "", PET_CARD_TEXT_MAX),
+      body: storedBody(view.body, PET_CARD_TEXT_MAX),
       ...(view.fullReply === undefined
         ? {}
         : { fullReply: cut(view.fullReply, PET_CARD_TEXT_MAX) }),
@@ -275,10 +279,10 @@ function forPet(view: PetCardView): PetCardView {
   if (view.kind === "item") {
     return {
       ...view,
-      body: cut(view.body ?? "", 2000),
+      body: storedBody(view.body, 2000),
       ...(view.lines === undefined
         ? {}
-        : { lines: view.lines.map((l) => ({ ...l, body: cut(l.body ?? "", 600) })) }),
+        : { lines: view.lines.map((l) => ({ ...l, body: storedBody(l.body, 600) })) }),
     };
   }
   if (view.kind === "text") return { ...view, text: cut(view.text, maxFor(view.text, 2000)) };
