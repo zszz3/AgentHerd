@@ -324,3 +324,6 @@ move. Main moves the window, keeps it 16 px inside the left and right edges of t
 saves its corner when the stroll ends. 设置 → 桌宠 → 「自由走动」 (`pet.roam`, on by default) turns
 strolls off; 「减少动态效果」 in the system stops them too. Waiting for the owner always shows over
 a reaction.
+
+If a stored approval card, approval line or report has a missing or non-string body, the pet
+shows its title with an empty body. The task reply stays visible in the conversation.

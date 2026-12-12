@@ -480,6 +480,70 @@ describe("cards in the pet (ADR 0072)", () => {
     ).toBe("f:a");
   });
 
+  const invalidBodies = [undefined, null, 42, { text: "legacy" }];
+
+  it.each(invalidBodies)("keeps the owner message when the approval body is %j", (body) => {
+    const card: OwnerCard = {
+      ref: "fake:old",
+      at: "2026-11-18T10:00:00Z",
+      updatedAt: "2026-11-18T10:00:00Z",
+      view: JSON.parse(
+        JSON.stringify({
+          kind: "item",
+          itemId: "i1",
+          title: "Check files",
+          options: [],
+          risk: "high",
+          body,
+        }),
+      ),
+    };
+    const result = petConversation(
+      [{ id: 1, at: card.at, role: "owner", text: "Remind me later" }],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.cards[0]?.view).toMatchObject({ title: "Check files", body: "" });
+    expect(result.history[0]?.text).toBe("Remind me later");
+  });
+
+  it.each(invalidBodies)("keeps both approval lines when the second body is %j", (body) => {
+    const at = "2026-11-18T10:00:00Z";
+    const first = { n: 1, itemId: "a", title: "First", body: "Details", risk: "high", options: [] };
+    const second = { ...first, n: 2, itemId: "b", title: "Second", body };
+    const view = { kind: "item", ...first, lines: [first, second] };
+    const card = { at, updatedAt: at, ref: "fake:a", view: JSON.parse(JSON.stringify(view)) };
+    const result = petConversation(
+      [],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.cards[0]?.view).toMatchObject({
+      body: "Details",
+      lines: [first, { ...second, body: "" }],
+    });
+  });
+
+  it.each(invalidBodies)("keeps the task reply when the stored report body is %j", (body) => {
+    const at = "2026-11-18T10:00:00Z";
+    const card = {
+      ref: "fake:r",
+      at,
+      updatedAt: at,
+      view: JSON.parse(JSON.stringify({ ...REPORT, body })),
+    };
+    const result = petConversation(
+      [{ id: 1, at, role: "herder", taskId: REPORT.taskId, text: "Task completed" }],
+      [card],
+      () => undefined,
+      () => false,
+    );
+    expect(result.history[0]?.text).toBe("Task completed");
+    expect(result.cards[0]?.view).toMatchObject({ title: REPORT.title, body: "" });
+  });
+
   it("cuts long reports for the pet", () => {
     const long: OwnerCard = {
       ref: "f:1",
