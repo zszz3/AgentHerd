@@ -63,6 +63,16 @@ export class OwnerCommands {
         await ctx.inbox.handle(inbound, source);
         return;
       }
+      // Reserve the owner's message before the first await, including text that answers a card.
+      if (
+        inbound.kind === "message" &&
+        source === "channel" &&
+        inbound.ref?.id.trim() &&
+        !ctx.store.claimOwnerMessage(ctx.opts.binding.ownerId, inbound.ref, ctx.clock.now())
+      ) {
+        ctx.store.audit("inbound.dropped", { reason: "duplicate-message" });
+        return;
+      }
       if (inbound.kind === "action") {
         if (this.asks.has(inbound.target))
           return await this.onAskAnswer(inbound.target, inbound.action);

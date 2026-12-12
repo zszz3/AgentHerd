@@ -6,6 +6,7 @@ import type { Decision, Item, ReportView, Rule } from "@agentherd/protocol";
 import { describe, expect, it } from "vitest";
 import type { SessionRow } from "../src/index.ts";
 import { HERDER_PROMPTS_KEEP, OWNER_CARDS_KEEP, Store } from "../src/index.ts";
+import { OWNER_MESSAGES_KEEP } from "../src/store.ts";
 import {
   HERDER_LOG_TABLE_SQL,
   HERDER_REQUESTS_V16_SQL,
@@ -34,6 +35,23 @@ function makeItem(over: Partial<Item> = {}): Item {
 }
 
 describe("Store (in-memory)", () => {
+  it("keeps recent message IDs scoped to the channel and owner in receipt order", () => {
+    const store = Store.open(":memory:");
+    const ref = { channelId: "chat", id: "first" };
+    expect(store.claimOwnerMessage("owner", ref)).toBe(true);
+    expect(store.claimOwnerMessage("owner", ref)).toBe(false);
+    expect(store.claimOwnerMessage("other", ref)).toBe(true);
+    expect(store.claimOwnerMessage("owner", { ...ref, channelId: "another" })).toBe(true);
+    for (let i = 3; i < OWNER_MESSAGES_KEEP; i++) {
+      store.claimOwnerMessage("owner", { ...ref, id: String(i) });
+    }
+    expect(store.claimOwnerMessage("owner", ref)).toBe(false);
+    store.claimOwnerMessage("owner", { ...ref, id: "next" });
+    expect(store.claimOwnerMessage("other", ref)).toBe(false);
+    expect(store.claimOwnerMessage("owner", ref)).toBe(true);
+    store.close();
+  });
+
   it("round-trips sessions", () => {
     const store = Store.open(":memory:");
     const session: SessionRow = {

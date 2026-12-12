@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { StatementSync } from "node:sqlite";
@@ -76,6 +77,9 @@ export interface TranscriptEntry {
 export const TRANSCRIPT_MAX_ENTRIES = 2000;
 /** Characters kept per entry. */
 export const TRANSCRIPT_MAX_CHARS = 20_000;
+
+/** Recent owner messages kept across reconnects and restarts, in receipt order. */
+export const OWNER_MESSAGES_KEEP = 2048;
 
 export interface StoreOptions {
   secrets?: Record<string, string>;
@@ -533,6 +537,30 @@ export class Store {
         t.workspace === undefined ? null : JSON.stringify(t.workspace),
         t.task.allowedSteps === undefined ? null : JSON.stringify(t.task.allowedSteps),
       );
+  }
+
+  /** Reserve an incoming message before it can start work. Keep only a hash of its identity. */
+  claimOwnerMessage(ownerId: string, ref: MessageRef, at = new Date()): boolean {
+    const digest = createHash("sha256")
+      .update(JSON.stringify([ref.channelId, ownerId, ref.id]))
+      .digest("hex");
+    let claimed = false;
+    this.transaction(() => {
+      const result = this.db
+        .prepare(
+          "INSERT INTO state(key, value_json, updated_at) VALUES (?, 'true', ?) ON CONFLICT(key) DO NOTHING",
+        )
+        .run(`inbound.message.${digest}`, at.toISOString());
+      if (result.changes === 0) return;
+      // The key prefix limits the scan to the receipt index range. One insert can evict one row.
+      this.db
+        .prepare(`DELETE FROM state WHERE rowid = (
+          SELECT MIN(rowid) FROM state WHERE key GLOB 'inbound.message.*' HAVING COUNT(*) > ?
+        )`)
+        .run(OWNER_MESSAGES_KEEP);
+      claimed = true;
+    });
+    return claimed;
   }
 
   /** Remembers that a message the owner can reply to is about a task (ADR 0043). */
