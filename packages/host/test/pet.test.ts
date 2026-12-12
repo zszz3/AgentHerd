@@ -480,13 +480,22 @@ describe("cards in the pet (ADR 0072)", () => {
     ).toBe("f:a");
   });
 
-  it("reads a stored approval card without a body after an owner message", () => {
+  const invalidBodies = [undefined, null, 42, { text: "legacy" }];
+
+  it.each(invalidBodies)("keeps the owner message when the approval body is %j", (body) => {
     const card: OwnerCard = {
       ref: "fake:old",
       at: "2026-11-18T10:00:00Z",
       updatedAt: "2026-11-18T10:00:00Z",
       view: JSON.parse(
-        '{"kind":"item","itemId":"i1","title":"Check files","options":[],"risk":"high"}',
+        JSON.stringify({
+          kind: "item",
+          itemId: "i1",
+          title: "Check files",
+          options: [],
+          risk: "high",
+          body,
+        }),
       ),
     };
     const result = petConversation(
@@ -499,7 +508,7 @@ describe("cards in the pet (ADR 0072)", () => {
     expect(result.history[0]?.text).toBe("Remind me later");
   });
 
-  it.each([undefined, null])("keeps both approval lines when the second body is %s", (body) => {
+  it.each(invalidBodies)("keeps both approval lines when the second body is %j", (body) => {
     const at = "2026-11-18T10:00:00Z";
     const first = { n: 1, itemId: "a", title: "First", body: "Details", risk: "high", options: [] };
     const second = { ...first, n: 2, itemId: "b", title: "Second", body };
@@ -517,13 +526,13 @@ describe("cards in the pet (ADR 0072)", () => {
     });
   });
 
-  it("keeps a task reply visible when its stored report has no body", () => {
+  it.each(invalidBodies)("keeps the task reply when the stored report body is %j", (body) => {
     const at = "2026-11-18T10:00:00Z";
     const card = {
       ref: "fake:r",
       at,
       updatedAt: at,
-      view: JSON.parse(JSON.stringify({ ...REPORT, body: undefined })),
+      view: JSON.parse(JSON.stringify({ ...REPORT, body })),
     };
     const result = petConversation(
       [{ id: 1, at, role: "herder", taskId: REPORT.taskId, text: "Task completed" }],
