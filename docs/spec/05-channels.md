@@ -135,6 +135,13 @@ confirmed that `card.action.trigger` arrives over the long connection.
 
 ### Inbound messages
 
+The core checks the sender before reserving each nonempty message ID. It keeps the last
+2,048 distinct receipts in the `state` table of `herd.db`, across reconnects and restarts.
+Each key hashes the channel ID, owner ID and message ID. A duplicate is dropped before
+answering cards, saving attachments or starting work. A fresh ID with identical text is a
+new request. Desktop input and messages without an ID bypass this check. Receipt storage
+failure stops dispatch. After a crash, check the task list before sending a fresh request.
+
 `text` messages are passed as they are. `image` messages and `post` (rich text) messages are
 supported too: a post becomes plain text (title, paragraphs; links as `label (url)`, mentions as
 `@name`, code blocks as text) and its embedded images are downloaded. Images are downloaded with

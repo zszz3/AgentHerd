@@ -1,6 +1,7 @@
 // An in-memory Channel for tests. It records what AgentHerd sends and lets a test act as the
 // owner (or as someone else) through `tap` and `say`.
 
+import { randomUUID } from "node:crypto";
 import type {
   Channel,
   ChannelBinding,
@@ -33,7 +34,6 @@ export class FakeChannel implements Channel {
   private readonly keyed = new Map<string, MessageRef>();
   private sink: InboundSink | null = null;
   private next = 1;
-  private nextIn = 1;
   private waiters: { match: (m: SentMessage) => boolean; resolve: (m: SentMessage) => void }[] = [];
 
   private readonly ownerId: string;
@@ -104,7 +104,8 @@ export class FakeChannel implements Channel {
   }
 
   private inboundRef(): MessageRef {
-    const ref = { channelId: this.id, id: `in${this.nextIn++}` };
+    // A fresh channel after a restart still writes to the same history of received messages.
+    const ref = { channelId: this.id, id: randomUUID() };
     this.received.push(ref);
     return ref;
   }
