@@ -40,6 +40,7 @@ import type {
   ModelsView,
   ModelTiersView,
   PetCard,
+  PetLine,
   PetView,
   PluginCatalogEntry,
   PluginPreview,
@@ -353,9 +354,15 @@ function installFakeBridge(): void {
     },
     ...(petSim === "waiting" ? [waitingCard] : []),
   ];
+  let petConversationNumber = 1;
+  let petConversationId = `pet-conversation-${petConversationNumber}`;
+  const petConversations = new Map<string, PetLine[]>([[petConversationId, petHistory]]);
+  const conversationTitle = (lines: PetLine[]) =>
+    lines.find((line) => line.kind === "owner")?.text.slice(0, 60) ?? "桌宠对话";
   let pet: PetView = {
     connected: sim !== "fresh" && sim !== "network",
     last: petHistory.at(-1),
+    conversationId: petConversationId,
     history: petHistory,
     cards: petCards,
     // The Herder's guess at the next message (ADR 0084).
@@ -377,14 +384,18 @@ function installFakeBridge(): void {
           ]
         : [],
   };
-  const petLine = (line: Omit<NonNullable<PetView["last"]>, "id" | "at">) => {
+  const petLine = (line: Omit<PetLine, "id" | "at">, conversationId = petConversationId) => {
     petLineId++;
     const next = { ...line, id: petLineId, at: new Date().toISOString() };
-    pet = { ...pet, history: [...pet.history, next].slice(-80) };
+    const history = [...(petConversations.get(conversationId) ?? []), next];
+    petConversations.set(conversationId, history);
+    if (conversationId === petConversationId) pet = { ...pet, history: history.slice(-80) };
     return next;
   };
-  const petSays = (line: Omit<NonNullable<PetView["last"]>, "id" | "at">): void => {
-    pet = { ...pet, last: petLine(line) };
+  const petSays = (line: Omit<PetLine, "id" | "at">, conversationId = petConversationId): void => {
+    const next = petLine(line, conversationId);
+    if (conversationId !== petConversationId) return;
+    pet = { ...pet, last: next };
     emit({ topic: "pet", data: structuredClone(pet) });
   };
   if (petSim === "done") {
@@ -942,17 +953,80 @@ function installFakeBridge(): void {
     cancelDingTalkLogin: clearDingTalk,
     disconnectDingTalk: clearDingTalk,
     pet: () => delay(pet),
-    petSay: (text, paths = []) => {
-      if (!pet.connected)
-        return Promise.reject(new Error("AgentHerd 还没连上飞书，先在 App 里设置好"));
+    petNewConversation: () => {
+      petConversationId = `pet-conversation-${++petConversationNumber}`;
+      petConversations.set(petConversationId, []);
+      const { last: _last, suggestion: _suggestion, ...rest } = pet;
+      pet = {
+        ...rest,
+        conversationId: petConversationId,
+        conversationStartedAt: new Date().toISOString(),
+        history: [],
+      };
+      emit({ topic: "pet", data: structuredClone(pet) });
+      return delay(pet);
+    },
+    petSearchHistory: (query) => {
+      const word = query.trim().toLowerCase();
+      const results = [...petConversations].flatMap(([conversationId, lines]) =>
+        lines.flatMap((line) => {
+          const text = line.text.trim().replace(/\s+/g, " ");
+          const match = text.toLowerCase().indexOf(word);
+          if (!word || match === -1 || line.kind === "task") return [];
+          const from = Math.max(0, match - 36);
+          return [
+            {
+              id: line.id,
+              at: line.at,
+              kind: line.kind,
+              conversationId,
+              title: conversationTitle(lines),
+              preview: `${from > 0 ? "…" : ""}${text.slice(from, from + 120)}${text.length > from + 120 ? "…" : ""}`,
+            },
+          ];
+        }),
+      );
+      return delay(results.sort((a, b) => b.id - a.id).slice(0, 30));
+    },
+    petConversation: (conversationId, aroundId) => {
+      const lines = petConversations.get(conversationId);
+      if (lines === undefined) return Promise.reject(new Error("找不到这段对话"));
+      const index =
+        aroundId === undefined ? lines.length - 1 : lines.findIndex((line) => line.id === aroundId);
+      const from = Math.max(0, index - 15);
+      const to = index + 16;
+      return delay({
+        id: conversationId,
+        title: conversationTitle(lines),
+        lines: lines.slice(from, to),
+        hasEarlier: from > 0,
+        hasLater: to < lines.length,
+      });
+    },
+    petSay: (text, paths = [], quote) => {
+      if (!pet.connected) return Promise.reject(new Error("桌宠对话未就绪"));
+      const quoted =
+        quote === undefined
+          ? undefined
+          : petConversations.get(quote.conversationId)?.find((line) => line.id === quote.id);
+      if (quote !== undefined && quoted === undefined)
+        return Promise.reject(new Error("找不到引用的历史消息"));
+      const conversationId = petConversationId;
       const files = paths.map((p) => `[主人拖来文件「${p.split("/").at(-1)}」：${p}]`);
       const said = [text, ...files].filter((x) => x !== "").join("\n");
       petLine({ kind: "owner", text: said });
       const { suggestion: _gone, ...rest } = pet;
       pet = rest;
       emit({ topic: "pet", data: structuredClone(pet) });
-      setTimeout(() => petSays({ kind: "say", text: `收到：「${said}」。我这就去办。` }), 1200);
       setTimeout(() => {
+        const reply =
+          quoted === undefined
+            ? `收到：「${said}」。我这就去办。`
+            : `收到，我会结合你引用的消息处理「${said}」。`;
+        petSays({ kind: "say", text: reply }, conversationId);
+      }, 1200);
+      setTimeout(() => {
+        if (conversationId !== petConversationId) return;
         pet = { ...pet, suggestion: "好，做完告诉我" };
         emit({ topic: "pet", data: structuredClone(pet) });
       }, 2400);

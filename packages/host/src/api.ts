@@ -705,6 +705,27 @@ export interface PetLine {
   card?: string;
 }
 
+/** A message in an earlier conversation that the owner chose to quote in a new turn. */
+export interface PetConversationQuote {
+  conversationId: string;
+  id: number;
+}
+
+export interface HerderConversationHit extends PetConversationQuote {
+  title: string;
+  at: string;
+  kind: PetLine["kind"];
+  preview: string;
+}
+
+export interface PetConversationView {
+  id: string;
+  title: string;
+  lines: PetLine[];
+  hasEarlier?: boolean;
+  hasLater?: boolean;
+}
+
 /** The views the pet shows as cards, like the chat app (ADR 0072). */
 export type PetCardView = ReportView | ItemView | AskView | TextView;
 
@@ -733,6 +754,9 @@ export interface PetPending {
 export interface PetView {
   /** The chat channel is up, so the owner can talk and press buttons. */
   connected: boolean;
+  /** The current Herder conversation and where its chat timeline starts. */
+  conversationId?: string;
+  conversationStartedAt?: string;
   /** The latest line AgentHerd sent; never the owner's own. */
   last?: PetLine;
   /** Oldest first. */
@@ -1353,7 +1377,10 @@ export interface HostApi {
    * The owner typed this to the pet: it reaches AgentHerd as a chat message. `paths` are files
    * dropped on the pet (ADR 0082): pictures go in as images, the rest as lines with their paths.
    */
-  petSay(text: string, paths?: string[]): Promise<PetView>;
+  petSay(text: string, paths?: string[], quote?: PetConversationQuote): Promise<PetView>;
+  petNewConversation(): Promise<PetView>;
+  petSearchHistory(query: string): HerderConversationHit[];
+  petConversation(conversationId: string, aroundId?: number): PetConversationView;
   /** The owner pressed a button on a card in the pet's bubble. */
   petPress(target: string, action: string): Promise<PetView>;
   /** The owner stopped a task (the pet's task card): its agent stops, the task stays (ADR 0072). */
@@ -1496,6 +1523,9 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "logoutDanjuan",
   "pet",
   "petSay",
+  "petNewConversation",
+  "petSearchHistory",
+  "petConversation",
   "petPress",
   "stopTask",
   "pluginCatalog",

@@ -16,7 +16,7 @@ import {
   streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import { afterEach, describe, expect, it } from "vitest";
-import { Herder } from "../../src/herder.ts";
+import { Herder, SESSION_ID_STATE_KEY } from "../../src/herder.ts";
 
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "agentherd-herder-"));
@@ -251,5 +251,92 @@ describe("E2E-HERDER-CONTEXT (ADR 0045)", () => {
     await second.herd.stop();
     herds = herds.filter((h) => h !== second.herd);
     store.close();
+  });
+});
+
+describe("E2E-HERDER-CONVERSATION", () => {
+  it("archives a finished turn, searches it after restart, and includes only an explicit quote", async () => {
+    const path = join(dir, "conversations.db");
+    const store = Store.open(path);
+    const first = await setup(ONE_TURN, store);
+    const old = store.activeHerderConversation();
+    const oldSession = store.getState(SESSION_ID_STATE_KEY);
+    const oldRequest = "请记下三月续费，核验编号 7819";
+    const summary =
+      "主人让我核验三月续费记录，已确认这次核验的信息并回复主人。原始记录已经整理好，可以留作日后查阅。目前没有新的任务，也没有需要继续跟进的事项。";
+    const received: string[] = [];
+    first.faux.setResponses([
+      fauxAssistantMessage("记下了"),
+      fauxAssistantMessage("这件也已处理"),
+      fauxAssistantMessage(
+        [fauxToolCall("compress", { content: `m00002–m00003 三月续费\n${summary}` })],
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage("旧对话已整理"),
+      (context) => {
+        received.push(JSON.stringify(context.messages));
+        return fauxAssistantMessage("新的对话");
+      },
+    ]);
+    await first.channel.say(`${oldRequest} ${"甲".repeat(6000)}`);
+    await first.herder.idle();
+    await first.channel.say(`另外核验这段 ${"乙".repeat(6000)}`);
+    await first.herder.idle();
+    await first.channel.say("把刚才第一件事折叠起来");
+    const current = await first.herd.startHerderConversation();
+    expect(store.herderConversationTurns(old).at(-1)?.text).toBe("旧对话已整理");
+    expect(store.herder.folds(old)).toMatchObject([{ summary, state: "active" }]);
+    expect(store.herderLog()).toEqual([]);
+    expect(store.herderFolds()).toEqual([]);
+    expect(current).not.toBe(old);
+    const sessionId = store.getState(SESSION_ID_STATE_KEY);
+    expect(sessionId).not.toBe(oldSession);
+    await first.channel.say("现在开始");
+    await first.herder.idle();
+    expect(received[0]).not.toContain("7819");
+    expect(received[0]).not.toContain(summary);
+    await first.herd.stop();
+    herds = herds.filter((herd) => herd !== first.herd);
+    store.close();
+
+    const reopened = Store.open(path);
+    const second = await setup(ONE_TURN, reopened);
+    expect(reopened.activeHerderConversation()).toBe(current);
+    expect(reopened.getState(SESSION_ID_STATE_KEY)).toBe(sessionId);
+    const hit = reopened
+      .searchHerderConversation("续费")
+      .find((match) => match.conversationId === old);
+    expect(hit?.text).toContain("续费");
+    second.faux.setResponses([
+      (context) => {
+        received.push(JSON.stringify(context.messages));
+        return fauxAssistantMessage("重启成功");
+      },
+      (context) => {
+        received.push(JSON.stringify(context.messages));
+        return fauxAssistantMessage("看到了引用");
+      },
+    ]);
+    await second.channel.say("重启之后继续");
+    await second.herder.idle();
+    second.herder.ownerMessage("复核一下这个编号", [], false, oldRequest);
+    await second.herder.idle();
+    expect(received[1]).toContain("现在开始");
+    expect(received[1]).not.toContain("7819");
+    expect(received[1]).not.toContain(summary);
+    expect(received[2]).toContain("Quoted conversation excerpt");
+    expect(received[2]).toContain(oldRequest);
+    expect(received[2]).not.toContain("旧对话已整理");
+    expect(reopened.herderConversationTurns(current).map((turn) => turn.text)).toEqual([
+      "现在开始",
+      "新的对话",
+      "重启之后继续",
+      "重启成功",
+      "复核一下这个编号",
+      "看到了引用",
+    ]);
+    await second.herd.stop();
+    herds = herds.filter((herd) => herd !== second.herd);
+    reopened.close();
   });
 });

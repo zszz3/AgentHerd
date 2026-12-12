@@ -121,6 +121,10 @@ Rules:
 
 ## 5. Storage
 
+The pet can start a new conversation (`petNewConversation`), search earlier messages
+(`petSearchHistory`) and read a conversation around a search hit (`petConversation`).
+See [ADR 0120](../adr/0120-new-herder-conversations-keep-history.md).
+
 All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 
 | Path | Content |

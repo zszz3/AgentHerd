@@ -234,6 +234,13 @@ export class Herd {
     return this.herder;
   }
 
+  async startHerderConversation(): Promise<string> {
+    if (this.herder?.startConversation === undefined) {
+      throw new Error("The Herder is unavailable. Start it before opening a new conversation.");
+    }
+    return this.herder.startConversation();
+  }
+
   async setHerder(factory: HerderFactory | undefined): Promise<void> {
     const old = this.herder;
     this.herder = undefined;
@@ -389,6 +396,7 @@ export class Herd {
       setState: (key, value) => this.store.setState(key, value),
       herderLog: () => this.store.herderLog(),
       writeHerderLog: (from, messages) => this.store.writeHerderLog(from, messages),
+      startHerderConversation: (sessionId) => this.store.startHerderConversation(sessionId),
       herderFolds: () => this.store.herderFolds(),
       saveHerderContext: (key, state, folds) => this.store.saveHerderContext(key, state, folds),
       recordPrompt: (prompt) => this.store.putHerderPrompt(prompt),

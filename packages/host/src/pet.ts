@@ -27,6 +27,8 @@ import type { PetCard, PetCardView, PetLine, PetPending } from "./api.ts";
 export const PET_TEXT_MAX = 600;
 /** Lines of the conversation the expanded pet shows; older ones are in the chat app. */
 export const PET_HISTORY_MAX = 80;
+/** A page of full saved messages in the archive. */
+export const PET_ARCHIVE_PAGE_SIZE = 30;
 /** Longest text of one line in the conversation. */
 export const PET_HISTORY_TEXT_MAX = 1500;
 /** Cards the expanded pet shows, the newest. */
@@ -206,13 +208,14 @@ function task(label: string | undefined): { task?: string } {
 export function historyOf(
   turns: readonly HerderTurn[],
   titleOf: (taskId: string) => string | undefined,
+  textLimit = PET_HISTORY_TEXT_MAX,
 ): PetLine[] {
   const lines: PetLine[] = [];
   for (const turn of turns) {
     // Older replies may still begin with a ref tag the model wrote itself (ADR 0045).
     const said = turn.role === "herder" || turn.role === "ask";
     const words = said ? withoutContextMarks(turn.text) : turn.text;
-    const text = cut(words, maxFor(words, PET_HISTORY_TEXT_MAX));
+    const text = cut(words, maxFor(words, textLimit));
     if (text === "") continue;
     // A "say nothing" reply that slipped through as 「[安静]」 is not shown (ADR 0099).
     if (turn.role === "herder" && quietReply(text)) continue;
@@ -295,13 +298,15 @@ export function petConversation(
   stored: readonly OwnerCard[],
   titleOf: (taskId: string) => string | undefined,
   isOpen: (ref: string) => boolean,
+  conversationStartedAt = "",
 ): { history: PetLine[]; cards: PetCard[] } {
   // A full window of lines starts somewhere in the past: older cards would stand alone.
   const from = turns.length >= PET_HISTORY_MAX ? (turns[0]?.at ?? "") : "";
   const kept = stored.filter(
-    (c): c is OwnerCard & { view: PetCardView } => c.at >= from && isCardView(c.view),
+    (c): c is OwnerCard & { view: PetCardView } =>
+      (c.at >= from || isOpen(c.ref)) && isCardView(c.view),
   );
-  const views = kept.map((c) => c.view);
+  const views = kept.filter((c) => c.at >= conversationStartedAt).map((c) => c.view);
   return {
     history: historyOf(
       turns.filter((t) => !shownAsCard(t, views)),
@@ -399,6 +404,7 @@ export class PetFeed {
   async say(
     text: string,
     dropped: { images?: InboundImage[]; lines?: string[] } = {},
+    historyQuote?: string,
   ): Promise<void> {
     const images = dropped.images ?? [];
     const t = [text.trim(), ...(dropped.lines ?? [])].filter((x) => x !== "").join("\n");
@@ -410,12 +416,15 @@ export class PetFeed {
       const pictures = images.length === 0 ? "" : ` 🖼️×${images.length}`;
       this.hold(this.inner, [this.opts.echo(`${t}${pictures}`.trim())]);
     }
-    await sink({
-      kind: "message",
+    // Local metadata travels only to the Herd. Never echo the quoted text to chat.
+    const message = {
+      kind: "message" as const,
+      ...(historyQuote === undefined ? {} : { historyQuote }),
       text: t,
       from: ownerId,
       ...(images.length === 0 ? {} : { images }),
-    });
+    };
+    await sink(message);
   }
 
   private hold(channel: Channel, lines: string[], first = false): void {

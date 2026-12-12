@@ -172,6 +172,8 @@ const TASKS_ALONE_MS = 24 * 60 * 60_000;
  * owner, and a card for every task started over the same time, where it started.
  */
 export function conversationOf(view: PetView, tasks: readonly Task[], now = Date.now()): Entry[] {
+  const started = Date.parse(view.conversationStartedAt ?? "");
+  const inConversation = (at: string) => Number.isNaN(started) || Date.parse(at) >= started;
   const entries: Entry[] = view.history.map((line) => ({
     kind: "line",
     key: `h${line.id}`,
@@ -179,9 +181,9 @@ export function conversationOf(view: PetView, tasks: readonly Task[], now = Date
     line,
   }));
   // An older host sends no cards.
-  const cards = view.cards ?? [];
+  const cards = (view.cards ?? []).filter((card) => inConversation(card.at));
   for (const card of cards) entries.push({ kind: "card", key: `c${card.ref}`, at: card.at, card });
-  const last = view.last;
+  const last = view.last !== undefined && inConversation(view.last.at) ? view.last : undefined;
   const shownAsCard = last?.card !== undefined && cards.some((c) => c.ref === last.card);
   const trailing = shownAsCard ? undefined : trailingLine(view.history, last);
   if (trailing !== undefined) {
@@ -190,7 +192,7 @@ export function conversationOf(view: PetView, tasks: readonly Task[], now = Date
   const times = entries.map((e) => Date.parse(e.at)).filter((t) => !Number.isNaN(t));
   const from = times.length === 0 ? now - TASKS_ALONE_MS : Math.min(...times);
   for (const task of tasks) {
-    if (Date.parse(task.startedAt) >= from) {
+    if (Date.parse(task.startedAt) >= from && inConversation(task.startedAt)) {
       entries.push({ kind: "task", key: `t${task.id}`, at: task.startedAt, task });
     }
   }
@@ -198,6 +200,11 @@ export function conversationOf(view: PetView, tasks: readonly Task[], now = Date
     .map((e, i) => ({ e, i, t: Date.parse(e.at) || 0 }))
     .sort((a, b) => a.t - b.t || a.i - b.i)
     .map(({ e }) => e);
+}
+
+export function petErrorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
 }
 
 /** The words on a task card for each stage. */

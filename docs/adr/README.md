@@ -4,6 +4,7 @@ Format and rules: [ADR 0001](0001-record-architecture-decisions.md).
 
 | ADR | Title | Status |
 | --- | --- | --- |
+| [0120](0120-new-herder-conversations-keep-history.md) | Start a fresh Herder conversation, find earlier messages and quote one in a new turn | Accepted |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](0002-english-docs-chinese-readme.md) | English docs with a Chinese README mirror | Accepted |
 | [0003](0003-herder-on-pi-agent-core.md) | Build the Herder on Pi agent core | Accepted |

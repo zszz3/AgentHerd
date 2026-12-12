@@ -137,6 +137,40 @@ describe("Herder", () => {
     expect(rec.said).toEqual(["好的，用 app"]);
   });
 
+  it("does not borrow the active conversation's instructions for an archived question", async () => {
+    const { herder, rec, faux } = setup({
+      models: [{ ref: "site/default", agents: ["mock"] }],
+    });
+    const ownerText = "修复另一个项目";
+    const results: string[] = [];
+    faux.setResponses([
+      fauxAssistantMessage("这是当前话题"),
+      fauxAssistantMessage(
+        [
+          fauxToolCall("session_start", {
+            name: "修复",
+            project: tmpdir(),
+            profile: "mock",
+            ownerText,
+          }),
+        ],
+        { stopReason: "toolUse" },
+      ),
+      (context) => {
+        results.push(JSON.stringify(context.messages.at(-1)?.content));
+        return fauxAssistantMessage("需要你再说明一下");
+      },
+    ]);
+
+    herder.ownerMessage(`在 ${tmpdir()} ${ownerText}`);
+    await herder.idle();
+    herder.ownerAnswer("旧问题怎么选？", "第一个", "old-question", true);
+    await herder.idle();
+
+    expect(results[0]).toContain("ownerText must be the owner's words");
+    expect(rec.started).toEqual([]);
+  });
+
   it("carries the original ZCode request once across its matching directory answer", async () => {
     const { herder, rec, faux } = setup({
       profiles: [{ id: "zcode", name: "ZCode", ownModels: true }],
@@ -476,6 +510,28 @@ describe("Herder", () => {
     again.ownerMessage("几条了？");
     await again.idle();
     expect(rec.said.at(-1)).toBe("前面有 30 条");
+  });
+
+  it("keeps a retryable turn and rejects a new conversation queued behind it", async () => {
+    const { host, rec } = fakeHost();
+    let started = 0;
+    host.startHerderConversation = () => `new-${++started}`;
+    const { herder, faux } = setup({}, { host, retryDelaysMs: [] });
+    faux.setResponses([
+      fauxAssistantMessage("", { stopReason: "error", errorMessage: "Connection error." }),
+      fauxAssistantMessage("已继续"),
+    ]);
+
+    herder.ownerMessage("帮我看续费详情");
+    await expect(herder.startConversation()).rejects.toThrow("waiting to retry");
+    expect(started).toBe(0);
+    expect(rec.state.get(PENDING_STATE_KEY)).toMatchObject([{ text: "帮我看续费详情" }]);
+
+    herder.retry();
+    await herder.idle();
+    expect(rec.said).toEqual(["已继续"]);
+    expect(rec.state.get(PENDING_STATE_KEY)).toEqual([]);
+    await herder.stop();
   });
 });
 

@@ -340,7 +340,7 @@ function estimate(view: readonly CoreMessage[]): number {
   return total;
 }
 
-/** The owner's own words in a Herder prompt: without the time line, events or recalled memory. */
+/** The owner's words, excluding labeled reference blocks such as conversation quotes. */
 function ownerWords(text: string): string {
   const at = text.indexOf(OWNER_LABEL);
   const rest =
