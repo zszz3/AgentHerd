@@ -464,6 +464,23 @@ describe("cards and tasks in the conversation (ADR 0072)", () => {
     expect(conversationOf(view, tasks, now).map((e) => e.key)).toEqual(["tnew"]);
   });
 
+  it("keeps earlier cards, task starts and notices out of the new chat timeline", () => {
+    const view: PetView = {
+      connected: true,
+      conversationId: "new",
+      conversationStartedAt: at(22),
+      pending: [],
+      history: [],
+      cards: [report],
+      last: { id: 9, at: at(21), kind: "task", text: "旧对话的消息" },
+    };
+    const tasks = [task("old", 18, "working"), task("new", 24, "working")];
+    expect(conversationOf(view, tasks, Date.parse(at(25))).map((entry) => entry.key)).toEqual([
+      "tnew",
+    ]);
+    expect(cardGroups(view.cards).recent).toEqual([report]);
+  });
+
   it("tells how long a task runs and whether it can be stopped", () => {
     const running = task("a", 0, "working");
     expect(canStop(running)).toBe(true);

@@ -532,6 +532,65 @@ describe("Host", () => {
     );
   }, 20_000);
 
+  it("keeps earlier pet conversations searchable and sends a selected message as a quote", async () => {
+    const t = makeHost(true);
+    await t.host.start();
+    const path = socketPath(t.home);
+    const server = await serveApi(t.host, path);
+    cleanups.unshift(() => server.close());
+    const client = await connectHost(path);
+    cleanups.unshift(async () => client.close());
+    const herd = (t.host as unknown as { herd: Herd }).herd;
+    const ownerMessage = vi.fn();
+    let port: HerderHost | undefined;
+    await herd.setHerder((h) => {
+      port = h;
+      return {
+        ownerMessage,
+        ownerAnswer: () => {},
+        event: () => {},
+        startConversation: async () => herd.store.startHerderConversation(),
+        stop: async () => {},
+      };
+    });
+    const { conversationId } = await client.host.pet();
+    if (conversationId === undefined) throw new Error("Expected the first conversation");
+    herd.store.addHerderTurn("owner", "订阅续费记录");
+    const longReply = `${"前文".repeat(800)}下周再确认`;
+    herd.store.addHerderTurn("herder", longReply);
+    await port?.ask("旧对话的待确认项", ["继续"]);
+
+    const next = await client.host.petNewConversation();
+    expect(next.conversationId).not.toBe(conversationId);
+    expect(next.history).toEqual([]);
+    expect(next.pending).toMatchObject([{ title: "旧对话的待确认项" }]);
+    expect(t.events).toContainEqual({ topic: "pet", data: next });
+
+    const hits = await client.host.petSearchHistory("续费");
+    expect(hits).toMatchObject([{ conversationId, kind: "owner", preview: "订阅续费记录" }]);
+    const hit = hits[0];
+    if (hit === undefined || next.conversationId === undefined)
+      throw new Error("Expected a history hit and a new conversation");
+    expect((await client.host.petConversation(conversationId, hit.id)).lines).toMatchObject([
+      { id: hit.id, text: "订阅续费记录" },
+      { text: longReply },
+    ]);
+    await client.host.petSay("按这条记录继续", [], { conversationId, id: hit.id });
+    expect(ownerMessage).toHaveBeenCalledWith(
+      "按这条记录继续",
+      [],
+      false,
+      expect.stringContaining("订阅续费记录"),
+    );
+    await expect(
+      client.host.petSay("继续", [], { conversationId: next.conversationId, id: hit.id }),
+    ).rejects.toThrow("找不到可引用的对话消息");
+    expect(ownerMessage).toHaveBeenCalledTimes(1);
+    const ordinary = await client.host.petSay("普通消息", [], undefined);
+    expect(ownerMessage).toHaveBeenLastCalledWith("普通消息");
+    expect(ordinary.pending).toMatchObject([{ title: "旧对话的待确认项" }]);
+  });
+
   it("timers and GitHub work live in the 信箱; a timer shows when it runs next (ADR 0100)", async () => {
     const off = makeHost(false);
     await off.host.start();

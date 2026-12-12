@@ -496,6 +496,153 @@ describe("Store (herder_turns)", () => {
     expect(store.searchHerderTurns("好")).toEqual([]);
     store.close();
   });
+
+  it("keeps searchable history and old context rows across a new conversation and a restart", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agentherd-conversations-"));
+    const path = join(dir, "herd.db");
+    const store = Store.open(path);
+    const original = store.activeHerderConversation();
+    const oldMessage = { role: "user", content: "需要续费" };
+    const newMessage = { role: "user", content: "看看今天的日程" };
+    const fold = {
+      blockId: "b1",
+      level: 1,
+      state: "active",
+      by: "herder",
+      summary: "原对话摘要",
+      startSeq: 0,
+      endSeq: 0,
+      messages: 1,
+      tokensBefore: 10,
+      tokensAfter: 5,
+      createdAt: NOW,
+      updatedAt: NOW,
+      block: {},
+    } as const;
+    store.addHerderTurn("owner", "需要续费");
+    store.addHerderTurn("herder", "你可以下周续费");
+    store.addHerderTurn("owner", "知道了");
+    store.writeHerderLog(0, [oldMessage]);
+    store.saveHerderContext("herder.context", { refs: 1 }, [fold]);
+    store.setState("herder.sessionId", "old-cache");
+    store.setState("herder.pending", { retained: true });
+    store.addHerderRequest({
+      at: NOW,
+      model: "test",
+      input: 10,
+      output: 5,
+      cacheRead: 0,
+      cacheWrite: 0,
+      tokens: 10,
+    });
+    store.addHerderEvent("fold", { blockId: "b1" });
+    const prompt = { hash: "one", system: "System", tools: [], tokens: 2 };
+    store.putHerderPrompt(prompt);
+    const originalVersion = store.herder.version();
+
+    const next = store.startHerderConversation("new-cache");
+    expect(next).not.toBe(original);
+    expect(store.herder.version()).not.toBe(originalVersion);
+    expect(store.getState("herder.context")).toBeUndefined();
+    expect(store.getState("herder.sessionId")).toBe("new-cache");
+    expect(store.getState("herder.pending")).toEqual({ retained: true });
+    expect(store.herderLog()).toEqual([]);
+    expect(store.herderFolds()).toEqual([]);
+    expect(store.herderRequests("")).toEqual([]);
+    expect(store.herderEvents("")).toEqual([]);
+    expect(store.herder.prompt()).toBeUndefined();
+    expect(store.herder.requestDays().total.requests).toBe(1);
+    store.addHerderTurn("owner", newMessage.content);
+    store.writeHerderLog(0, [newMessage]);
+    store.saveHerderContext("herder.context", { refs: 2 }, [{ ...fold, summary: "新的摘要" }]);
+    store.putHerderPrompt(prompt);
+    expect(store.herder.prompt()?.hash).toBe(prompt.hash);
+    store.close();
+
+    const reopened = Store.open(path);
+    expect(reopened.activeHerderConversation()).toBe(next);
+    expect(reopened.herderLog()).toEqual([newMessage]);
+    expect(reopened.herder.log(original)).toEqual([oldMessage]);
+    expect(reopened.herder.folds(original)).toEqual([fold]);
+    expect(reopened.herderFolds()[0]?.summary).toBe("新的摘要");
+    expect(reopened.herderConversationTitle(original)).toBe("需要续费");
+    expect(reopened.herderConversationTurns(next).map((t) => t.text)).toEqual([newMessage.content]);
+    expect(reopened.herderTurns().map((t) => t.text)).toEqual([
+      "需要续费",
+      "你可以下周续费",
+      "知道了",
+      newMessage.content,
+    ]);
+    const results = reopened.searchHerderConversation("续费");
+    expect(results.map((hit) => [hit.conversationId, hit.text])).toEqual([
+      [original, "你可以下周续费"],
+      [original, "需要续费"],
+    ]);
+    const hit = results[0];
+    if (hit === undefined) throw new Error("Missing history search result");
+    expect(reopened.searchHerderConversation("下周续费")[0]?.id).toBe(hit.id);
+    expect(reopened.herderConversationWindow(original, hit.id).map((t) => t.text)).toEqual([
+      "需要续费",
+      "你可以下周续费",
+      "知道了",
+    ]);
+    expect(reopened.herderConversationTurns(original, hit.id).map((t) => t.text)).toEqual([
+      "需要续费",
+    ]);
+    expect(reopened.herderConversationTurn(next, hit.id)).toBeUndefined();
+    expect(reopened.herderConversationTurn(original, hit.id)?.text).toBe(hit.text);
+    reopened.close();
+  });
+
+  it("places existing version-22 rows in the first conversation", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agentherd-conversations-"));
+    const path = join(dir, "herd.db");
+    const store = Store.open(path);
+    const message = { role: "user", content: "保留旧消息" };
+    store.addHerderTurn("owner", message.content);
+    store.writeHerderLog(0, [message]);
+    store.setState("herder.context", { old: "context" });
+    store.setState("herder.sessionId", "old-cache");
+    store.putHerderPrompt({ hash: "one", system: "System", tools: [], tokens: 2 });
+    store.close();
+
+    const raw = new DatabaseSync(path);
+    // Drop the columns first introduced in 23. The older tables key messages just by seq.
+    for (const table of ["herder_messages", "herder_rounds", "herder_folds"]) {
+      const columns = raw
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .map((column) => String(column.name))
+        .filter((name) => name !== "conversation_id")
+        .join(", ");
+      raw.exec(`ALTER TABLE ${table} RENAME TO ${table}_new;
+        CREATE TABLE ${table} AS SELECT ${columns} FROM ${table}_new;
+        DROP TABLE ${table}_new;`);
+    }
+    raw.exec(`DROP INDEX herder_turns_conversation;
+      DROP INDEX herder_turns_conversation_owner;
+      DROP INDEX herder_requests_conversation;
+      DROP INDEX herder_events_conversation;
+      ALTER TABLE herder_turns DROP COLUMN conversation_id;
+      ALTER TABLE herder_requests DROP COLUMN conversation_id;
+      ALTER TABLE herder_events DROP COLUMN conversation_id;
+      DROP TABLE herder_conversations;
+      UPDATE schema_version SET version = 22;`);
+    raw.close();
+
+    const migrated = Store.open(path);
+    const first = migrated.activeHerderConversation();
+    expect(migrated.herderLog()).toEqual([message]);
+    expect(migrated.herderConversationTurns(first)[0]?.text).toBe(message.content);
+    expect(migrated.herder.prompt()?.hash).toBe("one");
+    expect(migrated.getState("herder.context")).toEqual({ old: "context" });
+    expect(migrated.getState("herder.sessionId")).toBe("old-cache");
+    migrated.startHerderConversation();
+    expect(migrated.getState("herder.sessionId")).toBeUndefined();
+    expect(migrated.searchHerderConversation("旧消息")[0]?.conversationId).toBe(first);
+    expect(migrated.herderLog()).toEqual([]);
+    migrated.close();
+  });
 });
 
 describe("Store (owner_cards, ADR 0072)", () => {

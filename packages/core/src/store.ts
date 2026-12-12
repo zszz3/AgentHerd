@@ -34,9 +34,11 @@ import {
   toStoredItem,
 } from "./store-rows.ts";
 import {
+  FIRST_HERDER_CONVERSATION,
+  HERDER_CONVERSATIONS_TABLE_SQL,
   HERDER_LOG_TABLE_SQL,
   HERDER_REQUESTS_V16_SQL,
-  HERDER_TABLES_SQL,
+  HERDER_TURNS_CONVERSATION_INDEX_SQL,
   HERDER_TURNS_TABLE_SQL,
   INTAKE_WATCHES_TABLE_SQL,
   LATEST_SCHEMA_VERSION,
@@ -397,8 +399,124 @@ export class Store {
   addHerderTurn(role: HerderTurnRole, text: string, taskId?: string): void {
     const cut = headTail(text, TRANSCRIPT_MAX_CHARS, "the rest was not kept");
     this.db
-      .prepare("INSERT INTO herder_turns(at, role, text, task_id) VALUES (?, ?, ?, ?)")
-      .run(new Date().toISOString(), role, redact(cut, this.secrets), taskId ?? null);
+      .prepare(
+        "INSERT INTO herder_turns(at, role, text, task_id, conversation_id) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(
+        new Date().toISOString(),
+        role,
+        redact(cut, this.secrets),
+        taskId ?? null,
+        this.activeHerderConversation(),
+      );
+  }
+
+  activeHerderConversation(): string {
+    return this.herder.activeConversation();
+  }
+
+  /** Starts a new conversation after the Herder finishes its current turn. */
+  startHerderConversation(sessionId?: string): string {
+    const id = crypto.randomUUID();
+    this.transaction(() => {
+      this.db
+        .prepare("INSERT INTO herder_conversations(id, started_at) VALUES (?, ?)")
+        .run(id, new Date().toISOString());
+      this.deleteState("herder.context");
+      if (sessionId === undefined) {
+        this.deleteState("herder.sessionId");
+      } else {
+        this.setState("herder.sessionId", sessionId);
+      }
+    });
+    return id;
+  }
+
+  /** The first conversation includes timeline items from before conversations were separate. */
+  herderConversationStartedAt(conversationId: string): string | undefined {
+    const row = this.db
+      .prepare("SELECT started_at FROM herder_conversations WHERE id = ?")
+      .get(conversationId);
+    if (row === undefined) return undefined;
+    return conversationId === FIRST_HERDER_CONVERSATION ? "" : String(row.started_at);
+  }
+
+  /** The first owner message titles the conversation; an empty conversation has no title. */
+  herderConversationTitle(conversationId: string): string | undefined {
+    const row = this.db
+      .prepare(`SELECT (
+      SELECT text FROM herder_turns WHERE conversation_id = c.id AND role = 'owner' ORDER BY id LIMIT 1
+    ) AS text FROM herder_conversations c WHERE c.id = ?`)
+      .get(conversationId);
+    if (row === undefined) return undefined;
+    return typeof row.text === "string" ? row.text.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+  }
+
+  /** A conversation's latest page, with `beforeId` excluded, oldest first. */
+  herderConversationTurns(conversationId: string, beforeId?: number, limit = 100): HerderTurn[] {
+    const where = beforeId === undefined ? "" : " AND id < ?";
+    const args = beforeId === undefined ? [conversationId] : [conversationId, beforeId];
+    return this.db
+      .prepare(`SELECT id, at, role, text, task_id FROM herder_turns
+      WHERE conversation_id = ?${where} ORDER BY id DESC LIMIT ?`)
+      .all(...args, Math.min(200, Math.max(0, Math.trunc(limit))))
+      .reverse()
+      .map(toHerderTurn);
+  }
+
+  /** A window around a search hit in its original conversation, oldest first. */
+  herderConversationWindow(conversationId: string, aroundId: number, limit = 100): HerderTurn[] {
+    const size = Math.min(200, Math.max(0, Math.trunc(limit)));
+    const after = this.db.prepare(`SELECT id, at, role, text, task_id FROM herder_turns
+      WHERE conversation_id = ? AND id >= ? ORDER BY id LIMIT ?`);
+    const newer = after.all(conversationId, aroundId, Math.ceil(size / 2));
+    if (newer[0]?.id !== aroundId) return [];
+    const older = this.herderConversationTurns(conversationId, aroundId, size - newer.length);
+    const right =
+      older.length + newer.length < size
+        ? after.all(conversationId, aroundId, size - older.length)
+        : newer;
+    return [...older, ...right.map(toHerderTurn)];
+  }
+
+  herderConversationTurn(conversationId: string, id: number): HerderTurn | undefined {
+    const row = this.db
+      .prepare(`SELECT id, at, role, text, task_id FROM herder_turns
+      WHERE conversation_id = ? AND id = ?`)
+      .get(conversationId, id);
+    return row === undefined ? undefined : toHerderTurn(row);
+  }
+
+  /** Searches owner-visible lines across conversations without loading the model history. */
+  searchHerderConversation(query: string, limit = 20): HerderConversationHit[] {
+    const term = query.trim().slice(0, 200);
+    if (term === "") return [];
+    const size = Math.min(100, Math.max(0, Math.trunc(limit)));
+    const match = ftsQuery(term);
+    // Trigram FTS needs three characters. Short searches still find exact substrings.
+    const rows =
+      match === ""
+        ? this.db
+            .prepare(`SELECT id, at, role, conversation_id,
+          substr(text, max(1, instr(lower(text), lower(?)) - 60), 250) AS text
+          FROM herder_turns WHERE instr(lower(text), lower(?)) > 0 ORDER BY id DESC LIMIT ?`)
+            .all(term, term, size)
+        : this.db
+            .prepare(`SELECT t.id, t.at, t.role, t.conversation_id,
+          snippet(herder_turns_fts, 0, '', '', ' … ', 36) AS text
+          FROM herder_turns_fts JOIN herder_turns t ON t.id = herder_turns_fts.rowid
+          WHERE herder_turns_fts MATCH ? ORDER BY bm25(herder_turns_fts), t.id DESC LIMIT ?`)
+            .all(match, size);
+    const titles = new Map<string, string>();
+    return rows.map((row) => {
+      const conversationId = String(row.conversation_id);
+      let title = titles.get(conversationId);
+      if (title === undefined) {
+        title = this.herderConversationTitle(conversationId) ?? "";
+        titles.set(conversationId, title);
+      }
+      return { ...toHerderTurn(row), conversationId, title };
+    });
   }
 
   /**
@@ -443,12 +561,12 @@ export class Store {
     this.herder.addRequest(r);
   }
 
-  /** Requests since `since` (an ISO time), oldest first, at most `limit` of the newest. */
+  /** The active conversation's requests, oldest first, at most `limit` of the newest. */
   herderRequests(since: string, limit = HERDER_REQUESTS_READ_MAX): HerderRequestRecord[] {
     return this.herder.requests(since, limit);
   }
 
-  /** Every fold of the Herder's conversation ever kept, in the order they were made (ADR 0095). */
+  /** Folds of the active conversation, in the order they were made. */
   herderFolds(): HerderFoldRecord[] {
     return this.herder.folds();
   }
@@ -636,7 +754,7 @@ export class Store {
     this.stmtDeleteState.run(key);
   }
 
-  /** The Herder's whole conversation, oldest first (ADR 0045, 0095). */
+  /** The Herder's active conversation as the model saw it, oldest first. */
   herderLog(): unknown[] {
     return this.herder.log();
   }
@@ -761,10 +879,6 @@ export class Store {
         this.db.exec(HERDER_REQUESTS_V16_SQL);
         this.db.prepare("UPDATE schema_version SET version = ?").run(16);
       }
-      if (version < 17) {
-        new HerderStore(this.db).migrate(HERDER_TABLES_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(17);
-      }
       if (version < 18) {
         this.db.exec(MAILBOX_TABLES_SQL);
         this.db.prepare("UPDATE schema_version SET version = ?").run(18);
@@ -797,6 +911,21 @@ export class Store {
         // The profile card keeps three fields; the four it dropped are deleted (ADR 0118).
         deleteDroppedProfileFields(this.db);
         this.db.prepare("UPDATE schema_version SET version = ?").run(22);
+      }
+      if (version < 23) {
+        // The surrounding migration transaction keeps the table copies and version change together.
+        this.db.exec(HERDER_CONVERSATIONS_TABLE_SQL);
+        const turns = this.db.prepare("PRAGMA table_info(herder_turns)").all();
+        if (!turns.some((column) => column.name === "conversation_id")) {
+          this.db.exec(
+            `ALTER TABLE herder_turns ADD COLUMN conversation_id TEXT NOT NULL DEFAULT '${FIRST_HERDER_CONVERSATION}'`,
+          );
+        }
+        this.db.exec(HERDER_TURNS_CONVERSATION_INDEX_SQL);
+        const herder = new HerderStore(this.db);
+        if (version < 17) herder.migrateLegacyLog();
+        else herder.migrateConversations();
+        this.db.prepare("UPDATE schema_version SET version = ?").run(23);
       }
     }
   }
@@ -927,6 +1056,15 @@ export interface HerderTurn {
   role: HerderTurnRole;
   text: string;
   taskId?: string;
+}
+
+export interface HerderConversationHit {
+  conversationId: string;
+  title: string;
+  id: number;
+  at: string;
+  role: HerderTurnRole;
+  text: string;
 }
 
 function toHerderTurn(r: Record<string, unknown>): HerderTurn {

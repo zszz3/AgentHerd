@@ -97,6 +97,7 @@ import type {
   HerderContextSame,
   HerderContextTextTarget,
   HerderContextView,
+  HerderConversationHit,
   HerderMessageView,
   HostApi,
   HostEvent,
@@ -119,6 +120,8 @@ import type {
   ModelTiersView,
   OutsideActionView,
   OwnerProfile,
+  PetConversationQuote,
+  PetConversationView,
   PetFigure,
   PetOnTop,
   PetSettings,
@@ -189,7 +192,14 @@ import { Lark } from "./lark.ts";
 import { mailboxCheck, type ScriptRun } from "./mailbox-sources.ts";
 import { mcpServerFor } from "./mcp-socket.ts";
 import { LoginRun } from "./model-logins.ts";
-import { PET_CARDS_MAX, PET_HISTORY_MAX, PetFeed, petConversation } from "./pet.ts";
+import {
+  historyOf,
+  PET_ARCHIVE_PAGE_SIZE,
+  PET_CARDS_MAX,
+  PET_HISTORY_MAX,
+  PetFeed,
+  petConversation,
+} from "./pet.ts";
 import { droppedFiles } from "./pet-drop.ts";
 import type { McpClient } from "./plugin-mcp.ts";
 import { PluginStore, type RunningServer } from "./plugins.ts";
@@ -1535,8 +1545,12 @@ export class Host implements HostApi {
   }
 
   pet(): PetView {
-    const last = this.petFeed.last;
-    const conversation = this.petConversation();
+    const conversation = this.petTimeline();
+    const latest = this.petFeed.last;
+    const last =
+      latest !== undefined && latest.at >= (conversation.conversationStartedAt ?? "")
+        ? latest
+        : undefined;
     const guess = this.petSuggestion;
     // A card that came after it waits for the owner: answering it comes first.
     const suggestion =
@@ -1556,21 +1570,98 @@ export class Host implements HostApi {
    * The Herder's conversation and the cards sent to the owner, as herd.db keeps them: they reach
    * back past restarts (ADR 0072).
    */
-  private petConversation(): Pick<PetView, "history" | "cards"> {
+  private petTimeline(): Pick<
+    PetView,
+    "history" | "cards" | "conversationId" | "conversationStartedAt"
+  > {
     const store = this.herd?.store;
     if (store === undefined) return { history: [], cards: [] };
-    return petConversation(
-      store.herderTurns(PET_HISTORY_MAX),
-      store.ownerCards(PET_CARDS_MAX),
-      (id) => store.task(id)?.task.title,
-      (ref) => this.petFeed.isOpen(ref),
-    );
+    const conversationId = store.activeHerderConversation();
+    const conversationStartedAt = store.herderConversationStartedAt(conversationId);
+    return {
+      conversationId,
+      ...(conversationStartedAt ? { conversationStartedAt } : {}),
+      ...petConversation(
+        store.herderConversationTurns(conversationId, undefined, PET_HISTORY_MAX),
+        store.ownerCards(PET_CARDS_MAX),
+        (id) => store.task(id)?.task.title,
+        (ref) => this.petFeed.isOpen(ref),
+        conversationStartedAt,
+      ),
+    };
   }
 
-  async petSay(text: string, paths: string[] = []): Promise<PetView> {
+  async petSay(text: string, paths: string[] = [], quote?: PetConversationQuote): Promise<PetView> {
     const locale = this.config().locale ?? DEFAULT_LOCALE;
-    await this.petFeed.say(text, droppedFiles(paths, locale));
+    let historyQuote: string | undefined;
+    if (quote !== undefined && quote !== null) {
+      if (typeof quote.conversationId !== "string" || !Number.isSafeInteger(quote.id)) {
+        throw new Error("找不到可引用的对话消息");
+      }
+      const turn = this.herd?.store.herderConversationTurn(quote.conversationId, quote.id);
+      const line = turn === undefined ? undefined : historyOf([turn], () => undefined, 2400)[0];
+      if (
+        turn === undefined ||
+        line === undefined ||
+        (line.kind !== "owner" && line.kind !== "say")
+      ) {
+        throw new Error("找不到可引用的对话消息");
+      }
+      const excerpt = line.text.length > 2400 ? `${line.text.slice(0, 2400)}…` : line.text;
+      historyQuote = `${line.at} (${turn.role})\n${excerpt}`;
+    }
+    await this.petFeed.say(text, droppedFiles(paths ?? [], locale), historyQuote);
     return this.pet();
+  }
+
+  async petNewConversation(): Promise<PetView> {
+    const herd = this.herd;
+    if (herd === undefined) throw new Error("AgentHerd 还没启动");
+    await herd.startHerderConversation();
+    const view = this.pet();
+    this.emit({ topic: "pet", data: view });
+    return view;
+  }
+
+  petSearchHistory(query: string): HerderConversationHit[] {
+    const store = this.herd?.store;
+    if (store === undefined || query.trim() === "") return [];
+    return store.searchHerderConversation(query.slice(0, 160), 40).flatMap((hit) => {
+      const line = historyOf([hit], () => undefined)[0];
+      if (line === undefined) return [];
+      return [
+        {
+          conversationId: hit.conversationId,
+          id: hit.id,
+          title: hit.title,
+          at: hit.at,
+          kind: line.kind,
+          preview: line.text,
+        },
+      ];
+    });
+  }
+
+  petConversation(conversationId: string, aroundId?: number): PetConversationView {
+    const store = this.herd?.store;
+    const title = store?.herderConversationTitle(conversationId);
+    if (store === undefined || title === undefined) throw new Error("找不到这段对话");
+    const last = store.herderConversationTurns(conversationId, undefined, 1)[0];
+    const turns =
+      aroundId === undefined || aroundId === null
+        ? store.herderConversationTurns(conversationId, undefined, PET_ARCHIVE_PAGE_SIZE)
+        : store.herderConversationWindow(conversationId, aroundId, PET_ARCHIVE_PAGE_SIZE);
+    const first = turns[0];
+    const end = turns.at(-1);
+    return {
+      id: conversationId,
+      title,
+      lines: historyOf(turns, (id) => store.task(id)?.task.title, Number.POSITIVE_INFINITY),
+      hasEarlier:
+        first !== undefined &&
+        store.herderConversationTurns(conversationId, first.id, 1).length > 0,
+      hasLater: end !== undefined && last !== undefined && end.id < last.id,
+    };
   }
 
   async petPress(target: string, action: string): Promise<PetView> {
@@ -1627,7 +1718,8 @@ export class Host implements HostApi {
     const all = activityTurns(store.herderLog());
     const turns = all.slice(-Math.max(1, limit)).reverse();
     // Incidents since the oldest turn shown; tool calls are already in the turns.
-    const since = turns.at(-1)?.at ?? "";
+    const since =
+      turns.at(-1)?.at ?? store.herderConversationStartedAt(store.activeHerderConversation()) ?? "";
     const incidents = store
       .auditRowsLike("herder.", HERDER_INCIDENTS_MAX)
       .filter((r) => !HERDER_ROUTINE.has(r.kind) && r.at >= since)

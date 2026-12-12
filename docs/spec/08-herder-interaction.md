@@ -8,7 +8,8 @@ Applied ADRs: [0035](../adr/0035-herder-finds-projects-owner-picks.md),
 [0036](../adr/0036-message-cards-by-kind.md), [0037](../adr/0037-herder-retries-and-never-drops.md),
 [0038](../adr/0038-herder-memory.md), [0043](../adr/0043-tasks-work-on-hidden-copies.md),
 [0117](../adr/0117-memory-comes-back-by-example-requests.md),
-[0118](../adr/0118-the-profile-card-keeps-three-fields.md).
+[0118](../adr/0118-the-profile-card-keeps-three-fields.md),
+[0120](../adr/0120-new-herder-conversations-keep-history.md).
 
 ## 1. Finding the project
 
@@ -279,6 +280,22 @@ the pet stays visible, keeps any unsent draft, and does not take focus from anot
 closing. The tray menu still opens the conversation without toggling it. If the pet is off,
 the shortcut opens the main window
 ([ADR 0080](../adr/0080-pet-shortcuts-and-where-it-floats.md)).
+
+### New conversations and history
+
+Use 「新对话」 on the pet's 对话 tab to start with a fresh chat. The Herder switches at a turn
+boundary. A turn waiting for a retry must be dealt with before the switch. Pending task and
+approval cards remain available on the pet's other tabs.
+
+「搜索历史」 matches the visible messages saved in `herd.db`, including earlier conversations.
+Results show the conversation title, the time and a message preview. Open a result to see the
+message in its conversation. 「引用」 puts a reference in the composer. On send, the host resolves
+the reference and passes a bounded excerpt to the Herder as quoted data. Text already drafted in
+the composer is kept when choosing a quote.
+
+Writing in the new conversation only answers or closes Herder questions opened there. An older
+question can still be answered on its own card. The Herder receives the card's question and
+answer as a standalone turn.
 
 ## Order of work
 

@@ -40,6 +40,21 @@ CREATE TRIGGER IF NOT EXISTS herder_turns_ad AFTER DELETE ON herder_turns BEGIN
   INSERT INTO herder_turns_fts(herder_turns_fts, rowid, text) VALUES ('delete', old.id, old.text);
 END;`;
 
+/** The last row is the active conversation. Existing histories belong to the first row. */
+export const FIRST_HERDER_CONVERSATION = "first";
+export const HERDER_CONVERSATIONS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS herder_conversations(
+  id TEXT PRIMARY KEY NOT NULL,
+  started_at TEXT NOT NULL,
+  prompt_hash TEXT
+);
+INSERT OR IGNORE INTO herder_conversations(id, started_at)
+  VALUES ('${FIRST_HERDER_CONVERSATION}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));`;
+
+export const HERDER_TURNS_CONVERSATION_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS herder_turns_conversation ON herder_turns(conversation_id, id);
+CREATE INDEX IF NOT EXISTS herder_turns_conversation_owner
+  ON herder_turns(conversation_id, id) WHERE role = 'owner';`;
+
 /** Tasks the owner started, kept across restarts so they can be seen and continued (ADR 0039). */
 export const TASKS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS tasks(
   id TEXT PRIMARY KEY,
@@ -166,7 +181,8 @@ export const HERDER_REQUESTS_V16_SQL = `CREATE TABLE IF NOT EXISTS herder_reques
  * - herder_prompts: each system prompt and tool list once, by hash.
  */
 export const HERDER_TABLES_SQL = `CREATE TABLE IF NOT EXISTS herder_messages(
-  seq INTEGER PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
   at TEXT NOT NULL,
   role TEXT NOT NULL,
   kind TEXT NOT NULL,
@@ -174,17 +190,21 @@ export const HERDER_TABLES_SQL = `CREATE TABLE IF NOT EXISTS herder_messages(
   round INTEGER NOT NULL,
   tokens INTEGER NOT NULL,
   chars INTEGER NOT NULL,
-  message_json TEXT NOT NULL
+  message_json TEXT NOT NULL,
+  PRIMARY KEY(conversation_id, seq)
 );
-CREATE INDEX IF NOT EXISTS herder_messages_round ON herder_messages(round);
+CREATE INDEX IF NOT EXISTS herder_messages_conversation_round ON herder_messages(conversation_id, round);
 CREATE TABLE IF NOT EXISTS herder_rounds(
-  seq INTEGER PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
   at TEXT NOT NULL,
   kind TEXT NOT NULL,
-  title TEXT NOT NULL
+  title TEXT NOT NULL,
+  PRIMARY KEY(conversation_id, seq)
 );
 CREATE TABLE IF NOT EXISTS herder_requests(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT NOT NULL,
   at TEXT NOT NULL,
   seq INTEGER,
   round INTEGER,
@@ -201,9 +221,10 @@ CREATE TABLE IF NOT EXISTS herder_requests(
   failed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS herder_requests_at ON herder_requests(at);
-CREATE INDEX IF NOT EXISTS herder_requests_round ON herder_requests(round);
+CREATE INDEX IF NOT EXISTS herder_requests_conversation ON herder_requests(conversation_id, id);
 CREATE TABLE IF NOT EXISTS herder_folds(
-  block_id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  block_id TEXT NOT NULL,
   num INTEGER NOT NULL,
   parent TEXT,
   level INTEGER NOT NULL,
@@ -221,16 +242,19 @@ CREATE TABLE IF NOT EXISTS herder_folds(
   tokens_after INTEGER NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  block_json TEXT NOT NULL
+  block_json TEXT NOT NULL,
+  PRIMARY KEY(conversation_id, block_id)
 );
 CREATE TABLE IF NOT EXISTS herder_events(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT NOT NULL,
   at TEXT NOT NULL,
   kind TEXT NOT NULL,
   round INTEGER,
   data_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS herder_events_at ON herder_events(at);
+CREATE INDEX IF NOT EXISTS herder_events_conversation ON herder_events(conversation_id, id);
 CREATE TABLE IF NOT EXISTS herder_prompts(
   hash TEXT PRIMARY KEY,
   at TEXT NOT NULL,
@@ -291,7 +315,7 @@ export const MAILBOX_V19_SQL = MAILBOX_V19_COLUMNS.map(
   ([table, column, def]) => `ALTER TABLE ${table} ADD COLUMN ${column} ${def};`,
 ).join("\n");
 
-export const LATEST_SCHEMA_VERSION = 22;
+export const LATEST_SCHEMA_VERSION = 23;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -346,6 +370,9 @@ CREATE TABLE audit(
 ${STATE_TABLE_SQL}
 ${TRANSCRIPT_TABLE_SQL}
 ${HERDER_TURNS_TABLE_SQL}
+${HERDER_CONVERSATIONS_TABLE_SQL}
+ALTER TABLE herder_turns ADD COLUMN conversation_id TEXT NOT NULL DEFAULT '${FIRST_HERDER_CONVERSATION}';
+${HERDER_TURNS_CONVERSATION_INDEX_SQL}
 ${MEMORY_TABLES_SQL}
 ${TASKS_TABLE_SQL}
 ${TASK_WORKSPACE_SQL}

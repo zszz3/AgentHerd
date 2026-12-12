@@ -36,11 +36,15 @@ interface OpenChoices {
   ref: MessageRef | undefined;
   view: TextView;
   answers: { action: string; label: string; question?: string }[];
+  conversationId: string;
 }
 
 export class OwnerCommands {
   /** Open questions from the Herder, by ask id. */
-  private readonly asks = new Map<string, { ref: MessageRef; view: AskView; timer: Timer }>();
+  private readonly asks = new Map<
+    string,
+    { ref: MessageRef; view: AskView; timer: Timer; conversationId: string }
+  >();
   /** Herder replies whose herd-ui choices can still be picked, by target (ADR 0074). */
   private readonly choices = new Map<string, OpenChoices>();
 
@@ -55,7 +59,10 @@ export class OwnerCommands {
   }
 
   /** Owner input from the channel or desktop. Errors are recorded rather than thrown back. */
-  async handle(inbound: Inbound, source: OwnerInputSource): Promise<void> {
+  async handle(
+    inbound: Inbound & { historyQuote?: string },
+    source: OwnerInputSource,
+  ): Promise<void> {
     const { ctx } = this;
     try {
       if (inbound.from !== ctx.opts.binding.ownerId) {
@@ -82,6 +89,11 @@ export class OwnerCommands {
         if (inbound.action === "relay") return await this.relay.start(inbound.target);
         if (inbound.action === "end-relay") return await this.relay.end("ended by you");
         await ctx.inbox.handle(inbound, source);
+        return;
+      }
+      if (source === "local" && inbound.historyQuote !== undefined) {
+        const text = this.cutLong(inbound.text);
+        await this.toHerder(text, this.saveImages(inbound.images ?? []), inbound.historyQuote);
         return;
       }
       // "都批" or "批 1、3" answers the open approval card (ADR 0056).
@@ -111,6 +123,7 @@ export class OwnerCommands {
   /** Sends a question with buttons; the answer goes to the Herder. */
   async ask(text: string, options: string[]): Promise<string> {
     const askId = `ask-${randomUUID()}`;
+    const conversationId = this.ctx.store.activeHerderConversation();
     const view: AskView = {
       kind: "ask",
       askId,
@@ -126,7 +139,7 @@ export class OwnerCommands {
         audit: "herder.ask.timed-out",
       });
     });
-    this.asks.set(askId, { ref, view, timer });
+    this.asks.set(askId, { ref, view, timer, conversationId });
     return askId;
   }
 
@@ -140,8 +153,9 @@ export class OwnerCommands {
     if (answers.length === 0) return say(this.ctx, text);
     const target = `${HERD_UI_TARGET}${randomUUID()}`;
     const view: TextView = { kind: "text", text, target };
+    const conversationId = this.ctx.store.activeHerderConversation();
     const ref = await this.ctx.outbox.send(view);
-    this.choices.set(target, { ref, view, answers });
+    this.choices.set(target, { ref, view, answers, conversationId });
     for (const old of this.choices.keys()) {
       if (this.choices.size <= CHOICES_OPEN_MAX) break;
       this.choices.delete(old);
@@ -167,7 +181,12 @@ export class OwnerCommands {
       }
     }
     const question = answer.question ?? firstPlainLine(open.view.text);
-    ctx.herder()?.ownerAnswer(question, answer.label);
+    const herder = ctx.herder();
+    if (open.conversationId === ctx.store.activeHerderConversation()) {
+      herder?.ownerAnswer(question, answer.label);
+    } else {
+      herder?.ownerAnswer(question, answer.label, undefined, true);
+    }
   }
 
   /** Closes an open Herder question without a pick; the Herder hears why. */
@@ -187,7 +206,9 @@ export class OwnerCommands {
     } catch (error) {
       ctx.store.audit("send.error", { kind: "ask", message: (error as Error).message });
     }
-    ctx.herder()?.event({ kind: "ask-closed", title: ask.view.text, text: how.why });
+    if (ask.conversationId === ctx.store.activeHerderConversation()) {
+      ctx.herder()?.event({ kind: "ask-closed", title: ask.view.text, text: how.why });
+    }
   }
 
   /**
@@ -317,9 +338,15 @@ export class OwnerCommands {
     }
   }
 
-  private async toHerder(text: string, images: OwnerImage[] = []): Promise<void> {
+  private async toHerder(
+    text: string,
+    images: OwnerImage[] = [],
+    historyQuote?: string,
+  ): Promise<void> {
     // The owner wrote instead of tapping: open questions close; the message may be the answer.
-    for (const askId of [...this.asks.keys()]) {
+    const conversationId = this.ctx.store.activeHerderConversation();
+    for (const [askId, ask] of [...this.asks]) {
+      if (ask.conversationId !== conversationId) continue;
       await this.closeAsk(askId, this.ctx.texts.answeredInChat, {
         why: "the owner wrote in the chat instead of picking. Their message below may be the answer; do not ask it again.",
         audit: "herder.ask.answered-in-chat",
@@ -327,6 +354,7 @@ export class OwnerCommands {
     }
     const herder = this.ctx.herder();
     if (herder === undefined) await say(this.ctx, this.ctx.texts.noHerder);
+    else if (historyQuote !== undefined) herder.ownerMessage(text, images, false, historyQuote);
     else if (images.length === 0) herder.ownerMessage(text);
     else herder.ownerMessage(text, images);
   }
@@ -344,7 +372,12 @@ export class OwnerCommands {
     } catch (error) {
       ctx.store.audit("send.error", { kind: "ask", message: (error as Error).message });
     }
-    ctx.herder()?.ownerAnswer(ask.view.text, option.label, askId);
+    const herder = ctx.herder();
+    if (ask.conversationId === ctx.store.activeHerderConversation()) {
+      herder?.ownerAnswer(ask.view.text, option.label, askId);
+    } else {
+      herder?.ownerAnswer(ask.view.text, option.label, askId, true);
+    }
   }
 
   private async runCommand(

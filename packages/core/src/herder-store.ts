@@ -11,6 +11,7 @@ import type {
   HerderPromptRecord,
   HerderRequestRecord,
 } from "./herder-port.ts";
+import { FIRST_HERDER_CONVERSATION, HERDER_TABLES_SQL } from "./store-schema.ts";
 
 /** Requests read at most at once for the 上下文 tab. */
 export const HERDER_REQUESTS_READ_MAX = 5000;
@@ -65,11 +66,19 @@ export class HerderStore {
     this.now = now;
   }
 
-  /** The whole conversation as the model saw it, oldest first. */
-  log(): unknown[] {
+  activeConversation(): string {
+    const row = this.db
+      .prepare("SELECT id FROM herder_conversations ORDER BY rowid DESC LIMIT 1")
+      .get();
+    if (row === undefined) throw new Error("The Herder has no active conversation");
+    return String(row.id);
+  }
+
+  /** One conversation as the model saw it, oldest first. */
+  log(conversationId = this.activeConversation()): unknown[] {
     return this.db
-      .prepare("SELECT message_json FROM herder_messages ORDER BY seq")
-      .all()
+      .prepare("SELECT message_json FROM herder_messages WHERE conversation_id = ? ORDER BY seq")
+      .all(conversationId)
       .map((row) => JSON.parse(row.message_json as string) as unknown);
   }
 
@@ -78,18 +87,25 @@ export class HerderStore {
    * start there. A user message starts a round; the rest belong to the round before them.
    */
   writeLog(from: number, messages: unknown[]): void {
-    this.db.prepare("DELETE FROM herder_messages WHERE seq >= ?").run(from);
-    this.db.prepare("DELETE FROM herder_rounds WHERE seq >= ?").run(from);
+    const conversationId = this.activeConversation();
+    this.db
+      .prepare("DELETE FROM herder_messages WHERE conversation_id = ? AND seq >= ?")
+      .run(conversationId, from);
+    this.db
+      .prepare("DELETE FROM herder_rounds WHERE conversation_id = ? AND seq >= ?")
+      .run(conversationId, from);
     const prev = this.db
-      .prepare("SELECT round, at FROM herder_messages WHERE seq < ? ORDER BY seq DESC LIMIT 1")
-      .get(from);
+      .prepare(
+        "SELECT round, at FROM herder_messages WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT 1",
+      )
+      .get(conversationId, from);
     let round = prev === undefined ? from : Number(prev.round);
     let lastAt = prev === undefined ? "" : String(prev.at);
     const insert = this.db.prepare(
-      "INSERT INTO herder_messages(seq, at, role, kind, tool, round, tokens, chars, message_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO herder_messages(conversation_id, seq, at, role, kind, tool, round, tokens, chars, message_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     const insertRound = this.db.prepare(
-      "INSERT OR REPLACE INTO herder_rounds(seq, at, kind, title) VALUES (?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO herder_rounds(conversation_id, seq, at, kind, title) VALUES (?, ?, ?, ?, ?)",
     );
     for (const [i, message] of messages.entries()) {
       const seq = from + i;
@@ -104,9 +120,10 @@ export class HerderStore {
       lastAt = at;
       if (facts.role === "user") {
         round = seq;
-        insertRound.run(seq, at, facts.kind, facts.title ?? "");
+        insertRound.run(conversationId, seq, at, facts.kind, facts.title ?? "");
       }
       insert.run(
+        conversationId,
         seq,
         at,
         facts.role,
@@ -124,9 +141,9 @@ export class HerderStore {
   messages(from = 0, limit = 100_000): HerderMessageRow[] {
     return this.db
       .prepare(
-        "SELECT seq, at, role, kind, tool, round, tokens, chars FROM herder_messages WHERE seq >= ? ORDER BY seq LIMIT ?",
+        "SELECT seq, at, role, kind, tool, round, tokens, chars FROM herder_messages WHERE conversation_id = ? AND seq >= ? ORDER BY seq LIMIT ?",
       )
-      .all(from, limit)
+      .all(this.activeConversation(), from, limit)
       .map((r) => ({
         seq: Number(r.seq),
         at: String(r.at),
@@ -141,14 +158,18 @@ export class HerderStore {
 
   /** One stored message, as saved; undefined when there is none at `seq`. */
   message(seq: number): unknown {
-    const row = this.db.prepare("SELECT message_json FROM herder_messages WHERE seq = ?").get(seq);
+    const row = this.db
+      .prepare("SELECT message_json FROM herder_messages WHERE conversation_id = ? AND seq = ?")
+      .get(this.activeConversation(), seq);
     return row === undefined ? undefined : (JSON.parse(String(row.message_json)) as unknown);
   }
 
   rounds(): HerderRoundRow[] {
     return this.db
-      .prepare("SELECT seq, at, kind, title FROM herder_rounds ORDER BY seq")
-      .all()
+      .prepare(
+        "SELECT seq, at, kind, title FROM herder_rounds WHERE conversation_id = ? ORDER BY seq",
+      )
+      .all(this.activeConversation())
       .map((r) => ({
         seq: Number(r.seq),
         at: String(r.at),
@@ -160,9 +181,10 @@ export class HerderStore {
   addRequest(r: HerderRequestRecord): void {
     this.db
       .prepare(
-        "INSERT INTO herder_requests(at, seq, round, model, input, output, cache_read, cache_write, cost, tokens, window, parts_json, prompt, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO herder_requests(conversation_id, at, seq, round, model, input, output, cache_read, cache_write, cost, tokens, window, parts_json, prompt, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
+        this.activeConversation(),
         r.at,
         r.seq ?? null,
         r.round ?? null,
@@ -205,13 +227,18 @@ export class HerderStore {
 
   /** Changes whenever a message, fold, request, event or prompt is written. */
   version(): string {
-    const one = (sql: string) => Object.values(this.db.prepare(sql).get() ?? {}).join(",");
+    const conversationId = this.activeConversation();
+    const one = (sql: string) =>
+      Object.values(this.db.prepare(sql).get(conversationId) ?? {}).join(",");
     return [
-      one("SELECT COUNT(*), MAX(seq), MAX(at), SUM(chars) FROM herder_messages"),
-      one("SELECT COUNT(*), MAX(updated_at) FROM herder_folds"),
-      one("SELECT MAX(id) FROM herder_requests"),
-      one("SELECT MAX(id) FROM herder_events"),
-      one("SELECT hash FROM herder_prompts ORDER BY at DESC, rowid DESC LIMIT 1"),
+      conversationId,
+      one(
+        "SELECT COUNT(*), MAX(seq), MAX(at), SUM(chars) FROM herder_messages WHERE conversation_id = ?",
+      ),
+      one("SELECT COUNT(*), MAX(updated_at) FROM herder_folds WHERE conversation_id = ?"),
+      one("SELECT MAX(id) FROM herder_requests WHERE conversation_id = ?"),
+      one("SELECT MAX(id) FROM herder_events WHERE conversation_id = ?"),
+      one("SELECT prompt_hash FROM herder_conversations WHERE id = ?"),
     ].join("|");
   }
 
@@ -219,9 +246,9 @@ export class HerderStore {
   requests(since: string, limit = HERDER_REQUESTS_READ_MAX): HerderRequestRecord[] {
     const rows = this.db
       .prepare(
-        "SELECT at, seq, round, model, input, output, cache_read, cache_write, cost, tokens, window, parts_json, prompt, failed FROM herder_requests WHERE at >= ? ORDER BY id DESC LIMIT ?",
+        "SELECT at, seq, round, model, input, output, cache_read, cache_write, cost, tokens, window, parts_json, prompt, failed FROM herder_requests WHERE conversation_id = ? AND at >= ? ORDER BY id DESC LIMIT ?",
       )
-      .all(since, limit);
+      .all(this.activeConversation(), since, limit);
     return rows.reverse().map((r) => {
       const seq = optNumber(r.seq);
       const round = optNumber(r.round);
@@ -248,13 +275,13 @@ export class HerderStore {
     });
   }
 
-  /** Every fold ever kept, in the order they were made. */
-  folds(): HerderFoldRecord[] {
+  /** One conversation's folds, in the order they were made. */
+  folds(conversationId = this.activeConversation()): HerderFoldRecord[] {
     return this.db
       .prepare(
-        "SELECT block_id, parent, level, state, made_by, topic, summary, start_seq, end_seq, direct_start, direct_end, messages, call_seq, tokens_before, tokens_after, created_at, updated_at, block_json FROM herder_folds ORDER BY num, block_id",
+        "SELECT block_id, parent, level, state, made_by, topic, summary, start_seq, end_seq, direct_start, direct_end, messages, call_seq, tokens_before, tokens_after, created_at, updated_at, block_json FROM herder_folds WHERE conversation_id = ? ORDER BY num, block_id",
       )
-      .all()
+      .all(conversationId)
       .map((r) => {
         const parent = optString(r.parent);
         const topic = optString(r.topic);
@@ -286,11 +313,13 @@ export class HerderStore {
 
   /** Writes folds that are new or changed; a fold is never deleted. */
   putFolds(folds: readonly HerderFoldRecord[]): void {
+    const conversationId = this.activeConversation();
     const put = this.db.prepare(
-      "INSERT OR REPLACE INTO herder_folds(block_id, num, parent, level, state, made_by, topic, summary, start_seq, end_seq, direct_start, direct_end, messages, call_seq, tokens_before, tokens_after, created_at, updated_at, block_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO herder_folds(conversation_id, block_id, num, parent, level, state, made_by, topic, summary, start_seq, end_seq, direct_start, direct_end, messages, call_seq, tokens_before, tokens_after, created_at, updated_at, block_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     for (const f of folds) {
       put.run(
+        conversationId,
         f.blockId,
         Number(/\d+/.exec(f.blockId)?.[0] ?? 0),
         f.parent ?? null,
@@ -316,17 +345,25 @@ export class HerderStore {
 
   addEvent(kind: string, data: Record<string, unknown>, round?: number): void {
     this.db
-      .prepare("INSERT INTO herder_events(at, kind, round, data_json) VALUES (?, ?, ?, ?)")
-      .run(this.now().toISOString(), kind, round ?? null, JSON.stringify(data));
+      .prepare(
+        "INSERT INTO herder_events(conversation_id, at, kind, round, data_json) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(
+        this.activeConversation(),
+        this.now().toISOString(),
+        kind,
+        round ?? null,
+        JSON.stringify(data),
+      );
   }
 
   /** Events since `since`, oldest first, at most `limit` of the newest. */
   events(since: string, limit = 1000): HerderEventRecord[] {
     return this.db
       .prepare(
-        "SELECT id, at, kind, round, data_json FROM herder_events WHERE at >= ? ORDER BY id DESC LIMIT ?",
+        "SELECT id, at, kind, round, data_json FROM herder_events WHERE conversation_id = ? AND at >= ? ORDER BY id DESC LIMIT ?",
       )
-      .all(since, limit)
+      .all(this.activeConversation(), since, limit)
       .reverse()
       .map((r) => {
         const round = optNumber(r.round);
@@ -347,6 +384,9 @@ export class HerderStore {
         "INSERT OR IGNORE INTO herder_prompts(hash, at, tokens, system, tools_json) VALUES (?, ?, ?, ?, ?)",
       )
       .run(p.hash, this.now().toISOString(), p.tokens, p.system, JSON.stringify(p.tools));
+    this.db
+      .prepare("UPDATE herder_conversations SET prompt_hash = ? WHERE id = ?")
+      .run(p.hash, this.activeConversation());
     if (Number(info.changes) === 0) return;
     this.db
       .prepare(
@@ -355,15 +395,15 @@ export class HerderStore {
       .run(HERDER_PROMPTS_KEEP);
   }
 
-  /** A kept prompt by hash, or the newest when no hash is given. */
+  /** A kept prompt by hash, or the active conversation's last prompt. */
   prompt(hash?: string): (HerderPromptRecord & { at: string }) | undefined {
     const row =
       hash === undefined
         ? this.db
             .prepare(
-              "SELECT hash, at, tokens, system, tools_json FROM herder_prompts ORDER BY at DESC, rowid DESC LIMIT 1",
+              "SELECT hash, at, tokens, system, tools_json FROM herder_prompts WHERE hash = (SELECT prompt_hash FROM herder_conversations WHERE id = ?)",
             )
-            .get()
+            .get(this.activeConversation())
         : this.db
             .prepare(
               "SELECT hash, at, tokens, system, tools_json FROM herder_prompts WHERE hash = ?",
@@ -385,9 +425,9 @@ export class HerderStore {
    * from the usage every saved reply carries. The few rows of the schema-16 request table go:
    * the replies hold the same numbers.
    */
-  migrate(tables: string): void {
+  migrateLegacyLog(): void {
     this.db.exec("DROP TABLE IF EXISTS herder_requests");
-    this.db.exec(tables);
+    this.db.exec(HERDER_TABLES_SQL);
     const hasLog =
       this.db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'herder_log'")
@@ -400,6 +440,40 @@ export class HerderStore {
     this.writeLog(0, messages);
     this.db.exec("DROP TABLE herder_log");
     this.backfillRequests();
+  }
+
+  /** Moves single-conversation model rows under the first conversation's id. */
+  migrateConversations(): void {
+    const hasConversation = (table: string) =>
+      this.db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .some((column) => column.name === "conversation_id");
+    const localKeys = ["herder_messages", "herder_rounds", "herder_folds"];
+    const migrate = localKeys.filter((table) => !hasConversation(table));
+    for (const table of migrate) {
+      this.db.exec(`ALTER TABLE ${table} RENAME TO ${table}_legacy`);
+    }
+    for (const table of ["herder_requests", "herder_events"]) {
+      if (!hasConversation(table)) {
+        this.db.exec(
+          `ALTER TABLE ${table} ADD COLUMN conversation_id TEXT NOT NULL DEFAULT '${FIRST_HERDER_CONVERSATION}'`,
+        );
+      }
+    }
+    this.db.exec(HERDER_TABLES_SQL);
+    for (const table of migrate) {
+      this.db
+        .prepare(`INSERT INTO ${table} SELECT ?, * FROM ${table}_legacy`)
+        .run(FIRST_HERDER_CONVERSATION);
+      this.db.exec(`DROP TABLE ${table}_legacy`);
+    }
+    if (migrate.length > 0) {
+      this.db
+        .prepare(`UPDATE herder_conversations SET prompt_hash =
+        (SELECT hash FROM herder_prompts ORDER BY at DESC, rowid DESC LIMIT 1) WHERE id = ?`)
+        .run(FIRST_HERDER_CONVERSATION);
+    }
   }
 
   /** One request row for every saved reply that says what the provider counted. */

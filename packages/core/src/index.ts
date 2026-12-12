@@ -271,6 +271,7 @@ export type {
 } from "./store.ts";
 export {
   ftsQuery,
+  type HerderConversationHit,
   type HerderTurn,
   OWNER_CARDS_KEEP,
   type OwnerCard,

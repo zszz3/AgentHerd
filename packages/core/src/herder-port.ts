@@ -252,6 +252,8 @@ export interface HerderHost {
   herderLog(): unknown[];
   /** Replaces the saved conversation from position `from` on with `messages`. */
   writeHerderLog(from: number, messages: unknown[]): void;
+  /** Archives the current conversation and starts one with a fresh provider session ID. */
+  startHerderConversation?(sessionId: string): string;
   /** Keeps one request's token counts for the 上下文 tab (ADR 0093); absent → not kept. */
   recordRequest?(request: HerderRequestRecord): void;
   /** The folds as last saved, in the order they were made (ADR 0095); absent → none kept. */
@@ -399,9 +401,17 @@ export function isHerderAlert(view: View): boolean {
 
 /** Calls return at once; the Herder works through them one at a time. */
 export interface HerderPort {
-  /** `text` may be empty when the owner sent only images. */
-  ownerMessage(text: string, images?: OwnerImage[], handedBack?: boolean): void;
-  ownerAnswer(question: string, answer: string, questionId?: string): void;
+  /** `text` may be empty when the owner sent only images. A history quote is reference data. */
+  ownerMessage(
+    text: string,
+    images?: OwnerImage[],
+    handedBack?: boolean,
+    historyQuote?: string,
+  ): void;
+  /** Starts a new conversation after work already queued for the current one. */
+  startConversation?(): Promise<string>;
+  /** A detached answer names a question from an archived conversation. */
+  ownerAnswer(question: string, answer: string, questionId?: string, detached?: boolean): void;
   event(event: HerderEvent): void;
   /**
    * New work the owner tapped 「开任务」 on, or a watch they made automatic found (ADR 0052): a

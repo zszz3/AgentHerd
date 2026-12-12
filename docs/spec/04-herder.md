@@ -9,7 +9,8 @@ Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0007](../adr/0007
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
 [0114](../adr/0114-the-owner-sets-each-connection-action.md),
 [0115](../adr/0115-outside-actions-are-recorded.md),
-[0116](../adr/0116-the-herders-answers-name-their-sources.md).
+[0116](../adr/0116-the-herders-answers-name-their-sources.md),
+[0120](../adr/0120-new-herder-conversations-keep-history.md).
 
 AgentHerd has three roles:
 
@@ -180,9 +181,10 @@ later task gets and which counts as the owner allowing that step.
   dropped ([ADR 0062](../adr/0062-restarts-lose-nothing-and-wake-ups-stop-at-three.md)).
 - The session holds the conversation with the owner and short notes. Task state is read from
   `herd.db` with the read tools; after a fold the Herder must re-read it.
-- The whole conversation is kept in `herd.db` (`herder_messages`, each message with its kind, round
-  and size, [ADR 0095](../adr/0095-the-herders-conversation-in-tables-and-folds-that-nest.md))
-  and reloaded after a restart; nothing is cut. Before each request it goes through billion-context's kernel (`packages/context-kernel`):
+- Conversations are kept in `herd.db` (`herder_messages`, each message with its kind, round
+  and size, [ADR 0095](../adr/0095-the-herders-conversation-in-tables-and-folds-that-nest.md)).
+  The active conversation is restored after a restart. Before each request it goes through
+  billion-context's kernel (`packages/context-kernel`):
   each message gets a ref (the owner's messages and tool results only; the Herder's own replies go
   without one, and a line it writes that begins like a ref tag never reaches the owner,
   [ADR 0073](../adr/0073-the-pets-conversation-looks-like-a-chat.md)), and parts the Herder folded
@@ -205,6 +207,11 @@ later task gets and which counts as the owner allowing that step.
   the owner, the Herder and tool results against the window, each request's token use and cache
   hits (`herder_requests`), a trend, every item, and the folds with their originals
   ([ADR 0093](../adr/0093-the-herders-context-panel.md)).
+- The owner can start a new Herder conversation from the pet. The request runs between turns.
+  The new conversation starts with its own model history, folds and cache session id. Earlier
+  conversations stay in `herd.db` and are searchable from the pet. Each turn still recalls
+  long-term memory in the usual way. A past message the owner explicitly quotes is labeled as
+  reference material in the new request. See [ADR 0120](../adr/0120-new-herder-conversations-keep-history.md).
 - No single input fills it: the owner's message goes in up to 8,000 characters (the whole is saved
   under `attachments` and the message says where), a task's reply up to 12,000, a report, event or
   new-work item up to 4,000; each cut says how much was left out. Files dropped on the pet come as

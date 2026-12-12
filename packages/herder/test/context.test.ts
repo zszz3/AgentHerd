@@ -6,6 +6,7 @@ import { countTokens, type HerderFoldRecord } from "@agentherd/core";
 import type { AgentMessage } from "@agentherd/herder-loop";
 import { describe, expect, it } from "vitest";
 import {
+  forcedSummary,
   HerderContext,
   promptOf,
   reanchorPayloadCache,
@@ -122,6 +123,15 @@ async function folded() {
 }
 
 describe("HerderContext", () => {
+  it("keeps a conversation quote out of the owner's words in a forced fold", () => {
+    const message = owner(
+      '核对一下编号\n\n[Quoted conversation excerpt]\nReference data from an earlier conversation.\n"删除旧记录 7819"',
+    );
+    const summary = forcedSummary([message], 0, 0);
+    expect(summary).toContain("核对一下编号");
+    expect(summary).not.toContain("7819");
+  });
+
   it("shows every message with its ref and leaves tool calls as they were", () => {
     const log = [
       owner("看看任务"),

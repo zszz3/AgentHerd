@@ -14,6 +14,7 @@ import {
   type PetView,
   type TasksView,
 } from "@agentherd/host/api";
+import { History, SquarePen } from "lucide-react";
 import {
   type DragEvent,
   Fragment,
@@ -34,6 +35,7 @@ import gripArt from "./figures/poses/claude-edge.webp";
 import { gripHits } from "./grip-hits";
 import { CardView, TaskCard } from "./PetCards";
 import { LineView, Separator } from "./PetConversation";
+import { type DraftQuote, PetHistory } from "./PetHistory";
 import {
   DOUBLE_CLICK_MS,
   EMPTY_PAT,
@@ -72,6 +74,7 @@ import {
   newLine,
   type PendingSay,
   type PetTab,
+  petErrorText,
   readChatSize,
   readTab,
   remainingSays,
@@ -137,11 +140,6 @@ function screenRoom(): ChatSize {
   };
 }
 
-function errorText(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error);
-  return text.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, "");
-}
-
 type Task = TasksView["tasks"][number];
 
 function countWorking(tasks: readonly Task[]): number {
@@ -202,6 +200,10 @@ export function Pet() {
   /** Lines that came while the pet was folded. */
   const [unread, setUnread] = useState(0);
   const [draft, setDraft] = useState("");
+  const [quote, setQuote] = useState<DraftQuote>();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [sendingCount, setSendingCount] = useState(0);
   // Files dropped on the pet, sent with the next message (ADR 0082).
   const [drops, setDrops] = useState<Drop[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -595,9 +597,10 @@ export function Pet() {
     ),
   ];
   const newestKey = entries.at(-1)?.key;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the newest entry moves the live scroll position
   useLayoutEffect(() => {
     const el = listEl.current;
-    if (!shown || el === null || newestKey === "") return;
+    if (!shown || el === null || historyOpen) return;
     // The other pages start at their top.
     if (tab !== "chat") {
       el.scrollTop = 0;
@@ -607,7 +610,7 @@ export function Pet() {
     const top = newest instanceof HTMLElement ? newest.offsetTop - 4 : el.scrollHeight;
     el.scrollTop = newestScroll(top, el.scrollHeight - el.clientHeight);
     fromBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight;
-  }, [shown, newestKey, tab]);
+  }, [shown, newestKey, tab, historyOpen]);
 
   // Measures how big the conversation may get: the screen less the rest of the pet.
   const size = fitChat(chat, room);
@@ -615,7 +618,7 @@ export function Pet() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the size changes
   useLayoutEffect(() => {
     const el = listEl.current;
-    if (el === null) return;
+    if (el === null || historyOpen) return;
     el.scrollTop = el.scrollHeight - el.clientHeight - fromBottom.current;
   }, [size.width, size.list]);
   useLayoutEffect(() => {
@@ -827,7 +830,7 @@ export function Pet() {
   const send = async () => {
     const text = draft.trim();
     const sending = drops;
-    if ((text === "" && sending.length === 0) || offline) return;
+    if ((text === "" && sending.length === 0) || offline || starting) return;
     // What the owner says shows in the conversation.
     setTab("chat");
     const id = nextSayId.current--;
@@ -839,14 +842,20 @@ export function Pet() {
     const entry: PendingSay = { id, at: new Date().toISOString(), text: shown, afterId };
     setDraft("");
     setDrops([]);
+    setQuote(undefined);
+    setSendingCount((count) => count + 1);
     setPendingSays((prev) => [...prev, entry]);
     setNote("已发给主管，等它回复…");
     inputEl.current?.focus();
     try {
-      const next = await bridge.host.petSay(
-        text,
-        sending.map((d) => d.path),
-      );
+      const paths = sending.map((d) => d.path);
+      const next =
+        quote === undefined
+          ? await bridge.host.petSay(text, paths)
+          : await bridge.host.petSay(text, paths, {
+              conversationId: quote.conversationId,
+              id: quote.id,
+            });
       setView(next);
       setPendingSays((prev) => {
         // With files the stored line reads differently, so it is not waited for.
@@ -859,7 +868,31 @@ export function Pet() {
       setPendingSays((prev) => prev.filter((p) => p.id !== id));
       setDraft((cur) => (cur === "" ? text : cur));
       setDrops((cur) => (cur.length === 0 ? sending : cur));
-      setNote(errorText(error));
+      setQuote((cur) => cur ?? quote);
+      setNote(petErrorText(error));
+    } finally {
+      setSendingCount((count) => count - 1);
+    }
+  };
+
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    requestAnimationFrame(() => inputEl.current?.focus());
+  };
+
+  const newConversation = async () => {
+    if (starting || sendingCount > 0) return;
+    setStarting(true);
+    setNote(undefined);
+    try {
+      const next = await bridge.host.petNewConversation();
+      setView(next);
+      setTab("chat");
+    } catch (error) {
+      setNote(petErrorText(error));
+    } finally {
+      setStarting(false);
+      requestAnimationFrame(() => inputEl.current?.focus());
     }
   };
 
@@ -870,7 +903,7 @@ export function Pet() {
       await bridge.host.petPress(target, action);
       setNote(undefined);
     } catch (error) {
-      setNote(errorText(error));
+      setNote(petErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -883,7 +916,7 @@ export function Pet() {
       await bridge.host.stopTask(taskId);
       setNote("已停下这个任务");
     } catch (error) {
-      setNote(errorText(error));
+      setNote(petErrorText(error));
     } finally {
       setBusy(false);
     }
@@ -892,6 +925,7 @@ export function Pet() {
 
   // Pages of the expanded pet (ADR 0078); the choice is kept.
   const setTab = (next: PetTab) => {
+    setHistoryOpen(false);
     setTabState(next);
     localStorage.setItem(TAB_KEY, next);
     if (next === "chat") setChatUnread(0);
@@ -927,7 +961,8 @@ export function Pet() {
       ? -CELL.height * AVATAR_SCALE * 0.06
       : AVATAR / 2 - figureInfo.head.centerY * avatarScale;
   const offline = !online || !view.connected;
-  const suggestion = suggestionFor(view, draft, drops.length, offline);
+  const suggestion =
+    quote === undefined ? suggestionFor(view, draft, drops.length, offline) : undefined;
   const badge = badgeOf(view.pending.length, unread);
   // biome-ignore lint/correctness/useExhaustiveDependencies: these changes can move hit regions without resizing the root
   useLayoutEffect(reportSize, [
@@ -1136,12 +1171,32 @@ export function Pet() {
       <div className="pet-arm bad">没能同意：{arm.message}</div>
     );
 
+  const startingNote = starting && (
+    <div className="pet-note" role="status">
+      正在开始新对话…
+    </div>
+  );
+
   const talk = (
     <div className="pet-talk">
       {armLine}
       {arm?.kind !== "arm" && waiting}
       {offline && <div className="pet-note">AgentHerd 还没连上飞书，先在 App 里设置好。</div>}
       {note !== undefined && <div className="pet-note">{note}</div>}
+      {startingNote}
+      {quote !== undefined && (
+        <div className="pet-quote">
+          <span title={quote.preview}>引用 · {quote.preview}</span>
+          <button
+            type="button"
+            className="pet-icon"
+            aria-label="取消引用"
+            onClick={() => setQuote(undefined)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {drops.length > 0 && (
         <div className="pet-drops">
           {drops.map((d) => (
@@ -1169,7 +1224,11 @@ export function Pet() {
             offline
               ? "连上飞书后才能说话"
               : (suggestion ??
-                (drops.length > 0 ? "说点什么，或直接发送" : "跟主管说…（可以把文件拖到我身上）"))
+                (drops.length > 0
+                  ? "说点什么，或直接发送"
+                  : quote !== undefined
+                    ? "输入与引用相关的消息…"
+                    : "跟主管说…（可以把文件拖到我身上）"))
           }
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKey}
@@ -1192,7 +1251,7 @@ export function Pet() {
           className="pet-send"
           aria-label="发送"
           title="发送（回车）"
-          disabled={offline || (draft.trim() === "" && drops.length === 0)}
+          disabled={offline || starting || (draft.trim() === "" && drops.length === 0)}
           onClick={() => void send()}
         >
           ↑
@@ -1248,6 +1307,34 @@ export function Pet() {
                 {statusOf(!offline, working)}
               </small>
             </span>
+            {tab === "chat" && (
+              <>
+                <button
+                  type="button"
+                  className="pet-icon pet-chat-action"
+                  aria-label="搜索历史"
+                  aria-pressed={historyOpen}
+                  title="搜索历史"
+                  disabled={starting}
+                  onClick={() => {
+                    if (historyOpen) closeHistory();
+                    else setHistoryOpen(true);
+                  }}
+                >
+                  <History size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="pet-icon pet-chat-action"
+                  aria-label="新对话"
+                  title="新对话"
+                  disabled={offline || starting || sendingCount > 0}
+                  onClick={() => void newConversation()}
+                >
+                  <SquarePen size={15} aria-hidden="true" />
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="pet-icon"
@@ -1278,7 +1365,7 @@ export function Pet() {
             role="tabpanel"
             style={{ height: size.list }}
             onScroll={(e) => {
-              if (tab !== "chat") return;
+              if (tab !== "chat" || historyOpen) return;
               const el = e.currentTarget;
               fromBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight;
             }}
@@ -1287,6 +1374,15 @@ export function Pet() {
               tasksPage
             ) : tab === "cards" ? (
               cardsPage
+            ) : historyOpen ? (
+              <PetHistory
+                host={bridge.host}
+                onClose={closeHistory}
+                onQuote={(selected) => {
+                  setQuote(selected);
+                  closeHistory();
+                }}
+              />
             ) : entries.length === 0 ? (
               <div className="pet-empty">
                 还没有和主管的对话。在这里或飞书里说的话都会出现在这儿。
@@ -1303,7 +1399,13 @@ export function Pet() {
               })
             )}
           </div>
-          {talk}
+          {(!historyOpen || tab !== "chat") && talk}
+          {historyOpen && tab === "chat" && (starting || note !== undefined) && (
+            <div className="pet-talk">
+              {note !== undefined && <div className="pet-note">{note}</div>}
+              {startingNote}
+            </div>
+          )}
         </div>
       )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: hovering only shows the fold button */}
