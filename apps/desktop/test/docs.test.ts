@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,6 +24,21 @@ const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+
+function linkOutside(home: string, dir: string, name: string, data: string | Buffer) {
+  const outside = join(home, "outside");
+  mkdirSync(outside);
+  const file = join(outside, name);
+  writeFileSync(file, data);
+  // Windows can create a directory junction without Developer Mode or administrator rights.
+  const link = join(dir, "link");
+  const windows = process.platform === "win32";
+  const linked = windows ? join(link, name) : join(dir, name);
+  if (windows) symlinkSync(outside, link, "junction");
+  else symlinkSync(file, linked);
+  expect(realpathSync(linked)).toBe(realpathSync(file));
+  return { file, linked };
+}
 
 describe("the 文档 page (ADR 0108)", () => {
   it("draws the library as nested folders with counts", () => {
@@ -108,15 +123,14 @@ describe("the 文档 page (ADR 0108)", () => {
     writeFileSync(join(root, "a", "x.png"), png);
     writeFileSync(join(root, "a", "d.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     writeFileSync(join(root, "a", "c.html"), "<p>hi</p>");
-    writeFileSync(join(home, "secret.png"), png);
-    symlinkSync(join(home, "secret.png"), join(root, "a", "link.png"));
+    const { file, linked } = linkOutside(home, join(root, "a"), "secret.png", png);
 
     expect(docPicture(join(root, "a", "x.png"), root)).toMatch(/^data:image\/png;base64,/);
     expect(docPicture(join(root, "a", "d.svg"), root)).toMatch(/^data:image\/svg\+xml;base64,/);
     expect(docHtml(join(root, "a", "c.html"), root)).toBe("<p>hi</p>");
-    expect(docPicture(join(home, "secret.png"), root)).toBeUndefined();
-    expect(docPicture(join(root, "a", "link.png"), root)).toBeUndefined();
-    expect(docPicture(join(root, "a", "..", "..", "secret.png"), root)).toBeUndefined();
+    expect(docPicture(file, root)).toBeUndefined();
+    expect(docPicture(linked, root)).toBeUndefined();
+    expect(docPicture(join(root, "a", "..", "..", "outside", "secret.png"), root)).toBeUndefined();
     expect(insideDocs("a/x.png", root)).toBeUndefined();
     expect(docHtml(join(root, "a", "x.png"), root)).toBeUndefined();
   });
@@ -148,15 +162,14 @@ describe("the 文档 page (ADR 0108)", () => {
     mkdirSync(join(root, "调研", "构建常驻型智能体"), { recursive: true });
     writeFileSync(join(root, "调研", "构建常驻型智能体", "index.md"), "# 构建常驻型智能体\n");
     writeFileSync(join(root, "随手记.md"), "# 随手记\n");
-    writeFileSync(join(home, "outside.md"), "# outside\n");
-    symlinkSync(join(home, "outside.md"), join(root, "link.md"));
+    const { file, linked } = linkOutside(home, root, "outside.md", "# outside\n");
 
     expect(docArticle(join(root, "调研", "构建常驻型智能体", "index.md"), root)).toBe(
       "调研/构建常驻型智能体",
     );
     expect(docArticle(join(root, "随手记.md"), root)).toBe("随手记.md");
-    expect(docArticle(join(home, "outside.md"), root)).toBeUndefined();
-    expect(docArticle(join(root, "link.md"), root)).toBeUndefined();
+    expect(docArticle(file, root)).toBeUndefined();
+    expect(docArticle(linked, root)).toBeUndefined();
     expect(docArticle(join(root, "missing.md"), root)).toBeUndefined();
     expect(docArticle(join(root, "调研"), root)).toBeUndefined();
     expect(docArticle("调研/x.md", root)).toBeUndefined();
