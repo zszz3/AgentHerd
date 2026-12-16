@@ -63,6 +63,8 @@ export async function onPermission(
     mode: ctx.mode(),
     rules: store.listRules(),
     home: opts.userHome,
+    protectedPaths: opts.protectedPaths,
+    protectedLocationFiles: opts.protectedLocationFiles,
     ...(opts.extraGuards === undefined ? {} : { extraGuards: opts.extraGuards }),
     ...(opts.secrets === undefined ? {} : { secrets: opts.secrets }),
     ...turnPermits(ctx, sessionId),

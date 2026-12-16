@@ -50,6 +50,32 @@ const denyPush: Rule = {
 };
 
 describe("decide", () => {
+  it.each([undefined, [{ id: "fixture", reason: "fixture", pathPrefix: "/volume" }]])(
+    "asks about a known location before allow-all with extras %j",
+    (extraGuards) => {
+      const result = decide(item({ kind: "read", paths: ["/volume/retained/.env"] }), {
+        home: HOME,
+        mode: "auto",
+        rules: [allowAll],
+        protectedPaths: ["/volume/retained"],
+        ...(extraGuards === undefined ? {} : { extraGuards }),
+      });
+      expect(result).toMatchObject({
+        apply: false,
+        decision: { action: "escalate", risk: "high" },
+      });
+    },
+  );
+
+  it("does not restore unrelated built-ins or match a sibling prefix", () => {
+    const result = decide(item({ kind: "read", paths: ["/volume/retained-old/.env"] }), {
+      home: HOME,
+      mode: "auto",
+      rules: [allowAll],
+      protectedPaths: ["/volume/retained"],
+    });
+    expect(result).toMatchObject({ apply: true, decision: { action: "allow" } });
+  });
   it("applies an owner's deny rule for a push from a task-copy session", () => {
     const result = decide(item({ command: "git push origin task" }), {
       mode: "assist",

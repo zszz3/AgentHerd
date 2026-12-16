@@ -1,5 +1,33 @@
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runsPackaged } from "../src/main/packaged";
+
+it("bundles main and its worker without a workspace node_modules in Resources/app", () => {
+  const check = `
+    import assert from 'node:assert/strict';
+    import { isBuiltin } from 'node:module';
+    import { resolveConfig } from 'electron-vite';
+    import { build } from 'vite';
+    const { config } = await resolveConfig({}, 'build', 'production');
+    config.main.build.write = false;
+    config.main.logLevel = 'error';
+    const { output } = await build(config.main);
+    const bundled = new Set(output.map(file => file.fileName));
+    assert(bundled.has('index.js') && bundled.has('data-directory-worker.js'));
+    for (const chunk of output) {
+      if (chunk.type !== 'chunk') continue;
+      for (const id of chunk.imports) {
+        assert(isBuiltin(id) || id === 'electron' || bundled.has(id), chunk.fileName + ' needs ' + id);
+      }
+    }
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", check], {
+    cwd: join(import.meta.dirname, ".."),
+    windowsHide: true,
+    timeout: 30_000,
+  });
+}, 35_000);
 
 describe("telling the packaged app from development (ADR 0067)", () => {
   const mac = "/Applications/AgentHerd.app/Contents/Resources";

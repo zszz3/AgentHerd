@@ -32,10 +32,11 @@ import type {
   DocsTree,
   DocView,
 } from "./api.ts";
+import { hostDataPaths } from "./data-home-paths.ts";
 
 export type { DocEntry, DocFolder, DocMeta, DocProblem, DocsTree, DocView };
 
-export const DOCS_DIR = "docs";
+export const DOCS_DIR = hostDataPaths.docs.relative;
 export const DOC_INDEX = "index.md";
 /** How long the folder stays quiet before outside changes are committed. */
 export const DOCS_SETTLE_MS = 3000;

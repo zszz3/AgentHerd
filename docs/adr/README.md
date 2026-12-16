@@ -132,3 +132,4 @@ Format and rules: [ADR 0001](0001-record-architecture-decisions.md).
 | [0117](0117-memory-comes-back-by-example-requests.md) | Every memory entry but the profile carries 2–3 example requests in the owner's words; a turn brings an entry only when it is close (cosine ≥ 0.65) to one of them or to the entry, with no keyword match, and keeps what it brought for 10 minutes; older entries get examples from the memory model; general know-how nobody here taught is not kept | Accepted |
 | [0118](0118-the-profile-card-keeps-three-fields.md) | The owner's profile card keeps three fields, 称呼, 身份 and 回答方式; entries of 在做, 作息, 喜好 and 在意 are deleted when the database is opened, and the Herder and reviews no longer write them | Accepted |
 | [0121](0121-the-desktop-pet-stays-in-place-by-default.md) | The desktop pet stays in place by default and respects saved roaming settings | Accepted |
+| [0122](0122-one-shared-data-location.md) | Use one shared data location | Accepted |

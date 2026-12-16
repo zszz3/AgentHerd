@@ -32,3 +32,4 @@ States: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`, `REJECTED: <reason>`
 | [017](017-import-pi-desktop.md) | Import model services from PI-Desktop (ADR 0027) | M2 | S | 010 | DONE (manual run pending) |
 | [018](018-model-tiers.md) | Model tiers arranged by dragging (ADR 0028) | M2 | S | 016 | DONE (manual run pending) |
 | [019](019-tool-catalog-entry-tools.md) | One catalog, and the Herder and tasks reach every tool through `tool_search`, `tool_show` and `tool_call`; the Herder can open a connection (ADR 0110) | M2 | L | — | DONE |
+| [020](020-switch-the-data-directory-safely.md) | The owner can choose a data directory and safely copy existing data on Windows and macOS | M2 | L | [Data directory design](../docs/specs/2026-11-22-data-directory-design.md) | IN PROGRESS (desktop implementation; platform verification pending) |
