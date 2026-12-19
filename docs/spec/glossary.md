@@ -39,3 +39,4 @@ new type, table, IPC channel or product string.
 | **Connection** | One app, account or source the owner turned on in 应用连接 (Composio toolkit, 小红书, 知乎, news, 自选股, 雪球基金, plugins, 企业微信, 钉钉, 飞书) | integration, provider, source (for one connection) |
 | **Edge tuck** | The pet's resting position at the left or right edge of the desktop after the owner drops it there with an outward push | |
 | **Edge grip** | The pose in which a tucked pet holds the desktop edge with both hands and shows its head on the visible side | |
+| **Change log** | The append-only list of SQLite changesets (`change_log`) that keeps every write to `herd.db`; a copy rebuilt from a **base snapshot** (`log/base-<seq>.db`) and the changesets after it equals `herd.db` ([ADR 0126](../adr/0126-herd-db-changes-are-kept-in-an-append-only-log.md)) | journal, WAL, event log |

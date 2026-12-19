@@ -2,7 +2,8 @@
 
 Applied ADRs: [0003](../adr/0003-herder-on-pi-agent-core.md), [0004](../adr/0004-electron-app-with-headless-core.md),
 [0005](../adr/0005-channel-abstraction-feishu-first.md), [0010](../adr/0010-typescript-pnpm-monorepo.md),
-[0015](../adr/0015-acp-is-the-only-runtime-protocol.md), [0016](../adr/0016-one-rule-source-exported-to-agents.md).
+[0015](../adr/0015-acp-is-the-only-runtime-protocol.md), [0016](../adr/0016-one-rule-source-exported-to-agents.md),
+[0126](../adr/0126-herd-db-changes-are-kept-in-an-append-only-log.md) (proposed).
 
 ## 1. Layers
 
@@ -128,10 +129,20 @@ All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 | `config.json` | Settings and agent profiles, without secrets |
 | `plugins/` | Installed plugins, one folder each, and the official library cache (ADR 0094) |
 | `docs/` | Documents the owner reads: Markdown articles agents write, a Git repository the host commits to (ADR 0108) |
-| `herd.db` | SQLite: sessions, tasks, items, decisions, rules, memory, the Herder's whole conversation (`herder_messages` with `herder_rounds`, ADR 0095), the cards sent to the owner (`owner_cards`, ADR 0072), each Herder request's token use (`herder_requests`), its folds (`herder_folds`), events and system prompts (ADR 0095), the mailbox's sources and letters (`mailbox_sources`, `mailbox_letters`, ADR 0099) |
+| `herd.db` | SQLite: sessions, tasks, items, decisions, rules, memory, the Herder's whole conversation (`herder_messages` with `herder_rounds`, ADR 0095), the cards sent to the owner (`owner_cards`, ADR 0072), each Herder request's token use (`herder_requests`), its folds (`herder_folds`), events and system prompts (ADR 0095), the mailbox's sources and letters (`mailbox_sources`, `mailbox_letters`, ADR 0099), and the change log of all of it (`change_log`, `change_log_bases`, ADR 0126) |
+| `log/base-<seq>.db` | Base snapshots of `herd.db` for the change log: a page image written for a new home and after each schema upgrade; `<seq>` is the last changeset it holds (ADR 0126) |
 | `run/herd.sock` | Local API socket (not on Windows, see §4) |
 | `logs/` | Rotated logs. Secrets redacted. |
 | `backups/` | Copies of agent config files before each export |
+
+Every write to `herd.db` is also kept as a SQLite session changeset in `change_log`, in the same
+transaction (ADR 0126). The stores write only through `Store`'s connection; the log starts after
+the schema upgrade, whose result the next base holds. `schema_version`, `change_log` and
+`change_log_bases` belong to this device and are never replayed; FTS shadow tables are rebuilt
+by their triggers. `rebuildFromLog` and `compareWithLog` (`packages/core/src/change-log.ts`)
+rebuild a copy from the newest base of the current schema and the later changesets and compare
+it with `herd.db`. The log is kept only on this device for now; nothing sends or reads it in
+normal use.
 
 Secrets (Feishu App Secret, model API keys) are stored in `<home>/secrets.json` (mode 600, in
 the mode 700 home), keyed `feishu:<appId>`, `model:<serviceId>` and, for a service signed in with

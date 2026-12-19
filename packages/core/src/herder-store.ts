@@ -3,6 +3,7 @@
 // opens a transaction of its own.
 
 import type { DatabaseSync } from "node:sqlite";
+import { type HerdDb, herdDb } from "./change-log.ts";
 import { herderMessageFacts } from "./herder-log.ts";
 import type {
   HerderContextParts,
@@ -57,11 +58,11 @@ function optString(v: unknown): string | undefined {
 }
 
 export class HerderStore {
-  private readonly db: DatabaseSync;
+  private readonly db: HerdDb;
   private readonly now: () => Date;
 
-  constructor(db: DatabaseSync, now: () => Date = () => new Date()) {
-    this.db = db;
+  constructor(db: DatabaseSync | HerdDb, now: () => Date = () => new Date()) {
+    this.db = herdDb(db);
     this.now = now;
   }
 

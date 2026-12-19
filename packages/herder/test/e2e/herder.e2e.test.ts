@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FakeChannel } from "@agentherd/channel-fake";
-import { Herd, Store } from "@agentherd/core";
+import { compareWithLog, Herd, Store, type StoreOptions } from "@agentherd/core";
 import type { AgentProfile, AskView, ItemView, ReportView, TextView } from "@agentherd/protocol";
 import {
   type FauxProviderRegistration,
@@ -22,13 +22,28 @@ const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", impor
 const dir = mkdtempSync(join(tmpdir(), "agentherd-herder-"));
 let herds: Herd[] = [];
 let fauxes: FauxProviderRegistration[] = [];
+let homes: { home: string; store: Store }[] = [];
 
 afterEach(async () => {
   await Promise.all(herds.map((h) => h.stop()));
   herds = [];
   for (const f of fauxes) f.unregister();
   fauxes = [];
+  // Every write of the run is in the change log: a copy rebuilt from it equals herd.db (plan 020).
+  for (const { home, store } of homes) {
+    store.close();
+    expect(compareWithLog(home).differences).toEqual([]);
+  }
+  homes = [];
 });
+
+/** herd.db in a home of its own, as AgentHerd opens it. */
+function fileStore(options?: StoreOptions): Store {
+  const home = mkdtempSync(join(tmpdir(), "agentherd-herder-home-"));
+  const store = Store.open(join(home, "herd.db"), options);
+  if (options?.changeLog !== false) homes.push({ home, store });
+  return store;
+}
 
 function profile(script: string): AgentProfile {
   const file = join(dir, `${Math.random().toString(36).slice(2)}.yaml`);
@@ -42,7 +57,7 @@ function profile(script: string): AgentProfile {
   };
 }
 
-async function setup(script: string, store = Store.open(":memory:")) {
+async function setup(script: string, store = fileStore(), now?: () => number) {
   const faux = registerFauxProvider();
   fauxes.push(faux);
   const channel = new FakeChannel("owner");
@@ -62,7 +77,12 @@ async function setup(script: string, store = Store.open(":memory:")) {
     store,
     boardDebounceMs: 10,
     herder: (host) => {
-      herder = new Herder({ host, model: faux.getModel(), streamFn: streamSimple });
+      herder = new Herder({
+        host,
+        model: faux.getModel(),
+        streamFn: streamSimple,
+        ...(now === undefined ? {} : { now }),
+      });
       return herder;
     },
   });
@@ -162,7 +182,7 @@ describe("E2E-RUN-FROM-CHAT", () => {
       binding: { channelId: "fake", ownerId: "owner", data: {} },
       mode: "assist",
       profiles: [profile(ONE_TURN)],
-      store: Store.open(":memory:"),
+      store: fileStore(),
     });
     herds.push(herd);
     await herd.start();
@@ -211,7 +231,7 @@ describe("E2E-HERDER-NO-APPROVE", () => {
 
 describe("E2E-HERDER-CONTEXT (ADR 0045)", () => {
   it("the whole conversation is stored, and the model's own fold holds after a restart", async () => {
-    const store = Store.open(join(dir, "context.db"));
+    const store = fileStore();
     const summary =
       "主人让我整理三月的发票，附了一大段材料。我整理好并回复了，这件事办完了，没有要跟进的，也没提项目目录或模型";
     const first = await setup(ONE_TURN, store);
@@ -251,5 +271,73 @@ describe("E2E-HERDER-CONTEXT (ADR 0045)", () => {
     await second.herd.stop();
     herds = herds.filter((h) => h !== second.herd);
     store.close();
+  });
+});
+
+describe("E2E-HERDER-CHANGE-LOG (plan 020)", () => {
+  it("the Herder's requests carry the same parts with and without the change log", async () => {
+    const summary =
+      "主人让我整理三月的发票，附了一大段材料。我整理好并回复了，这件事办完了，没有要跟进的，也没提项目目录或模型";
+    const now = () => Date.parse("2026-12-18T10:00:00.000Z");
+    const run = async (changeLog: boolean) => {
+      const store = fileStore({ changeLog });
+      const first = await setup(ONE_TURN, store, now);
+      first.faux.setResponses([
+        fauxAssistantMessage("发票整理好了"),
+        fauxAssistantMessage("第二件也好了"),
+        fauxAssistantMessage(
+          [fauxToolCall("compress", { content: `m00002–m00003 三月发票\n${summary}` })],
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage("收起来了"),
+        fauxAssistantMessage(
+          [
+            fauxToolCall("memory", {
+              operations: [
+                {
+                  action: "add",
+                  kind: "owner",
+                  content: "报告用中文",
+                  evidence: "以后报告都用中文",
+                },
+              ],
+            }),
+          ],
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage("记住了"),
+      ]);
+      await first.channel.say(`整理三月的发票 ${"甲".repeat(6000)}`);
+      await until(() => texts(first.channel).length === 1);
+      await first.channel.say(`第二件事 ${"乙".repeat(6000)}`);
+      await until(() => texts(first.channel).length === 2);
+      await first.channel.say("把发票那段收起来");
+      await until(() => texts(first.channel).length === 3);
+      await first.channel.say("以后报告都用中文");
+      await until(() => texts(first.channel).length === 4);
+      await first.herder.idle();
+      await first.herd.stop();
+      herds = herds.filter((h) => h !== first.herd);
+
+      const second = await setup(ONE_TURN, store, now);
+      second.faux.setResponses([fauxAssistantMessage("在")]);
+      await second.channel.say("在吗");
+      await until(() => texts(second.channel).includes("在"));
+      await second.herder.idle();
+      await second.herd.stop();
+      herds = herds.filter((h) => h !== second.herd);
+      return {
+        parts: store.herderRequests("2000-01-01").map((r) => r.parts),
+        folds: store.herderFolds().map((f) => f.state),
+        memory: store.memory.list().map((m) => m.abstract),
+      };
+    };
+    const without = await run(false);
+    const withLog = await run(true);
+    expect(without.parts).toHaveLength(7);
+    expect(without.parts.every((p) => p !== undefined && Object.keys(p).length > 0)).toBe(true);
+    expect(without.folds).toEqual(["active"]);
+    expect(without.memory).toEqual(["报告用中文"]);
+    expect(withLog).toEqual(without);
   });
 });

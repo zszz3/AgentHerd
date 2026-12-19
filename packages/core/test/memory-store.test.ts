@@ -16,6 +16,7 @@ import {
   RESIDENT_KINDS,
   Store,
 } from "../src/index.ts";
+import { LATEST_SCHEMA_VERSION } from "../src/store-schema.ts";
 
 const herder = { actor: "herder", source: "said" } as const;
 
@@ -392,7 +393,10 @@ describe("the owner's profile card (ADR 0091)", () => {
     after.close();
     const check = new DatabaseSync(dbPath);
     expect(check.prepare("SELECT count(*) AS n FROM memory_vectors").get()).toEqual({ n: 0 });
-    expect(check.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 22 });
+    // The upgrade runs to the end (schema 23 came after ADR 0118, plan 020).
+    expect(check.prepare("SELECT version FROM schema_version").get()).toEqual({
+      version: LATEST_SCHEMA_VERSION,
+    });
     check.close();
   });
 });

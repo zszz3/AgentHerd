@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { redact } from "@agentherd/rules";
+import { type HerdDb, herdDb } from "./change-log.ts";
 
 export const MEMORY_KINDS = [
   "profile",
@@ -401,16 +402,16 @@ function clip(text: string, max: number): string {
 }
 
 export class MemoryStore {
-  private readonly db: DatabaseSync;
+  private readonly db: HerdDb;
   private readonly secrets: Record<string, string> | undefined;
   private readonly now: () => Date;
 
   constructor(
-    db: DatabaseSync,
+    db: DatabaseSync | HerdDb,
     secrets?: Record<string, string>,
     now: () => Date = () => new Date(),
   ) {
-    this.db = db;
+    this.db = herdDb(db);
     this.secrets = secrets;
     this.now = now;
   }
@@ -459,18 +460,17 @@ export class MemoryStore {
     const batchId = randomUUID();
     const ids: string[] = [];
     const at = this.now().toISOString();
-    this.db.exec("BEGIN");
     try {
-      for (const op of ops) ids.push(this.apply(op, meta, batchId, at));
-      for (const kind of RESIDENT_KINDS) {
-        const used = this.used(kind);
-        if (used > RESIDENT_CAPS[kind] && ops.some((o) => this.touches(o, kind))) {
-          throw new MemoryFullError(kind, used, RESIDENT_CAPS[kind], []);
+      this.db.transaction(() => {
+        for (const op of ops) ids.push(this.apply(op, meta, batchId, at));
+        for (const kind of RESIDENT_KINDS) {
+          const used = this.used(kind);
+          if (used > RESIDENT_CAPS[kind] && ops.some((o) => this.touches(o, kind))) {
+            throw new MemoryFullError(kind, used, RESIDENT_CAPS[kind], []);
+          }
         }
-      }
-      this.db.exec("COMMIT");
+      });
     } catch (error) {
-      this.db.exec("ROLLBACK");
       if (error instanceof MemoryFullError) {
         throw new MemoryFullError(
           error.kind,
@@ -666,8 +666,7 @@ export class MemoryStore {
   undo(batchId: string): number {
     const revs = this.revisions({ batchId });
     if (revs.length === 0) throw new Error(`no memory change ${batchId}`);
-    this.db.exec("BEGIN");
-    try {
+    this.db.transaction(() => {
       for (const rev of [...revs].reverse()) {
         if (rev.before === undefined) {
           this.db.prepare("DELETE FROM memories WHERE id = ?").run(rev.memoryId);
@@ -685,11 +684,7 @@ export class MemoryStore {
         }
       }
       this.db.prepare("DELETE FROM memory_revisions WHERE batch_id = ?").run(batchId);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
     return revs.length;
   }
 

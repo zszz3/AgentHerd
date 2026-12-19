@@ -9,6 +9,8 @@ export {
   Board,
   boardView,
 } from "./board.ts";
+export type { HerdDb, HerdStatement, LogCompare } from "./change-log.ts";
+export { compareWithLog, rebuildFromLog, tablesWithoutPrimaryKey } from "./change-log.ts";
 export type { Clock, Timer } from "./clock.ts";
 export { FakeClock, systemClock } from "./clock.ts";
 export type { Command } from "./commands.ts";

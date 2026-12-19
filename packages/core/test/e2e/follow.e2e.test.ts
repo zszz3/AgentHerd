@@ -8,16 +8,24 @@ import { fileURLToPath } from "node:url";
 import { FakeChannel } from "@agentherd/channel-fake";
 import type { AgentProfile, BoardView, ReportView, TextView } from "@agentherd/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { compareWithLog } from "../../src/change-log.ts";
 import { Herd } from "../../src/herd.ts";
 import { Store } from "../../src/store.ts";
 
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "agentherd-follow-"));
 let herds: Herd[] = [];
+let homes: { home: string; store: Store }[] = [];
 
 afterEach(async () => {
   await Promise.all(herds.map((h) => h.stop()));
   herds = [];
+  // Every write of the run is in the change log: a copy rebuilt from it equals herd.db (plan 020).
+  for (const { home, store } of homes) {
+    store.close();
+    expect(compareWithLog(home).differences).toEqual([]);
+  }
+  homes = [];
 });
 
 function profile(script: string): AgentProfile {
@@ -34,7 +42,9 @@ function profile(script: string): AgentProfile {
 
 async function setup(script: string) {
   const channel = new FakeChannel("owner");
-  const store = Store.open(":memory:");
+  const home = mkdtempSync(join(tmpdir(), "agentherd-follow-home-"));
+  const store = Store.open(join(home, "herd.db"));
+  homes.push({ home, store });
   const herd = new Herd({
     home: dir,
     userHome: "/Users/me",

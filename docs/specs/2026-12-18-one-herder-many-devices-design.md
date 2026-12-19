@@ -364,3 +364,10 @@ Add to `docs/spec/glossary.md` with the first ADR of this work. **Relay** and "w
   (`fa5b784`). Every `file:line` in the plans was rechecked against `fa5b784`. ADR numbers changed to
   0126–0128 because main had taken 0121. Plan 021 gained the exact approvals of ADR 0124 (main) and
   the owner-message receipts.
+- 2026-12-18: Plan 020 done on branch `feat/herd-db-change-log`: every herd.db write is kept in `change_log`; bases are page
+  images from `serialize()` (not `sqlite.backup()`, which is async); schema 23 gives `decisions` a
+  primary key. A copy of the owner's real herd.db (11 MB, schema 22) upgraded to 23 with all 902
+  decisions kept and, after 52 writes, rebuilt equal from base and log, under Node 26.7 and Electron's
+  Node 24.21. Still pending: a live run with Herder turns on a copied home. For sync (P1-b): copies
+  match by primary key, but hidden rowids (tables without an INTEGER PRIMARY KEY) and
+  `sqlite_sequence` counters can differ on a rebuilt copy (ADR 0126, Consequences).

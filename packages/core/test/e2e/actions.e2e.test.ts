@@ -9,6 +9,7 @@ import { FakeChannel } from "@agentherd/channel-fake";
 import type { AgentProfile, AskView, ReportView } from "@agentherd/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeActionChoice } from "../../src/action-choices.ts";
+import { compareWithLog } from "../../src/change-log.ts";
 import { Herd } from "../../src/herd.ts";
 import type { AppTools, JsonRpcMessage } from "../../src/mcp-gateway.ts";
 import { Store } from "../../src/store.ts";
@@ -18,6 +19,7 @@ const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", impor
 const SEND = "lark-cli im +messages-send --chat-id oc_1 --text hi";
 const READ = "lark-cli docs +fetch --doc doc_1";
 let open: { herd: Herd; store: Store }[] = [];
+let homes = new Set<string>();
 
 afterEach(async () => {
   for (const o of open) {
@@ -25,6 +27,9 @@ afterEach(async () => {
     o.store.close();
   }
   open = [];
+  // Every write of the run is in the change log: a copy rebuilt from it equals herd.db (plan 020).
+  for (const home of homes) expect(compareWithLog(home).differences).toEqual([]);
+  homes = new Set();
 });
 
 function profile(dir: string, script: string): AgentProfile {
@@ -67,6 +72,7 @@ async function boot(
   opts: { answers?: [string, string][]; apps?: AppTools } = {},
 ) {
   const store = Store.open(join(dir, "herd.db"));
+  homes.add(dir);
   const channel = new FakeChannel("owner");
   const tokens: string[] = [];
   const apps = opts.apps;

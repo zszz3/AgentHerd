@@ -11,6 +11,7 @@ import type { AgentProfile, ItemView } from "@agentherd/protocol";
 import type { ExtraGuard } from "@agentherd/rules";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeActionChoice } from "../../src/action-choices.ts";
+import { compareWithLog } from "../../src/change-log.ts";
 import { FakeClock } from "../../src/clock.ts";
 import { Herd } from "../../src/herd.ts";
 import type { HerderEvent } from "../../src/herder-port.ts";
@@ -20,10 +21,17 @@ import { Workspaces } from "../../src/workspace.ts";
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "agentherd-e2e-"));
 let herds: Herd[] = [];
+let homes: { home: string; store: Store }[] = [];
 
 afterEach(async () => {
   await Promise.all(herds.map((h) => h.stop()));
   herds = [];
+  // Every write of the run is in the change log: a copy rebuilt from it equals herd.db (plan 020).
+  for (const { home, store } of homes) {
+    store.close();
+    expect(compareWithLog(home).differences).toEqual([]);
+  }
+  homes = [];
 });
 
 function profile(script: string): AgentProfile {
@@ -48,7 +56,9 @@ async function setup(
   } = {},
 ) {
   const channel = new FakeChannel("owner");
-  const store = Store.open(":memory:");
+  const home = mkdtempSync(join(tmpdir(), "agentherd-e2e-home-"));
+  const store = Store.open(join(home, "herd.db"));
+  homes.push({ home, store });
   const herd = new Herd({
     home: dir,
     userHome: "/Users/me",

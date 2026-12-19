@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { ToolCallInfo } from "@agentherd/protocol";
 import { callActions, mentionsGitPush, outboundCheck, redact } from "@agentherd/rules";
+import { type HerdDb, herdDb } from "./change-log.ts";
 
 /** Schema 20 (ADR 0115). */
 export const ACTIONS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS actions(
@@ -87,11 +88,11 @@ function toAction(r: Row): OutsideAction {
 
 /** The `actions` table of herd.db. */
 export class ActionStore {
-  private readonly db: DatabaseSync;
+  private readonly db: HerdDb;
   private readonly secrets: Record<string, string> | undefined;
 
-  constructor(db: DatabaseSync, secrets?: Record<string, string>) {
-    this.db = db;
+  constructor(db: DatabaseSync | HerdDb, secrets?: Record<string, string>) {
+    this.db = herdDb(db);
     this.secrets = secrets;
   }
 

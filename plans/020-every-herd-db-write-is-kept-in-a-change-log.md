@@ -35,7 +35,8 @@ context engine need no rewrite.
 - **Most writes are autocommit.** `.run(` calls: `store.ts` 47, `memory-store.ts` 29,
   `mailbox-store.ts` 16, `herder-store.ts` 9, `outside-actions.ts` 5. `Store.transaction()` (public,
   `store.ts:833`) wraps four: three in `store.ts` (`:462`, `:548`, `:677`) and one in
-  `packages/core/src/inbox.ts:309`.
+  `packages/core/src/inbox.ts:309`. `MemoryStore.write` and `MemoryStore.undo`
+  (`memory-store.ts:462`, `:669`) open their own `BEGIN`/`COMMIT`.
 - **In-place writes exist and must replay exactly:**
   - `herder-store.ts:80-82`: `writeLog(from, …)` deletes messages and rounds from `from` on and
     writes them again (a rolled-back try; images and turn memory removed after a turn,
@@ -53,11 +54,13 @@ context engine need no rewrite.
   (`inbound.message.<hash>`, at most 2048, oldest evicted) to drop duplicates
   (`claimOwnerMessage`, `store.ts:543`). These writes go through the log like any other.
 - **Backups use `VACUUM INTO`** (`store.ts:697`). `VACUUM` may renumber rowids of tables without an
-  `INTEGER PRIMARY KEY`, and the FTS tables point at rowids. Base snapshots in this plan use
-  `node:sqlite`'s `backup()` (a page copy) instead.
+  `INTEGER PRIMARY KEY`, and the FTS tables point at rowids. Base snapshots in this plan are a page
+  image from `DatabaseSync#serialize()` instead, written synchronously while `Store.open` runs
+  (`sqlite.backup()` is a page copy too, but returns a Promise and `Store.open` is synchronous).
 - **Runtime support, checked 2026-12-18:** in Electron 44.7.0 (Node 24.21.0) and Node 26.7.0,
   `DatabaseSync#createSession`, `Session#changeset`, `DatabaseSync#applyChangeset` (with `filter`),
-  `DatabaseSync#isTransaction` and `sqlite.backup` exist. Two spikes passed in both:
+  `DatabaseSync#isTransaction`, `DatabaseSync#serialize` and `sqlite.backup` exist. Two spikes
+  passed in both:
   1. append, delete-and-rewrite of the tail, `INSERT OR REPLACE` of a fold and an overwritten state
      value replay onto a copy exactly;
   2. a rolled-back transaction leaves nothing in the next changeset; with FTS shadow tables skipped
@@ -123,6 +126,8 @@ changeset BLOB NOT NULL`.
 Route every write through it:
 
 - `Store.transaction()` calls `flush()` before `COMMIT` and drops the session after `ROLLBACK`.
+  `MemoryStore.write` and `MemoryStore.undo` use the same `transaction()` instead of their own
+  `BEGIN`/`COMMIT`.
 - Autocommit writes: give `Store` and the sub-stores a statement wrapper whose `run()` goes through
   `write()`. Reads (`get`, `all`, `iterate`) stay as they are.
 - `exec()` calls: list them with `grep -nE "\.exec\(" packages/core/src/*.ts`. Schema statements and
@@ -141,8 +146,8 @@ Then `pnpm vitest run packages/core/test` → all existing core tests pass uncha
 
 ### Step 3: Tables the log cannot record
 
-- Give `decisions` an `INTEGER PRIMARY KEY` through the existing schema upgrade path, after the
-  pre-upgrade copy. Keep every row and column.
+- Give `decisions` an `INTEGER PRIMARY KEY` through the existing schema upgrade path (schema
+  version 23), after the pre-upgrade copy. Keep every row and column.
 - `schema_version`, `change_log` and `change_log_bases` (Step 4) are local to this device and are not
   replayed.
 - FTS shadow tables are skipped at replay; the triggers rebuild the index.
@@ -154,10 +159,12 @@ only `schema_version`.
 
 ### Step 4: Base snapshots
 
-- When `change_log` is empty at open, and right after each schema upgrade, write a base snapshot with
-  `sqlite.backup(db, <home>/log/base-<seq>.db)` and record `(seq, schema, file)` in
-  `change_log_bases` (local, not logged). `<seq>` is the last `change_log` seq the snapshot contains
-  (0 when empty).
+- When `change_log` is empty at open (no base for the current schema yet), and right after each
+  schema upgrade, write a base snapshot to `<home>/log/base-<seq>.db`: the page image from
+  `db.serialize()`, written synchronously (switched from WAL to a plain journal so it is one file),
+  and record `(seq, schema, file)` in `change_log_bases` (local, not logged). `<seq>` is the last
+  `change_log` seq the snapshot contains (0 when empty). A base at the same seq replaces the older
+  one. A missing base file is written again at the next open.
 - Never use `VACUUM INTO` for a base.
 
 **Verify:** test: open a new home → one base at seq 0; run a schema upgrade on a fixture → a new base
@@ -190,7 +197,8 @@ Unit tests, each ending with `compareWithLog` → equal:
 - Run the existing E2E suites for the Herder with mock agents and the fake channel, then
   `compareWithLog` on their homes.
 - Compare what the Herder sends to the model with and without the log layer on the same scripted
-  run: the `parts_json` of `herder_requests` must be equal.
+  run: the `parts_json` of `herder_requests` must be equal. The store option `changeLog: false`
+  turns the layer off for that run.
 - Manual: copy a real `~/.agentherd` to a temp dir, start the dev host with `AGENTHERD_HOME` set to
   it, use it for a few turns (one task, one memory, one fold if the window allows), stop it, run
   `compareWithLog`.
@@ -230,8 +238,8 @@ equal (record the result in `plans/README.md` as "manual run done" or "pending")
 - `applyChangeset` reports a conflict while replaying a log made on one machine.
 - The rebuilt copy differs from herd.db and the cause is not one of the listed exclusions.
 - The Herder's request parts differ with the log layer on.
-- `createSession`, `isTransaction` or `sqlite.backup` is missing in the Node of a supported platform
-  (check the Windows build).
+- `createSession`, `isTransaction` or `DatabaseSync#serialize` is missing in the Node of a
+  supported platform (check the Windows build).
 - A check fails twice after a fix attempt.
 
 ## Maintenance notes
@@ -247,4 +255,4 @@ equal (record the result in `plans/README.md` as "manual run done" or "pending")
 - `state` mixes Herder state (`herder.context`) with receipts of owner messages
   (`inbound.message.*`). The sync plan (P1-b) decides which `state` keys every device shares.
 - The existing pre-upgrade copies use `VACUUM INTO` (`store.ts:697`). Whether that renumbers rowids
-  that FTS tables point at was not checked; it does not affect this plan, which uses `backup()`.
+  that FTS tables point at was not checked; it does not affect this plan, which uses `serialize()`.

@@ -1,10 +1,16 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { StatementSync } from "node:sqlite";
 import { DatabaseSync } from "node:sqlite";
 import type { Decision, Item, MessageRef, Rule, View } from "@agentherd/protocol";
 import { redact } from "@agentherd/rules";
+import {
+  CHANGE_LOG_TABLES_SQL,
+  ChangeLog,
+  type HerdDb,
+  type HerdStatement,
+  herdDb,
+} from "./change-log.ts";
 import { headTail } from "./cut-text.ts";
 import type {
   HerderEventRecord,
@@ -35,6 +41,8 @@ import {
   toStoredItem,
 } from "./store-rows.ts";
 import {
+  DECISIONS_COLUMNS,
+  decisionsTableSql,
   HERDER_LOG_TABLE_SQL,
   HERDER_REQUESTS_V16_SQL,
   HERDER_TABLES_SQL,
@@ -83,10 +91,19 @@ export const OWNER_MESSAGES_KEEP = 2048;
 
 export interface StoreOptions {
   secrets?: Record<string, string>;
+  /**
+   * Keep every write in the change log (ADR 0126). On by default; off only for a test that
+   * compares a run with and without it.
+   */
+  changeLog?: boolean;
 }
 
 export class Store {
-  private readonly db: DatabaseSync;
+  /** The connection itself: the schema upgrade and closing use it, nothing else. */
+  private readonly raw: DatabaseSync;
+  /** The connection every read and write goes through; writes are kept in the log. */
+  private readonly db: HerdDb;
+  private readonly log: ChangeLog | undefined;
   private readonly secrets: Record<string, string> | undefined;
   /** The Herder's long-term memory (ADR 0038). */
   readonly memory: MemoryStore;
@@ -97,46 +114,57 @@ export class Store {
   /** Outside actions of tasks (ADR 0115). */
   readonly actions: ActionStore;
 
-  private readonly stmtUpsertSession: StatementSync;
-  private readonly stmtGetSession: StatementSync;
-  private readonly stmtInsertItem: StatementSync;
-  private readonly stmtGetItem: StatementSync;
-  private readonly stmtOpenItems: StatementSync;
-  private readonly stmtInsertDecision: StatementSync;
-  private readonly stmtDecisionsFor: StatementSync;
-  private readonly stmtInsertRule: StatementSync;
-  private readonly stmtListRules: StatementSync;
-  private readonly stmtDeleteRule: StatementSync;
-  private readonly stmtInsertAudit: StatementSync;
-  private readonly stmtAuditRows: StatementSync;
-  private readonly stmtAuditRowsByKind: StatementSync;
-  private readonly stmtGetState: StatementSync;
-  private readonly stmtSetState: StatementSync;
-  private readonly stmtDeleteState: StatementSync;
+  private readonly stmtUpsertSession: HerdStatement;
+  private readonly stmtGetSession: HerdStatement;
+  private readonly stmtInsertItem: HerdStatement;
+  private readonly stmtGetItem: HerdStatement;
+  private readonly stmtOpenItems: HerdStatement;
+  private readonly stmtInsertDecision: HerdStatement;
+  private readonly stmtDecisionsFor: HerdStatement;
+  private readonly stmtInsertRule: HerdStatement;
+  private readonly stmtListRules: HerdStatement;
+  private readonly stmtDeleteRule: HerdStatement;
+  private readonly stmtInsertAudit: HerdStatement;
+  private readonly stmtAuditRows: HerdStatement;
+  private readonly stmtAuditRowsByKind: HerdStatement;
+  private readonly stmtGetState: HerdStatement;
+  private readonly stmtSetState: HerdStatement;
+  private readonly stmtDeleteState: HerdStatement;
 
   private constructor(path: string, options?: StoreOptions) {
     if (path !== ":memory:") {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     }
-    this.db = new DatabaseSync(path);
-    this.db.exec("PRAGMA busy_timeout = 5000");
+    this.raw = new DatabaseSync(path);
+    this.raw.exec("PRAGMA busy_timeout = 5000");
     if (path !== ":memory:") {
       // WAL before anything is written, and the schema below in one transaction: every table
       // committed on its own was a separate disk flush, seconds on a slow disk (Windows CI).
-      this.db.exec("PRAGMA journal_mode = WAL");
+      this.raw.exec("PRAGMA journal_mode = WAL");
     }
     this.secrets = options?.secrets;
     if (path !== ":memory:") this.backUpBeforeUpgrade(path);
 
-    this.db.exec("BEGIN");
+    let upgraded: boolean;
+    this.raw.exec("BEGIN");
     try {
-      this.migrate();
-      this.db.exec("COMMIT");
+      upgraded = this.migrate();
+      this.raw.exec("COMMIT");
     } catch (error) {
-      if (this.db.isTransaction) this.db.exec("ROLLBACK");
-      this.db.close();
+      if (this.raw.isTransaction) this.raw.exec("ROLLBACK");
+      this.raw.close();
       throw error;
     }
+    // The log starts after the upgrade; the base snapshot taken then holds what it changed.
+    this.log =
+      options?.changeLog === false
+        ? undefined
+        : new ChangeLog(this.raw, {
+            schema: LATEST_SCHEMA_VERSION,
+            upgraded,
+            ...(path === ":memory:" ? {} : { home: dirname(path) }),
+          });
+    this.db = this.log ?? herdDb(this.raw);
     this.memory = new MemoryStore(this.db, this.secrets);
     this.herder = new HerderStore(this.db);
     this.mailbox = new MailboxStore(this.db);
@@ -188,8 +216,9 @@ export class Store {
   }
 
   close(): void {
-    if (this.db.isOpen) {
-      this.db.close();
+    if (this.raw.isOpen) {
+      this.log?.close();
+      this.raw.close();
     }
   }
 
@@ -685,7 +714,7 @@ export class Store {
     if (!existsSync(path)) return;
     let version: number;
     try {
-      const row = this.db.prepare("SELECT version FROM schema_version LIMIT 1").get();
+      const row = this.raw.prepare("SELECT version FROM schema_version LIMIT 1").get();
       if (row === undefined) return;
       version = Number(row.version);
     } catch {
@@ -694,151 +723,166 @@ export class Store {
     if (version >= LATEST_SCHEMA_VERSION) return;
     const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
     const copy = `${path}.v${version}-${stamp}.bak`;
-    if (!existsSync(copy)) this.db.prepare("VACUUM INTO ?").run(copy);
+    if (!existsSync(copy)) this.raw.prepare("VACUUM INTO ?").run(copy);
   }
 
   /** Before schema version 8 the Herder kept the tail of its conversation in `state`. */
   private moveLegacyHerderMessages(): void {
-    const row = this.db
+    const row = this.raw
       .prepare("SELECT value_json FROM state WHERE key = ?")
       .get(LEGACY_HERDER_STATE_KEY);
     if (row === undefined) return;
     const messages = JSON.parse(row.value_json as string) as unknown;
     if (Array.isArray(messages)) {
-      const insert = this.db.prepare("INSERT INTO herder_log(seq, message_json) VALUES (?, ?)");
+      const insert = this.raw.prepare("INSERT INTO herder_log(seq, message_json) VALUES (?, ?)");
       for (const [i, message] of messages.entries()) insert.run(i, JSON.stringify(message));
     }
-    this.db.prepare("DELETE FROM state WHERE key = ?").run(LEGACY_HERDER_STATE_KEY);
+    this.raw.prepare("DELETE FROM state WHERE key = ?").run(LEGACY_HERDER_STATE_KEY);
   }
 
-  /** Creates the schema or brings an older one up to date; runs inside one transaction. */
-  private migrate(): void {
-    this.db.exec("CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL)");
-    const versionRow = this.db.prepare("SELECT version FROM schema_version LIMIT 1").get();
+  /**
+   * Creates the schema or brings an older one up to date; runs inside one transaction. Returns
+   * whether it changed anything (then the change log takes a new base snapshot).
+   */
+  private migrate(): boolean {
+    this.raw.exec("CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL)");
+    const versionRow = this.raw.prepare("SELECT version FROM schema_version LIMIT 1").get();
     if (versionRow === undefined) {
-      this.db.exec(SCHEMA_SQL);
-      this.db.prepare("INSERT INTO schema_version(version) VALUES (?)").run(LATEST_SCHEMA_VERSION);
+      this.raw.exec(SCHEMA_SQL);
+      this.raw.prepare("INSERT INTO schema_version(version) VALUES (?)").run(LATEST_SCHEMA_VERSION);
     } else {
       const version = versionRow.version as number;
       if (version < 1 || version > LATEST_SCHEMA_VERSION) {
         throw new Error(`unsupported herd.db schema version ${version}`);
       }
       if (version < 2) {
-        this.db.exec(STATE_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(2);
+        this.raw.exec(STATE_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(2);
       }
       if (version < 3) {
-        this.db.exec(TRANSCRIPT_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(3);
+        this.raw.exec(TRANSCRIPT_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(3);
       }
       if (version < 4) {
-        this.db.exec(HERDER_TURNS_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(4);
+        this.raw.exec(HERDER_TURNS_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(4);
       }
       if (version < 5) {
-        this.db.exec(MEMORY_TABLES_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(5);
+        this.raw.exec(MEMORY_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(5);
       }
       if (version < 6) {
-        this.db.exec(TASKS_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(6);
+        this.raw.exec(TASKS_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(6);
       }
       if (version < 7) {
-        const columns = this.db.prepare("PRAGMA table_info(tasks)").all();
-        if (!columns.some((c) => c.name === "workspace_json")) this.db.exec(TASK_WORKSPACE_SQL);
-        this.db.exec(MESSAGE_TASKS_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(7);
+        const columns = this.raw.prepare("PRAGMA table_info(tasks)").all();
+        if (!columns.some((c) => c.name === "workspace_json")) this.raw.exec(TASK_WORKSPACE_SQL);
+        this.raw.exec(MESSAGE_TASKS_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(7);
       }
       if (version < 8) {
-        this.db.exec(HERDER_LOG_TABLE_SQL);
+        this.raw.exec(HERDER_LOG_TABLE_SQL);
         this.moveLegacyHerderMessages();
-        this.db.prepare("UPDATE schema_version SET version = ?").run(8);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(8);
       }
       if (version < 9) {
-        this.db.exec(OUTBOX_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(9);
+        this.raw.exec(OUTBOX_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(9);
       }
       if (version < 10) {
-        this.db.exec(PR_WATCHES_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(10);
+        this.raw.exec(PR_WATCHES_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(10);
       }
       if (version < 11) {
-        this.db.exec(MAIL_WATCHES_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(11);
+        this.raw.exec(MAIL_WATCHES_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(11);
       }
       if (version < 12) {
-        this.db.exec(INTAKE_WATCHES_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(12);
+        this.raw.exec(INTAKE_WATCHES_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(12);
       }
       if (version < 13) {
-        this.db.exec(SCHEDULES_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(13);
+        this.raw.exec(SCHEDULES_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(13);
       }
       if (version < 14) {
-        const columns = this.db.prepare("PRAGMA table_info(tasks)").all();
+        const columns = this.raw.prepare("PRAGMA table_info(tasks)").all();
         if (!columns.some((c) => c.name === "allowed_steps_json")) {
-          this.db.exec(TASK_ALLOWED_STEPS_SQL);
+          this.raw.exec(TASK_ALLOWED_STEPS_SQL);
         }
-        this.db.prepare("UPDATE schema_version SET version = ?").run(14);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(14);
       }
       if (version < 15) {
-        this.db.exec(OWNER_CARDS_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(15);
+        this.raw.exec(OWNER_CARDS_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(15);
       }
       if (version < 16) {
-        this.db.exec(HERDER_REQUESTS_V16_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(16);
+        this.raw.exec(HERDER_REQUESTS_V16_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(16);
       }
       if (version < 17) {
-        new HerderStore(this.db).migrate(HERDER_TABLES_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(17);
+        new HerderStore(this.raw).migrate(HERDER_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(17);
       }
       if (version < 18) {
-        this.db.exec(MAILBOX_TABLES_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(18);
+        this.raw.exec(MAILBOX_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(18);
       }
       if (version < 19) {
         // A database made at version 18 or later already has the tables; add only what is missing.
         for (const [table, column, def] of MAILBOX_V19_COLUMNS) {
           const has = (
-            this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+            this.raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
           ).some((c) => c.name === column);
-          if (!has) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+          if (!has) this.raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
         }
-        moveWatchesIntoMailbox(this.db, new Date().toISOString());
-        this.db.prepare("UPDATE schema_version SET version = ?").run(19);
+        moveWatchesIntoMailbox(this.raw, new Date().toISOString());
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(19);
       }
       if (version < 20) {
-        this.db.exec(ACTIONS_TABLE_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(20);
+        this.raw.exec(ACTIONS_TABLE_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(20);
       }
       if (version < 21) {
         // Example requests (ADR 0117). A database whose memory tables came at step 5 has them.
         const has = (
-          this.db.prepare("PRAGMA table_info(memories)").all() as { name: string }[]
+          this.raw.prepare("PRAGMA table_info(memories)").all() as { name: string }[]
         ).some((c) => c.name === "examples");
-        if (!has) this.db.exec("ALTER TABLE memories ADD COLUMN examples TEXT");
-        this.db.exec(MEMORY_EXAMPLE_VECTORS_SQL);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(21);
+        if (!has) this.raw.exec("ALTER TABLE memories ADD COLUMN examples TEXT");
+        this.raw.exec(MEMORY_EXAMPLE_VECTORS_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(21);
       }
       if (version < 22) {
         // The profile card keeps three fields; the four it dropped are deleted (ADR 0118).
-        deleteDroppedProfileFields(this.db);
-        this.db.prepare("UPDATE schema_version SET version = ?").run(22);
+        deleteDroppedProfileFields(this.raw);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(22);
+      }
+      if (version < 23) {
+        // The change log records only tables with a primary key (ADR 0126).
+        this.addDecisionsKey();
+        this.raw.exec(CHANGE_LOG_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(23);
       }
     }
+    return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;
   }
 
-  /** Commits these synchronous writes as a unit. */
+  /** Schema 23: `decisions` gets `id INTEGER PRIMARY KEY`, the old rowid; every row is kept. */
+  private addDecisionsKey(): void {
+    const columns = this.raw.prepare("PRAGMA table_info(decisions)").all();
+    if (columns.some((c) => Number(c.pk) > 0)) return;
+    this.raw.exec(decisionsTableSql("decisions_v23"));
+    this.raw.exec(
+      `INSERT INTO decisions_v23(id, ${DECISIONS_COLUMNS}) SELECT rowid, ${DECISIONS_COLUMNS} FROM decisions ORDER BY rowid`,
+    );
+    this.raw.exec("DROP TABLE decisions");
+    this.raw.exec("ALTER TABLE decisions_v23 RENAME TO decisions");
+  }
+
+  /** Commits these synchronous writes as a unit; they are one row of the change log. */
   transaction(run: () => void): void {
-    this.db.exec("BEGIN");
-    try {
-      run();
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    this.db.transaction(run);
   }
 }
 

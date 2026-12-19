@@ -4,6 +4,7 @@
 // 小红书/知乎, and timers.
 
 import type { DatabaseSync } from "node:sqlite";
+import { type HerdDb, herdDb } from "./change-log.ts";
 
 /** Kinds of source AgentHerd knows how to check. */
 export const MAILBOX_KINDS = [
@@ -154,10 +155,10 @@ const SOURCE_SELECT = `SELECT s.*, (SELECT COUNT(*) FROM mailbox_letters l WHERE
 FROM mailbox_sources s`;
 
 export class MailboxStore {
-  private readonly db: DatabaseSync;
+  private readonly db: HerdDb;
 
-  constructor(db: DatabaseSync) {
-    this.db = db;
+  constructor(db: DatabaseSync | HerdDb) {
+    this.db = herdDb(db);
   }
 
   sources(): MailboxSource[] {

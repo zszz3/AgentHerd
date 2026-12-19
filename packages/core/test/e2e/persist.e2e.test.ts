@@ -8,12 +8,14 @@ import { fileURLToPath } from "node:url";
 import { FakeChannel } from "@agentherd/channel-fake";
 import type { AgentProfile, AskView } from "@agentherd/protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { compareWithLog } from "../../src/change-log.ts";
 import { Herd } from "../../src/herd.ts";
 import { Store } from "../../src/store.ts";
 import { historyText } from "../../src/task-runner.ts";
 
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
 let open: { herd: Herd; store: Store }[] = [];
+let homes = new Set<string>();
 
 afterEach(async () => {
   for (const o of open) {
@@ -21,6 +23,9 @@ afterEach(async () => {
     o.store.close();
   }
   open = [];
+  // Every write of the run is in the change log: a copy rebuilt from it equals herd.db (plan 020).
+  for (const home of homes) expect(compareWithLog(home).differences).toEqual([]);
+  homes = new Set();
 });
 
 function profile(dir: string, script: string): AgentProfile {
@@ -38,6 +43,7 @@ function profile(dir: string, script: string): AgentProfile {
 /** A Herd on `<dir>/herd.db`, as after an AgentHerd start. */
 async function boot(dir: string, script: string, answers?: [string, string][]) {
   const store = Store.open(join(dir, "herd.db"));
+  homes.add(dir);
   const channel = new FakeChannel("owner");
   const herd = new Herd({
     ...(answers === undefined
@@ -144,6 +150,7 @@ describe("E2E-TASKS-KEPT (ADR 0039)", () => {
   it("ends a task that was running when AgentHerd went away", async () => {
     const dir = mkdtempSync(join(tmpdir(), "agentherd-persist-"));
     const store = Store.open(join(dir, "herd.db"));
+    homes.add(dir);
     const now = new Date().toISOString();
     store.saveTask({
       task: {

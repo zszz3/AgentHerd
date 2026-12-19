@@ -1,3 +1,4 @@
+import { CHANGE_LOG_TABLES_SQL } from "./change-log.ts";
 import { MEMORY_TABLES_SQL } from "./memory-store.ts";
 import { ACTIONS_TABLE_SQL } from "./outside-actions.ts";
 
@@ -291,7 +292,31 @@ export const MAILBOX_V19_SQL = MAILBOX_V19_COLUMNS.map(
   ([table, column, def]) => `ALTER TABLE ${table} ADD COLUMN ${column} ${def};`,
 ).join("\n");
 
-export const LATEST_SCHEMA_VERSION = 22;
+/**
+ * Schema 23: `decisions` with a primary key, so the change log records it (ADR 0126). `id` is the
+ * old rowid, so `ORDER BY rowid` keeps its order.
+ */
+export const DECISIONS_COLUMNS =
+  "item_id, action, text, source, reason, confidence, risk, rule_id, owner_id, precedents_json, created_at";
+
+export function decisionsTableSql(name: string): string {
+  return `CREATE TABLE ${name}(
+  id INTEGER PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  text TEXT,
+  source TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  risk TEXT NOT NULL,
+  rule_id TEXT,
+  owner_id TEXT,
+  precedents_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);`;
+}
+
+export const LATEST_SCHEMA_VERSION = 23;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -317,19 +342,7 @@ CREATE TABLE items(
   decided_at TEXT,
   message_ref_json TEXT
 );
-CREATE TABLE decisions(
-  item_id TEXT NOT NULL,
-  action TEXT NOT NULL,
-  text TEXT,
-  source TEXT NOT NULL,
-  reason TEXT NOT NULL,
-  confidence REAL NOT NULL,
-  risk TEXT NOT NULL,
-  rule_id TEXT,
-  owner_id TEXT,
-  precedents_json TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
+${decisionsTableSql("decisions")}
 CREATE TABLE rules(
   id TEXT PRIMARY KEY,
   action TEXT NOT NULL,
@@ -358,4 +371,5 @@ ${HERDER_TABLES_SQL}
 ${MAILBOX_TABLES_SQL}
 ${MAILBOX_V19_SQL}
 ${ACTIONS_TABLE_SQL}
+${CHANGE_LOG_TABLES_SQL}
 `;
