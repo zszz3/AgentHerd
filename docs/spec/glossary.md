@@ -7,6 +7,7 @@ new type, table, IPC channel or product string.
 | --- | --- | --- |
 | **AgentHerd** | The product | Herd (alone), the bot |
 | **Herder** | The one resident secretary agent: talks with the owner, starts and steers sessions, relays, keeps the board. Never approves | supervisor, manager, router, brain |
+| **Goal** | An outcome the owner asked the Herder to follow across task runs, with a check time and an agreed way to verify the result | task, mailbox source |
 | **Approval pipeline** | Guard list → rules → Reviewer → owner, for permission requests and agent questions | Herder (for this) |
 | **Reviewer** | One call to the strongest model for one item, inside the approval pipeline | judge, L2 |
 | **Connection action** | One thing an agent can do through a connection: a tool (`app:<TOOL_SLUG>`) or a 飞书 area's read, new file or change (`lark:<domain>:<kind>`). The owner sets each to **问我** (ask first) or **不问** (run without a card) in its drawer (ADR 0114) | permission, scope (for this) |

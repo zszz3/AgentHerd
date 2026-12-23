@@ -1135,6 +1135,16 @@ function installFakeBridge(): void {
     },
     danjuan: () => delay(structuredClone(danjuan)),
     mailbox: () => delay(structuredClone(mailbox)),
+    goals: () => delay([]),
+    suggestGoal: async () => {
+      throw new Error("Goal planning requires a running host");
+    },
+    proposeGoal: async () => {
+      throw new Error("Goal confirmation requires a running host");
+    },
+    changeGoal: async () => {
+      throw new Error("Goal confirmation requires a running host");
+    },
     mailboxAdd: (draft) =>
       setMailbox({
         ...mailbox,

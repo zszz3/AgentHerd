@@ -1092,6 +1092,27 @@ describe("Herder schedules (ADR 0055)", () => {
   });
 });
 
+it("proposes owner-verified goals with the original request and no automatic execution", async () => {
+  const propose = vi.fn(async () => {});
+  const { herder, faux } = setup({ goals: { propose, list: () => [], change: async () => {} } });
+  const request = "Every Friday at 3 pm check my weekly report with me.";
+  const proposal = {
+    title: "Weekly report",
+    proof: "I reviewed the report",
+    kind: "recurring",
+    intervalDays: 7,
+    nextAt: "2027-01-01T15:00:00+08:00",
+    links: [],
+  };
+  faux.setResponses([
+    fauxAssistantMessage([fauxToolCall("goal_propose", proposal)], { stopReason: "toolUse" }),
+    fauxAssistantMessage("Please confirm the draft."),
+  ]);
+  herder.ownerMessage(request);
+  await herder.idle();
+  expect(propose).toHaveBeenCalledExactlyOnceWith({ ...proposal, request });
+});
+
 describe("Herder after a restart (ADR 0062)", () => {
   const types = (rec: { audits: { type: string }[] }) => rec.audits.map((a) => a.type);
 

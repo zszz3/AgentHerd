@@ -25,6 +25,19 @@ import {
 } from "../src/tools.ts";
 import { fakeHost, task } from "./helpers.ts";
 
+it.each(["scheduled", "event", "letters", "intake"] as const)(
+  "blocks goal requests from %s turns",
+  async (kind) => {
+    const { call } = tools(
+      { kind, typedText: "Confirm a goal" },
+      { goals: { list: () => [], change: async () => {}, propose: async () => {} } },
+    );
+    for (const tool of ["goal_propose", "goal_change", "goal_list"]) {
+      await expect(call(tool, {})).rejects.toThrow(/only the owner/);
+    }
+  },
+);
+
 function tools(
   turn: Partial<TurnContext>,
   opts: Parameters<typeof fakeHost>[0] = {},

@@ -144,6 +144,7 @@ export function fakeHost(
     home?: string;
     /** Mailbox sources and timers kept in memory (ADR 0099, 0100). */
     mailbox?: MailboxSource[];
+    goals?: HerderHost["goals"];
     /** What every new task is told about this Mac (ADR 0059). */
     toolNotes?: string[];
     /** A news source answer; reads are recorded in rec.state "feeds" (ADR 0059). */
@@ -230,6 +231,7 @@ export function fakeHost(
     ...(opts.memory === undefined ? {} : { memory: opts.memory }),
     ...(opts.embedder === undefined ? {} : { embedder: opts.embedder }),
     ...(opts.mailbox === undefined ? {} : mailboxHost(opts.mailbox)),
+    ...(opts.goals && { goals: opts.goals }),
     ...(opts.toolNotes === undefined ? {} : { toolNotes: () => opts.toolNotes ?? [] }),
     ...(opts.transcripts === undefined
       ? {}

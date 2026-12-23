@@ -84,22 +84,28 @@ export class Outbox {
 
   /** Record the message in the caller's transaction. Only send after it commits. */
   enqueueMailbox(view: View, message: MailboxMessage): OutboxRow {
+    const row = this.enqueue(view);
+    this.store.mailbox.progress.attach({
+      ...message,
+      id: row.id,
+      channel: this.channel.id,
+      status: "queued",
+      at: row.createdAt,
+    });
+    return row;
+  }
+
+  /** Called in the same transaction as the work which requires a notice. */
+  enqueue(view: View, id = String(randomUUID())): OutboxRow {
     const now = this.clock.now().toISOString();
     const row: OutboxRow = {
-      id: randomUUID(),
+      id,
       ...(this.channel.id === "app" ? { localId: randomBytes(8).toString("hex") } : {}),
       view,
       createdAt: now,
       nextAt: now,
       attempts: 0,
     };
-    this.store.mailbox.progress.attach({
-      ...message,
-      id: row.id,
-      channel: this.channel.id,
-      status: "queued",
-      at: now,
-    });
     this.store.addOutbox(row);
     return row;
   }
@@ -107,6 +113,9 @@ export class Outbox {
   async sendMailbox(row: OutboxRow): Promise<MessageRef | undefined> {
     return this.attempt(row);
   }
+
+  goalDestination?: () => string;
+  goalsChanged?: () => void;
 
   recheckReminder?: (message: NonNullable<MailboxMessage["reminder"]>) => Promise<View | undefined>;
   mailboxChanged?: () => void;
@@ -118,6 +127,13 @@ export class Outbox {
     ref?: MessageRef,
   ): void {
     if (!delivery) {
+      if (row.id.startsWith("goal:")) {
+        this.store.transaction(() => {
+          this.store.goals.sent(row.id, status, ref);
+          this.remove(row);
+        });
+        return;
+      }
       this.remove(row);
       return;
     }
@@ -172,6 +188,24 @@ export class Outbox {
     this.sending.add(row.id);
     let accepted = false;
     try {
+      if (row.id.startsWith("goal:")) {
+        const notice = this.store.goals.notice(row.id);
+        if (!notice?.current) {
+          this.settle(row, undefined, "cancelled");
+          return undefined;
+        }
+        const protectedRetry =
+          this.channel.id === "feishu" &&
+          this.clock.now().getTime() - Date.parse(row.createdAt) < 3600000;
+        if (
+          this.goalDestination?.() !== notice.channel ||
+          (notice.status === "sending" && !protectedRetry)
+        ) {
+          this.settle(row, undefined, "uncertain");
+          return undefined;
+        }
+        this.store.goals.sent(row.id, "sending");
+      }
       if (delivery) {
         const now = this.clock.now();
         if (delivery.channel !== (row.localId ? "app" : this.channel.id)) {
@@ -236,6 +270,7 @@ export class Outbox {
     } finally {
       this.sending.delete(row.id);
       if (delivery) this.mailboxChanged?.();
+      if (row.id.startsWith("goal:")) this.goalsChanged?.();
     }
   }
 
@@ -268,7 +303,12 @@ export class Outbox {
             nextAt: new Date(nextAt).toISOString(),
           });
         });
-      else retry();
+      else if (row.id.startsWith("goal:")) {
+        this.store.transaction(() => {
+          retry();
+          this.store.goals.sent(row.id, "queued");
+        });
+      } else retry();
     } catch {
       return;
     }

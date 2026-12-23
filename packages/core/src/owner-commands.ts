@@ -81,6 +81,9 @@ export class OwnerCommands {
         return;
       }
       if (inbound.kind === "action") {
+        if (inbound.target.startsWith("goal:")) {
+          return await ctx.goals().answer(inbound.target, inbound.action, source);
+        }
         if (
           source === "channel" &&
           (this.asks.get(inbound.target)?.ref.channelId === "app" ||

@@ -107,6 +107,7 @@ export class TaskRunner {
     allowed: readonly OutboundStep[] = [],
     from: PromptFrom = "owner",
     delegatedByLiveOwner = false,
+    goal?: { taskId: string; current: () => boolean },
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     if (this.stopping) return Promise.reject(new Error("AgentHerd is stopping"));
     const abort = new AbortController();
@@ -121,6 +122,7 @@ export class TaskRunner {
       from,
       abort,
       delegatedByLiveOwner,
+      goal,
     ).finally(() => {
       if (launch.task !== undefined) this.startingTasks.delete(launch.task);
       this.starting.delete(abort);
@@ -141,6 +143,7 @@ export class TaskRunner {
     from: PromptFrom,
     abort: AbortController,
     delegatedByLiveOwner: boolean,
+    goal?: { taskId: string; current: () => boolean },
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     const { signal } = abort;
     signal.throwIfAborted();
@@ -155,7 +158,8 @@ export class TaskRunner {
       if (ctx.opts.agentModels === undefined) throw new Error("no model list to choose from");
       profile = withModel(found, ctx.opts.agentModels.launchFor(profileId, model));
     }
-    const sessionId = randomUUID();
+    const sessionId = goal?.taskId ?? randomUUID();
+    if (goal && !goal.current()) throw new Error("Goal changed before dispatch");
     signal.throwIfAborted();
     const workspace = await this.workspaceFor(sessionId, cwd);
     if (signal.aborted) {
@@ -215,6 +219,7 @@ export class TaskRunner {
     }
 
     try {
+      if (goal && !goal.current()) throw new Error("Goal changed before launch");
       const connection = await startAgent(profile, { cwd: f.cwd, signal });
       if (f.ended || signal.aborted) {
         await connection.close();
@@ -238,6 +243,7 @@ export class TaskRunner {
       signal.throwIfAborted();
       if (f.ended) throw new Error(f.endedWhy ?? "task ended during startup");
       f.modeConfirmed = true;
+      if (goal && !goal.current()) throw new Error("Goal changed during launch");
     } catch (error) {
       const message = (error as Error).message;
       ctx.mcp.revoke(sessionId);
@@ -245,7 +251,7 @@ export class TaskRunner {
       delete f.connection;
       signal.throwIfAborted();
       if (f.ended) throw error;
-      if (await this.switchModel(f, message, signal)) {
+      if (!goal && (await this.switchModel(f, message, signal))) {
         this.started(f, model);
         return { taskId: sessionId, turn: this.firstPrompt(f, prompt, images, from) };
       }
@@ -1181,6 +1187,7 @@ export class TaskRunner {
     } finally {
       this.turns.delete(f);
       f.busy = false;
+      this.ctx.goals().wake("task", f.task.id);
     }
     if (f.ended) return;
     if (f.queue.length > 0) {

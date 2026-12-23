@@ -19,6 +19,7 @@ import type { HerderHost } from "../../src/herder-port.ts";
 import type { CheckResult, Letter, LetterDelivery, MailboxSource } from "../../src/mailbox.ts";
 import type { Schedule } from "../../src/schedules.ts";
 import { Store } from "../../src/store.ts";
+import { LATEST_SCHEMA_VERSION } from "../../src/store-schema.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "agentherd-mailbox-"));
 let herds: Herd[] = [];
@@ -242,7 +243,9 @@ describe("E2E-MAILBOX-RELIABILITY (#282)", () => {
       herds = herds.filter((h) => h !== t.herd);
       t.store.close();
       const upgraded = new DatabaseSync(path, { readOnly: true });
-      expect(upgraded.prepare("SELECT version FROM schema_version").get()?.version).toBe(26);
+      expect(upgraded.prepare("SELECT version FROM schema_version").get()?.version).toBe(
+        LATEST_SCHEMA_VERSION,
+      );
       expect(upgraded.prepare("PRAGMA index_list(items)").all()).toContainEqual(
         expect.objectContaining({ name: "items_open_created", partial: 1 }),
       );

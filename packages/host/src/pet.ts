@@ -402,6 +402,19 @@ export class PetFeed {
     return this.open.has(ref);
   }
 
+  /** Restore only review buttons whose saved destination and goal revision still match. */
+  restoreGoalReviews(cards: OwnerCard[], current: (id: string, ref: string) => boolean): void {
+    for (const { view, ref } of cards) {
+      if (
+        view.kind === "ask" &&
+        view.askId.startsWith("goal:") &&
+        !view.final &&
+        current(view.askId, ref)
+      )
+        this.open.set(ref, view);
+    }
+  }
+
   /** A bot cannot answer controls that only appeared on the pet. */
   localOnly(target: string): boolean {
     let local = false;

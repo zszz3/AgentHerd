@@ -113,6 +113,9 @@ Rules:
 ## 4. Local API
 
 - Used by the desktop app and the CLI. Agents do not use it.
+- `goals()` reads local goals. `suggestGoal` asks the Herder for an editable draft.
+  `proposeGoal` and `changeGoal` request confirmation
+  through the owner channel. The `goals` event refreshes the desktop list.
 - Transport: a Unix domain socket at `~/.agentherd/run/herd.sock`, file mode `600`, in a
   directory with mode `700`. No TCP port. On Windows, which has no socket files there, it is
   the named pipe `\\.\pipe\agentherd-<id>`, where `<id>` is the first 16 hex digits of the
@@ -141,6 +144,10 @@ Rules:
   `rule.*`, `export.*`.
 
 ## 5. Storage
+
+Schema 27 keeps goals, checks by period, links to local work and review notices in
+`goals`, `goal_checks`, `goal_links` and `goal_notices` respectively
+([ADR 0135](../adr/0135-goals-keep-owner-verification-separate-from-delivery.md)).
 
 All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 

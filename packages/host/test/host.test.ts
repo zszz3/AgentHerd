@@ -84,6 +84,104 @@ async function until(check: () => boolean): Promise<void> {
 }
 
 describe("binding a bot to the running pet (ADR 0127)", () => {
+  it("accepts a report once even when the docs repository commits the same content later", async () => {
+    const { host } = makeHost();
+    await host.start();
+    const doc = host.createDoc("", "Weekly").id;
+    await host.proposeGoal({
+      title: "Week",
+      request: "Check then append",
+      proof: "Report contains the result",
+      kind: "delivery",
+      nextAt: new Date().toISOString(),
+      links: [],
+      plan: {
+        steps: [
+          { kind: "owner", label: "Checked this week", after: [] },
+          { kind: "report", subject: doc, label: "Append", after: [1] },
+        ],
+        limits: { reviews: 0, tasks: 0, parallel: 1, failures: 1 },
+      },
+    });
+    async function answer(action: string) {
+      await until(() => host.pet().pending.some((p) => p.options.some((o) => o.action === action)));
+      const pending = host.pet().pending.find((p) => p.options.some((o) => o.action === action));
+      if (!pending) throw new Error("Missing check");
+      await host.petPress(pending.target, action);
+    }
+    await answer("confirm");
+    await answer("step");
+    await until(() => host.goals()[0]?.delivery === "accepted");
+    const before = host.doc(doc);
+    host.createDoc("", "Another document");
+    const after = host.doc(doc);
+    expect(after.body).toEqual(before.body);
+    if (host.docs().versioned) expect(after.versions).toBeGreaterThan(before.versions);
+    await answer("verified");
+    expect(host.goals()[0]?.status).toBe("completed");
+    expect(host.pet().pending).toHaveLength(0);
+    expect(after.body.match(/goal-period/g)).toHaveLength(1);
+  }, 10000);
+
+  it("restores a current local goal check after restart without replaying the draft", async () => {
+    const { host, home, secrets } = makeHost();
+    await host.start();
+    await host.proposeGoal({
+      title: "Report",
+      request: "Check the report",
+      proof: "All projects included",
+      kind: "delivery",
+      nextAt: new Date().toISOString(),
+      links: [],
+    });
+    const draft = host.pet().pending[0];
+    if (!draft) throw new Error("No draft");
+    await host.petPress(draft.target, "confirm");
+    await until(() => host.goals()[0]?.delivery === "accepted");
+    const review = host.pet().pending[0];
+    if (!review) throw new Error("No review");
+    await host.stop();
+    const restarted = new Host({
+      home,
+      userHome: home,
+      secrets,
+      env: {},
+      profiles: () => [],
+      createChannel: () => new FakeChannel(),
+    });
+    cleanups.push(() => restarted.stop());
+    await restarted.start();
+    expect(restarted.pet().pending.map((p) => p.target)).toEqual([review.target]);
+    await restarted.petPress(review.target, "verified");
+    expect(restarted.goals()[0]?.status).toBe("completed");
+  });
+
+  it("lets the pet confirm a desktop goal and verify the result without a bot", async () => {
+    const { host, events } = makeHost();
+    await host.start();
+    await host.proposeGoal({
+      title: "Release",
+      request: "Try the new build",
+      proof: "The installer opens",
+      kind: "delivery",
+      nextAt: new Date().toISOString(),
+      links: [],
+    });
+    expect(host.goals()).toEqual([]);
+    const draft = host.pet().pending[0];
+    if (!draft) throw new Error("No draft card");
+    await host.petPress(draft.target, "confirm");
+    await until(() => host.goals()[0]?.delivery === "accepted");
+    const review = host.pet().pending[0];
+    if (!review) throw new Error("No review card");
+    expect(review.target).not.toEqual(draft.target);
+    expect(host.goals()[0]?.status).toBe("waiting");
+    await host.petPress(review.target, "verified");
+    await until(() => host.goals()[0]?.status === "completed");
+    expect(events.some((e) => e.topic === "goals")).toBe(true);
+    expect(host.pet().pending).toEqual([]);
+  });
+
   function running(host: Host): Herd {
     expect(host.status().herd).toEqual({ running: true });
     return (host as unknown as { herd: Herd }).herd;

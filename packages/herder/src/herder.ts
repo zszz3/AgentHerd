@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { CompressionState } from "@agentherd/context-kernel";
 import type {
+  GoalPlanRequest,
+  GoalReview,
   HerderContextSnapshot,
   HerderEvent,
   HerderHost,
@@ -32,6 +34,7 @@ import {
   withoutMarksDeep,
 } from "./context.ts";
 import { errorKind, HELD_RETRY_MS, RETRY_DELAYS_MS, shortError } from "./errors.ts";
+import { decodeDecision, decodeSuggestion, type GoalJob, goalReview } from "./goal-review.ts";
 import { herdUiFixPrompt, herdUiPrompt } from "./herd-ui-prompt.ts";
 import { LOOKUP_TOOL_NAMES, type LookupOptions, lookupTools } from "./lookup.ts";
 import { memoryTools, RecallCarry, TURN_MEMORY_HEADING, turnMemory } from "./memory.ts";
@@ -153,7 +156,8 @@ export const MAX_HELD_EVENTS = 10;
 export class Herder implements HerderPort {
   private readonly host: HerderHost;
   private readonly agent: Agent;
-  private readonly jobs: Job[] = [];
+  private readonly jobs: (Job | GoalJob)[] = [];
+  private readonly goalAbort = new AbortController();
   private events: HerderEvent[] = [];
   private running: Promise<void> | undefined;
   private stopped = false;
@@ -452,9 +456,11 @@ export class Herder implements HerderPort {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.goalAbort.abort();
     if (this.reviewTimer !== undefined) clearTimeout(this.reviewTimer);
     if (this.heldTimer !== undefined) clearTimeout(this.heldTimer);
-    for (const job of this.jobs) if (job.kind === "voice") job.done(undefined);
+    for (const job of this.jobs)
+      if (job.kind === "voice" || job.kind === "goal") job.done(undefined);
     this.jobs.length = 0;
     this.agent.abort();
     this.dropSuggestion();
@@ -469,7 +475,24 @@ export class Herder implements HerderPort {
     }
   }
 
-  private enqueue(job: Job): void {
+  private async goalTurn(input: GoalPlanRequest | GoalReview) {
+    if (this.stopped || this.held) throw new Error("Herder unavailable");
+    const reply = await new Promise<Parameters<GoalJob["done"]>[0]>((done) =>
+      this.enqueue({ kind: "goal", input, done, signal: this.goalAbort.signal }),
+    );
+    if (!reply) throw new Error("Goal review failed");
+    return reply;
+  }
+
+  async planGoal(input: GoalPlanRequest) {
+    return decodeSuggestion((await this.goalTurn(input)).value);
+  }
+  async reviewGoal(input: GoalReview) {
+    const reply = await this.goalTurn(input);
+    return { decision: decodeDecision(reply.value), tokens: reply.tokens };
+  }
+
+  private enqueue(job: Job | GoalJob): void {
     if (this.stopped) return;
     this.jobs.push(job);
     // A new message is a good moment to try the held one again; it keeps its place first.
@@ -490,6 +513,15 @@ export class Herder implements HerderPort {
 
   private async drain(): Promise<void> {
     for (let job = this.jobs.shift(); job !== undefined && !this.stopped; job = this.jobs.shift()) {
+      if (job.kind === "goal") {
+        try {
+          const key = this.current.apiKey ?? (await this.ownKey?.(this.current.model.provider));
+          job.done(await goalReview(job, this.current, this.streamFn, key));
+        } catch {
+          job.done(undefined);
+        }
+        continue;
+      }
       await this.runJob(job);
       // Handled, or given up on with the owner told: no longer waiting (ADR 0062). A held message,
       // or one a stop cut off, stays for the next try or the next start.
