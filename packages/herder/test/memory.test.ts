@@ -21,7 +21,7 @@ import {
   turnMemory,
 } from "../src/memory.ts";
 import { MemoryWorker } from "../src/memory-jobs.ts";
-import { eventsPrompt, LATE_NIGHT_HINT, nowLine, systemPrompt } from "../src/prompt.ts";
+import { eventsPrompt, LATE_NIGHT_HINT, lateNight, nowLine, systemPrompt } from "../src/prompt.ts";
 import type { TurnContext } from "../src/tools.ts";
 import { fakeHost, topicEmbedder } from "./helpers.ts";
 
@@ -290,12 +290,15 @@ describe("dates (ADR 0038)", () => {
     expect(nowLine(ms)).toBe("[Now: 2026-11-06 18:05, Friday]");
   });
 
-  it("the time line says when it is late at night (ADR 0088)", () => {
-    expect(nowLine(new Date(2026, 10, 20, 1, 55).getTime())).toBe(
+  it("the time line asks for a word about sleep only when one is due (ADR 0088)", () => {
+    const ms = new Date(2026, 10, 20, 1, 55).getTime();
+    expect(nowLine(ms, true)).toBe(
       `[Now: 2026-11-20 01:55, Friday, late at night: ${LATE_NIGHT_HINT}]`,
     );
-    expect(nowLine(new Date(2026, 10, 20, 5, 0).getTime())).not.toContain("late at night");
-    expect(nowLine(new Date(2026, 10, 19, 23, 50).getTime())).not.toContain("late at night");
+    expect(nowLine(ms)).toBe("[Now: 2026-11-20 01:55, Friday]");
+    expect(lateNight(ms)).toBe("2026-11-20");
+    expect(lateNight(new Date(2026, 10, 20, 5, 0).getTime())).toBeUndefined();
+    expect(lateNight(new Date(2026, 10, 19, 23, 50).getTime())).toBeUndefined();
   });
 });
 

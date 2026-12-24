@@ -42,6 +42,7 @@ import {
   eventsPrompt,
   HERDER_LABEL,
   intakePrompt,
+  lateNight,
   lettersLine,
   lettersPrompt,
   nowLine,
@@ -55,7 +56,13 @@ import {
 } from "./prompt.ts";
 import { asksForQuiet, shouldStayQuiet } from "./quiet-check.ts";
 import { checkSources, seenLinks, withoutSourceCards } from "./sources.ts";
-import { stylePrompt, withoutEndPeriods } from "./style.ts";
+import {
+  aboutSleep,
+  sleepReminderIn,
+  stylePrompt,
+  withoutEndPeriods,
+  withoutSleepReminder,
+} from "./style.ts";
 import { sampleSuggestion } from "./suggest.ts";
 import {
   agentRequest,
@@ -127,6 +134,8 @@ const HELD_WORDS_MAX = 30;
 export const PENDING_STATE_KEY = "herder.pending";
 /** Stable session id forwarded to providers for prompt-cache routing (OpenAI/gateways). */
 export const SESSION_ID_STATE_KEY = "herder.sessionId";
+/** The last night the Herder told the owner to get some sleep (ADR 0088). */
+export const SLEEP_STATE_KEY = "herder.sleepSaid";
 /** A message older than this is not taken up after a restart: it is no longer what they want. */
 export const PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
 
@@ -135,6 +144,13 @@ export type PendingMessage = { id: string; at: string; recorded?: boolean } & (
   | { kind: "owner"; text: string; images: { mimeType: string; path: string }[] }
   | { kind: "answer"; question: string; answer: string; ownerText: string }
 );
+
+/** What the owner wrote for this turn; empty when something else woke the Herder. */
+function ownWords(job: Job): string {
+  if (job.kind === "owner") return job.text;
+  if (job.kind === "answer") return `${job.question}\n${job.answer}`;
+  return job.kind === "scheduled" ? job.schedule.prompt : "";
+}
 
 type Attempt = { ok: true } | { ok: false; message: string; acted: boolean; overflow: boolean };
 
@@ -664,7 +680,9 @@ export class Herder implements HerderPort {
       this.events = [];
     }
     // In the message, not the system prompt, so the cached prefix stays the same.
-    prompt = `${nowLine(this.now())}\n${prompt}`;
+    const night = job.kind === "owner" || job.kind === "answer" ? lateNight(this.now()) : undefined;
+    const sleepDue = night !== undefined && this.host.getState(SLEEP_STATE_KEY) !== night;
+    prompt = `${nowLine(this.now(), sleepDue)}\n${prompt}`;
     // What memory has on this turn's subject, for this turn only (ADR 0101). Carried as a separate
     // ephemeral tail note in transformContext instead of mutating this user message on save, so the
     // prefix through this turn's user message and tool loop stays cached on the next turn.
@@ -708,7 +726,12 @@ export class Herder implements HerderPort {
     }
     // Chat style: no 「。」 at the end of a line (ADR 0088). A page the 出处 names is not also a
     // link card (ADR 0116).
-    const text = withoutEndPeriods(withoutSourceCards(sources.text));
+    let text = withoutEndPeriods(withoutSourceCards(sources.text));
+    if (sleepDue) {
+      if (sleepReminderIn(text)) this.host.setState(SLEEP_STATE_KEY, night);
+    } else if (!aboutSleep(ownWords(job))) {
+      text = withoutSleepReminder(text);
+    }
     // Tool calls written as text (not a repaired block) mean the voice cannot be trusted.
     if (job.kind === "voice" && said !== raw) {
       this.save();

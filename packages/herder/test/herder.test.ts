@@ -875,7 +875,7 @@ describe("Herder voice (ADR 0053)", () => {
     expect(seen[1]).toContain("You text like a capable friend.");
     expect(seen[1]).not.toContain("style_set");
     // A line of care when there is a reason, and Chinese that reads like a person (ADR 0088).
-    expect(seen[1]).toContain("挺晚了，早点睡");
+    expect(seen[1]).toContain("asks for a line about sleep");
     expect(seen[1]).toContain("No 「不是……而是……」");
     // The task sends it as its report; the Herder does not say it a second time.
     expect(rec.said).toEqual([]);
@@ -1095,6 +1095,36 @@ describe("Herder schedules (ADR 0055)", () => {
     expect(prompts[0]).toContain('[Scheduled: \\"早上看新 issue\\"');
     expect(prompts[0]).toContain("没有就不用说");
     expect(rec.said).toEqual(["今天有 2 个新 issue：#2201 和 #2203"]);
+  });
+
+  it("says a word about sleep once a night, after midnight only (ADR 0088)", async () => {
+    let now = new Date(2026, 11, 24, 22, 34).getTime();
+    const { make, rec, faux } = setup({}, { now: () => now });
+    const asked: boolean[] = [];
+    const turn = async (herder: Herder, text: string) => {
+      faux.setResponses([
+        (context) => {
+          const own = context.messages.filter(
+            (m) => m.role === "user" && JSON.stringify(m.content).includes(text),
+          );
+          asked.push(JSON.stringify(own.at(-1)?.content).includes("late at night"));
+          return fauxAssistantMessage(`${text}：好了\n\n很晚了，早点睡。`);
+        },
+      ]);
+      herder.ownerMessage(text);
+      await herder.idle();
+      return rec.said.at(-1);
+    };
+    const herder = make();
+    expect(await turn(herder, "第一件")).toBe("第一件：好了");
+    // They brought it up themselves, so the Herder may answer that.
+    expect(await turn(herder, "好困啊")).toBe("好困啊：好了\n\n很晚了，早点睡");
+    now = new Date(2026, 11, 25, 0, 40).getTime();
+    expect(await turn(herder, "第二件")).toBe("第二件：好了\n\n很晚了，早点睡");
+    expect(await turn(herder, "第三件")).toBe("第三件：好了");
+    herder.stop();
+    expect(await turn(make(), "第四件")).toBe("第四件：好了");
+    expect(asked).toEqual([false, false, true, false, false]);
   });
 
   it.each(["schedule", "mailbox", "answer", "restore", "retry"] as const)(
