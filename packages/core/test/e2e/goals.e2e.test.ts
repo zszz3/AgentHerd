@@ -209,7 +209,15 @@ it("infers a GitHub mailbox from one sentence and creates it only after confirma
           kind: "ongoing" as const,
           intervalDays: 1,
           nextAt: new Date(clock.now().getTime() + 1000).toISOString(),
-          steps: [{ kind: "owner" as const, label: "Review updates", after: [] }],
+          steps: [
+            {
+              kind: "work" as const,
+              label: "Clone and audit the repository",
+              after: [],
+              agent: "fake",
+              instruction: "Clone the repository and inspect every pull request.",
+            },
+          ],
         };
       },
     }),
@@ -218,6 +226,7 @@ it("infers a GitHub mailbox from one sentence and creates it only after confirma
     "持续跟进 https://github.com/zszz3/AgentHerd 的外部 Issue 和 PR",
   );
   expect(draft.sourceRequests?.[0]?.config?.repo).toBe("zszz3/AgentHerd");
+  expect(draft.plan?.steps.every((step) => step.kind !== "work")).toBe(true);
   expect(herd.mailbox?.list()).toHaveLength(0);
   await herd.goals.propose(draft);
   expect(card().text).toContain("zszz3/AgentHerd");

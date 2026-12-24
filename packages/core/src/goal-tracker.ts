@@ -29,6 +29,14 @@ function githubRepos(text: string): string[] {
   return [...found];
 }
 
+function followsGithubContributions(text: string): boolean {
+  return (
+    githubRepos(text).length > 0 &&
+    /(?:跟进|监听|动态|外部贡献|自动审核|提醒|review|pull request|\bpr\b|issue|feat)/i.test(text) &&
+    !/(?:修复|实现|开发|改代码|提交|推送|fix|implement|code)/i.test(text)
+  );
+}
+
 function sourceRepo(source: { config: Record<string, unknown> }): string | undefined {
   const value = source.config.repo;
   if (typeof value !== "string") return undefined;
@@ -158,29 +166,42 @@ export class GoalTracker {
         ),
       })),
     });
-    const steps = [...result.steps];
-    if (sourceRequests.length) {
-      const used = new Set<number>();
+    const steps = followsGithubContributions(words)
+      ? result.steps.filter((step) => step.kind !== "work")
+      : [...result.steps];
+    const contributionSubjects = [
+      ...existingLinks.map((link) => link.id),
+      ...sourceRequests.map((_, index) => `${GOAL_SOURCE}${index}`),
+    ];
+    const contributionLabels = new Map<string, string>([
+      ...existingLinks.map(
+        (link) =>
+          [link.id, this.ctx.store.mailbox.source(link.id)?.name ?? "GitHub"] as [string, string],
+      ),
+      ...sourceRequests.map(
+        (source, index) =>
+          [`${GOAL_SOURCE}${index}`, String(source.config?.repo ?? "GitHub")] as [string, string],
+      ),
+    ]);
+    if (contributionSubjects.length) {
+      const used = new Set<string>();
       for (const step of steps) {
         if (step.kind !== "contributions") continue;
-        const index = step.subject?.startsWith(GOAL_SOURCE)
-          ? Number(step.subject.slice(GOAL_SOURCE.length))
-          : -1;
-        if (index >= 0 && index < sourceRequests.length) used.add(index);
+        if (step.subject && contributionSubjects.includes(step.subject)) used.add(step.subject);
         else if (!step.subject) {
-          const next = sourceRequests.findIndex((_, i) => !used.has(i));
-          if (next >= 0) {
-            step.subject = `${GOAL_SOURCE}${next}`;
+          const next = contributionSubjects.find((subject) => !used.has(subject));
+          if (next) {
+            step.subject = next;
             used.add(next);
           }
         }
       }
-      for (let i = 0; i < sourceRequests.length; i += 1) {
-        if (!used.has(i))
+      for (const subject of contributionSubjects) {
+        if (!used.has(subject))
           steps.push({
             kind: "contributions",
-            label: `Follow external contributions in ${sourceRequests[i]?.config?.repo ?? "GitHub"}`,
-            subject: `${GOAL_SOURCE}${i}`,
+            label: `Follow external contributions in ${contributionLabels.get(subject) ?? "GitHub"}`,
+            subject,
             after: steps.length ? [steps.length] : [],
           });
       }
