@@ -383,8 +383,8 @@ export function ftsQuery(text: string): string {
   return [...pieces].map((p) => `"${p.replaceAll('"', '""')}"`).join(" OR ");
 }
 
-/** Words of 2 characters (e.g. "主管", "pi"), which trigram FTS cannot match; searched with LIKE. */
-function shortWords(text: string): string[] {
+/** Words of 2 characters (e.g. "主管", "pi"), which trigram FTS cannot match. */
+function shortWords(text: string): Set<string> {
   const out = new Set<string>();
   for (const word of text.toLowerCase().split(/[\s\p{P}\p{S}]+/u)) {
     const chars = [...word];
@@ -393,7 +393,18 @@ function shortWords(text: string): string[] {
       for (let i = 0; i + 2 <= chars.length; i++) out.add(chars.slice(i, i + 2).join(""));
     }
   }
-  return [...out];
+  return out;
+}
+
+/** How many of `words`, each 2 characters long, are in `text`. */
+function countPairs(text: string, words: ReadonlySet<string>): number {
+  const chars = [...text.toLowerCase()];
+  const found = new Set<string>();
+  for (let i = 0; i + 2 <= chars.length; i++) {
+    const pair = `${chars[i]}${chars[i + 1]}`;
+    if (words.has(pair)) found.add(pair);
+  }
+  return found.size;
 }
 
 function clip(text: string, max: number): string {
@@ -745,8 +756,8 @@ export class MemoryStore {
   }
 
   /**
-   * Active entries matching `query`, best first. Trigram FTS for words of 3+ characters, LIKE for
-   * 2-character words, which trigrams cannot match.
+   * Active entries matching `query`, best first. Trigram FTS for words of 3+ characters; the
+   * 2-character words, which trigrams cannot match, are counted in each entry.
    */
   search(query: string, opts: { kinds?: readonly MemoryKind[]; limit?: number } = {}): MemoryHit[] {
     this.sweep();
@@ -768,21 +779,12 @@ export class MemoryStore {
       for (const r of rows) hits.set(String(r.id), { ...toRow(r), score: -Number(r.rank) });
     }
     const words = shortWords(query);
-    if (words.length > 0) {
-      const like = words.map(() => "(m.abstract LIKE ? OR m.body LIKE ?)").join(" OR ");
-      const rows = this.db
-        .prepare(
-          `SELECT ${COLUMNS.split(", ")
-            .map((c) => `m.${c}`)
-            .join(
-              ", ",
-            )} FROM memories m WHERE m.status = 'active' AND ${kindSql} AND (${like}) LIMIT ?`,
-        )
-        .all(...kinds, ...words.flatMap((w) => [`%${w}%`, `%${w}%`]), limit * 2);
-      for (const r of rows) {
-        const row = toRow(r);
-        const text = `${row.abstract} ${row.body}`.toLowerCase();
-        const n = words.filter((w) => text.includes(w)).length;
+    if (words.size > 0) {
+      // Counted here, not with a LIKE per word: a few thousand Chinese characters hold more words
+      // than SQLite takes conditions in a query (1000).
+      for (const row of this.list({ kinds })) {
+        const n = countPairs(`${row.abstract} ${row.body}`, words);
+        if (n === 0) continue;
         const prev = hits.get(row.id);
         const score = (prev?.score ?? 0) + n * 0.5;
         hits.set(row.id, { ...row, score });
