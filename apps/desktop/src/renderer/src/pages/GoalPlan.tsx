@@ -28,10 +28,12 @@ export function PlanEditor({
   plan,
   set,
   sources,
+  pendingSources = [],
 }: {
   plan: Plan;
   set: (v: Plan) => void;
   sources: MailboxView["sources"];
+  pendingSources?: NonNullable<GoalDraft["sourceRequests"]>;
 }) {
   const tasks = useApp((s) => s.tasks?.tasks ?? undefined);
   const agents = useApp((s) => s.agents);
@@ -57,7 +59,16 @@ export function PlanEditor({
           s.kind === "task"
             ? tasks?.map((t) => [t.id, t.title])
             : s.kind === "source" || s.kind === "contributions"
-              ? sources.map((t) => [t.id, t.name])
+              ? [
+                  ...sources.map((t) => [t.id, t.name] as [string, string]),
+                  ...pendingSources.map(
+                    (source, index) =>
+                      [
+                        `goal-source:${index}`,
+                        `Create after confirmation: ${String(source.config?.repo ?? "GitHub")}`,
+                      ] as [string, string],
+                  ),
+                ]
               : s.kind === "document" || s.kind === "report"
                 ? docs.map((d) => [d.id, d.title])
                 : undefined;

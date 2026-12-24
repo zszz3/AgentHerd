@@ -623,8 +623,10 @@ the same 信箱 ([ADR 0099](../adr/0099-a-mailbox-for-the-herder.md),
 ### Goals
 
 The owner can ask the Herder to follow an outcome, or start in the desktop Goals page.
-The draft names the request, what the owner will verify, when to check, and any existing
-tasks and mailbox sources to consult. A delivery ends on verification. Ongoing and
+The owner can enter one sentence. The Herder derives the title, proof, schedule and plan.
+When the sentence names a GitHub repository without an existing matching source, the draft
+shows that a GitHub mailbox will be created and linked after owner confirmation. The source
+is never created while the draft is only being planned. A delivery ends on verification. Ongoing and
 recurring goals schedule the next check at a local calendar-day interval until stopped
 or the last agreed check is verified. For a recurring goal the last scheduled edition
 still runs its approved steps, even when the clock wakes after its scheduled time.

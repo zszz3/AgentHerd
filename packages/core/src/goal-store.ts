@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MessageRef } from "@agentherd/protocol";
 import type { HerdDb } from "./change-log.ts";
 import { type GoalPlan, type GoalProgress, progress } from "./goal-plan.ts";
+import type { MailboxSourceInput } from "./mailbox.ts";
 
 export type GoalLink = { kind: "task" | "source"; id: string };
 export interface GoalDraft {
@@ -15,6 +16,8 @@ export interface GoalDraft {
   intervalDays?: number;
   until?: string;
   links: GoalLink[];
+  /** Sources inferred from the one-sentence request. Created only after owner confirmation. */
+  sourceRequests?: MailboxSourceInput[];
 }
 
 export type GoalStatus = "active" | "waiting" | "paused" | "completed" | "cancelled";
@@ -48,7 +51,7 @@ export class GoalStore {
   }
 
   create(draft: GoalDraft, at: string): string {
-    const { links, nextAt, replaces, ...terms } = draft;
+    const { links, nextAt, replaces, sourceRequests: _sourceRequests, ...terms } = draft;
     const id = randomUUID();
     this.db.prepare("INSERT INTO goals VALUES (?, 'active', 1, ?, ?)").run(
       id,
@@ -66,7 +69,7 @@ export class GoalStore {
   }
 
   revise(old: Goal, draft: GoalDraft, at: string) {
-    const { replaces, links, nextAt, ...terms } = draft;
+    const { replaces, links, nextAt, sourceRequests: _sourceRequests, ...terms } = draft;
     this.move(old, "active", at);
     const state = draft.plan ? progress(draft.plan, new Date(at), old.progress) : undefined;
     const previous = old.progress?.results ?? [];

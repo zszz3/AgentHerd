@@ -12,10 +12,29 @@ import {
 import type { Goal, GoalChange, GoalDraft, GoalLink } from "./goal-store.ts";
 import type { HerdContext } from "./herd-context.ts";
 import type { OwnerInputSource } from "./inbox.ts";
+import type { MailboxSourceInput } from "./mailbox.ts";
 import { requiresOwnerRequest } from "./owner-request.ts";
 import type { OutboxRow } from "./store.ts";
 
 const DAY = 86400000;
+const GOAL_SOURCE = "goal-source:";
+
+function githubRepos(text: string): string[] {
+  const found = new Set<string>();
+  for (const match of text.matchAll(/(?:https?:\/\/)?github\.com\/([^/\s]+)\/([^/\s#?]+)/gi)) {
+    const owner = match[1]?.trim();
+    const repo = match[2]?.replace(/\.git$/, "").trim();
+    if (owner && repo) found.add(`${owner}/${repo}`);
+  }
+  return [...found];
+}
+
+function sourceRepo(source: { config: Record<string, unknown> }): string | undefined {
+  const value = source.config.repo;
+  if (typeof value !== "string") return undefined;
+  const match = value.match(/github\.com\/([^/]+)\/([^/#?]+)/i);
+  return (match ? `${match[1]}/${match[2]}` : value).replace(/\.git$/, "").replace(/\/$/, "");
+}
 
 function instant(value: string): string {
   if (
@@ -91,12 +110,15 @@ export class GoalTracker {
   private agents() {
     return this.ctx.opts.profiles.filter((p) => !requiresOwnerRequest(p.id)).map((p) => p.id);
   }
-  private validate(plan: GoalPlan) {
+  private validate(plan: GoalPlan, pendingSources: MailboxSourceInput[] = []) {
     return validatePlan(plan, {
       agents: this.agents(),
       clean: (v, max) => this.text(v, max),
       task: (id) => !!this.ctx.store.task(id),
-      source: (id) => !!this.ctx.store.mailbox.source(id),
+      source: (id) =>
+        !!this.ctx.store.mailbox.source(id) ||
+        (id.startsWith(GOAL_SOURCE) &&
+          Number(id.slice(GOAL_SOURCE.length)) < pendingSources.length),
       document: (id) => !!this.ctx.opts.goalDocument?.(id),
     });
   }
@@ -113,11 +135,21 @@ export class GoalTracker {
       links,
       nextAt: this.now(),
     }).links;
+    const sourceRequests = this.inferredSources(words, selected);
+    const repositories = new Set(githubRepos(words));
+    const existingLinks = (this.ctx.mailbox()?.list() ?? [])
+      .filter((source) => {
+        const repo = sourceRepo(source);
+        return repo !== undefined && repositories.has(repo);
+      })
+      .map((source) => ({ kind: "source" as const, id: source.id }))
+      .filter((link) => !selected.some((item) => item.kind === "source" && item.id === link.id));
+    const allLinks = [...selected, ...existingLinks];
     const result = await h.planGoal({
       request: words,
       now: this.ctx.clock.now().toString(),
       agents: this.agents(),
-      links: selected.map((l) => ({
+      links: allLinks.map((l) => ({
         ...l,
         name: this.ctx.store.redactMailbox(
           (l.kind === "task"
@@ -126,6 +158,33 @@ export class GoalTracker {
         ),
       })),
     });
+    const steps = [...result.steps];
+    if (sourceRequests.length) {
+      const used = new Set<number>();
+      for (const step of steps) {
+        if (step.kind !== "contributions") continue;
+        const index = step.subject?.startsWith(GOAL_SOURCE)
+          ? Number(step.subject.slice(GOAL_SOURCE.length))
+          : -1;
+        if (index >= 0 && index < sourceRequests.length) used.add(index);
+        else if (!step.subject) {
+          const next = sourceRequests.findIndex((_, i) => !used.has(i));
+          if (next >= 0) {
+            step.subject = `${GOAL_SOURCE}${next}`;
+            used.add(next);
+          }
+        }
+      }
+      for (let i = 0; i < sourceRequests.length; i += 1) {
+        if (!used.has(i))
+          steps.push({
+            kind: "contributions",
+            label: `Follow external contributions in ${sourceRequests[i]?.config?.repo ?? "GitHub"}`,
+            subject: `${GOAL_SOURCE}${i}`,
+            after: steps.length ? [steps.length] : [],
+          });
+      }
+    }
     return this.normalize({
       title: result.title,
       proof: result.proof,
@@ -134,9 +193,41 @@ export class GoalTracker {
       ...(result.until ? { until: result.until } : {}),
       ...(result.intervalDays ? { intervalDays: result.intervalDays } : {}),
       request: words,
-      links: selected,
-      plan: { steps: result.steps, limits: DEFAULT_GOAL_LIMITS },
+      links: allLinks,
+      plan: { steps, limits: DEFAULT_GOAL_LIMITS },
+      ...(sourceRequests.length ? { sourceRequests } : {}),
     });
+  }
+
+  private inferredSources(request: string, links: GoalLink[]): MailboxSourceInput[] {
+    const existing = new Set(
+      links
+        .filter((l) => l.kind === "source")
+        .map((l) => sourceRepo(this.ctx.store.mailbox.source(l.id) ?? { config: {} })),
+    );
+    const all = this.ctx.mailbox()?.list() ?? [];
+    return githubRepos(request)
+      .filter((repo) => !existing.has(repo) && !all.some((s) => sourceRepo(s) === repo))
+      .map((repo) => this.githubSource(repo));
+  }
+
+  private githubSource(repo: string): MailboxSourceInput {
+    return {
+      kind: "github",
+      name: `${repo} external contributions`,
+      note: "Follow external issues, pull requests and feature requests. Remind the owner when a response is needed.",
+      config: {
+        repo,
+        what: ["issues", "prs"],
+        skipOwn: true,
+        skipBots: true,
+        remind: true,
+        remindHours: 48,
+      },
+      everyMinutes: 10,
+      act: "notify",
+      by: "owner",
+    };
   }
 
   private normalize(raw: GoalDraft): GoalDraft {
@@ -172,10 +263,26 @@ export class GoalTracker {
         throw new Error("Unknown goal link");
       return { kind, id };
     });
-    const plan = raw.plan === undefined ? undefined : this.validate(raw.plan);
+    const requestedSources = raw.sourceRequests ?? [];
+    if (
+      requestedSources.length > 8 ||
+      requestedSources.some(
+        (s) =>
+          s.kind !== "github" ||
+          typeof s.config?.repo !== "string" ||
+          !/^[^/\s]+\/[^/\s]+$/.test(s.config.repo),
+      )
+    )
+      throw new Error("Invalid GitHub source request");
+    const sourceRequests = requestedSources.map((source) =>
+      this.githubSource(String(source.config?.repo)),
+    );
+    const plan = raw.plan === undefined ? undefined : this.validate(raw.plan, sourceRequests);
     for (const step of plan?.steps ?? []) {
       if (step.kind === "contributions" && step.subject) {
+        const pending = step.subject.startsWith(GOAL_SOURCE);
         const source = this.ctx.store.mailbox.source(step.subject);
+        if (pending) continue;
         if (!source || !["github", "work"].includes(source.kind))
           throw new Error("Choose a GitHub source");
         if (!links.some((l) => l.kind === "source" && l.id === step.subject))
@@ -184,6 +291,7 @@ export class GoalTracker {
       if (
         (step.kind === "source" || step.kind === "task") &&
         step.subject &&
+        !step.subject.startsWith(GOAL_SOURCE) &&
         !links.some((l) => l.kind === step.kind && l.id === step.subject)
       )
         links.push({ kind: step.kind, id: step.subject });
@@ -197,6 +305,7 @@ export class GoalTracker {
       kind: raw.kind,
       nextAt,
       links,
+      ...(sourceRequests.length ? { sourceRequests } : {}),
       ...(until ? { until } : {}),
       ...(raw.kind !== "delivery" && interval ? { intervalDays: interval } : {}),
     };
@@ -396,6 +505,43 @@ export class GoalTracker {
     }
   }
 
+  private materializeSources(draft: GoalDraft): { draft: GoalDraft; created: string[] } {
+    const requests = draft.sourceRequests ?? [];
+    if (!requests.length) return { draft, created: [] };
+    const mailbox = this.ctx.mailbox();
+    if (!mailbox) throw new Error(this.en ? "Mailbox is unavailable" : "信箱不可用");
+    const created: string[] = [];
+    const ids: string[] = [];
+    try {
+      for (const request of requests) {
+        const repo = String(request.config?.repo ?? "");
+        const existing = mailbox.list().find((s) => sourceRepo(s) === repo);
+        const source = existing ?? mailbox.add(request);
+        if (!existing) created.push(source.id);
+        ids.push(source.id);
+      }
+    } catch (error) {
+      for (const id of created) mailbox.remove(id);
+      throw error;
+    }
+    const links = [...draft.links];
+    for (const id of ids)
+      if (!links.some((l) => l.kind === "source" && l.id === id))
+        links.push({ kind: "source", id });
+    const plan = draft.plan
+      ? {
+          ...draft.plan,
+          steps: draft.plan.steps.map((step) => {
+            if (!step.subject?.startsWith(GOAL_SOURCE)) return step;
+            const index = Number(step.subject.slice(GOAL_SOURCE.length));
+            return ids[index] ? { ...step, subject: ids[index] } : step;
+          }),
+        }
+      : undefined;
+    const { sourceRequests: _sourceRequests, ...withoutRequests } = draft;
+    return { draft: { ...withoutRequests, links, ...(plan ? { plan } : {}) }, created };
+  }
+
   async propose(raw: GoalDraft) {
     const draft = this.normalize(raw);
     const previous = raw.replaces ? this.store.get(raw.replaces.id) : undefined;
@@ -458,37 +604,53 @@ export class GoalTracker {
         draft.request,
         (this.en ? "Check: " : "核对内容　") + draft.proof,
         `${kind} · ${when}${period}${end}`,
+        ...(draft.sourceRequests ?? []).map((source) =>
+          this.en
+            ? `After confirmation, create GitHub mailbox: ${String(source.config?.repo)}`
+            : `确认后自动创建 GitHub 信箱监听：${String(source.config?.repo)}`,
+        ),
         ...facts,
         ...operations,
       ].join("\n"),
       () => {
+        const prior = previous ? this.store.get(previous.id) : undefined;
+        if (previous && previous.revision !== prior?.revision) throw new Error("Goal changed");
+        const materialized = this.materializeSources(draft);
+        const confirmedDraft = materialized.draft;
         const initial = plan?.steps.map((s) =>
           s.kind === "document" && s.subject
             ? this.ctx.opts.goalDocument?.(s.subject)?.revision
             : undefined,
         );
-        const prior = previous ? this.store.get(previous.id) : undefined;
-        if (previous && previous.revision !== prior?.revision) throw new Error("Goal changed");
         const old = prior?.status === "waiting" ? this.store.noticeId(prior) : undefined;
         const delivery = old ? this.store.notice(old) : undefined;
-        this.ctx.store.transaction(() => {
-          const id = prior
-            ? this.store.revise(prior, draft, this.now())
-            : this.store.create(draft, this.now());
-          const saved = this.store.get(id);
-          if (saved && planned(saved)) {
-            saved.progress.results.forEach((r, i) => {
-              const v = initial?.[i];
-              if (v) r.initial = v;
-              const step = saved.plan?.steps[i];
-              if (step?.subject && (step.kind === "source" || step.kind === "contributions")) {
-                r.baseline = this.ctx.store.mailbox.letters(1, step.subject)[0]?.id ?? 0;
-              }
-            });
-            history(saved.progress, this.now(), this.en ? "Plan confirmed" : "本人已确认跟进计划");
-            this.store.save(saved);
-          }
-        });
+        try {
+          this.ctx.store.transaction(() => {
+            const id = prior
+              ? this.store.revise(prior, confirmedDraft, this.now())
+              : this.store.create(confirmedDraft, this.now());
+            const saved = this.store.get(id);
+            if (saved && planned(saved)) {
+              saved.progress.results.forEach((r, i) => {
+                const v = initial?.[i];
+                if (v) r.initial = v;
+                const step = saved.plan?.steps[i];
+                if (step?.subject && (step.kind === "source" || step.kind === "contributions")) {
+                  r.baseline = this.ctx.store.mailbox.letters(1, step.subject)[0]?.id ?? 0;
+                }
+              });
+              history(
+                saved.progress,
+                this.now(),
+                this.en ? "Plan confirmed" : "本人已确认跟进计划",
+              );
+              this.store.save(saved);
+            }
+          });
+        } catch (error) {
+          for (const id of materialized.created) this.ctx.mailbox()?.remove(id);
+          throw error;
+        }
         if (old && delivery?.ref && delivery.channel === this.destination()) {
           void this.finish(
             delivery.ref,

@@ -40,6 +40,9 @@ function GoalForm({ close, original }: { close: () => void; original: Goal | und
   const [request, setRequest] = useState(original?.request ?? "");
   const [editing, setEditing] = useState(!!original);
   const [suggested, setSuggested] = useState<GoalDraft | undefined>(original);
+  const [sourceRequests, setSourceRequests] = useState<NonNullable<GoalDraft["sourceRequests"]>>(
+    original?.sourceRequests ?? [],
+  );
   const [plan, setPlan] = useState<NonNullable<GoalDraft["plan"]>>(
     original?.plan ?? { steps: [], limits: { reviews: 3, tasks: 3, parallel: 1, failures: 2 } },
   );
@@ -49,6 +52,7 @@ function GoalForm({ close, original }: { close: () => void; original: Goal | und
     setBusy(false);
     if (result?.plan) {
       setSuggested(result);
+      setSourceRequests(result.sourceRequests ?? []);
       setKind(result.kind);
       setPlan(result.plan);
       setEditing(true);
@@ -56,7 +60,6 @@ function GoalForm({ close, original }: { close: () => void; original: Goal | und
   }
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<GoalDraft["kind"]>(original?.kind ?? "delivery");
-  const tasks = useApp((s) => s.tasks?.tasks);
   const [sources, setSources] = useState<MailboxView["sources"]>([]);
   useEffect(() => {
     void call((h) => h.mailbox()).then((m) => {
@@ -86,11 +89,10 @@ function GoalForm({ close, original }: { close: () => void; original: Goal | und
       ...(kind === "delivery" ? {} : { intervalDays: Number(val("days")) }),
       ...(until ? { until } : {}),
       links: [],
+      ...(sourceRequests.length ? { sourceRequests } : {}),
       ...(plan.steps.length ? { plan } : {}),
       ...(original ? { replaces: { id: original.id, revision: original.revision } } : {}),
     };
-    if (val("task")) draft.links.push({ kind: "task", id: val("task") });
-    if (val("source")) draft.links.push({ kind: "source", id: val("source") });
     setBusy(true);
     const sent = await call(async (h) => {
       await h.proposeGoal(draft);
@@ -125,112 +127,100 @@ function GoalForm({ close, original }: { close: () => void; original: Goal | und
         </Field>
         {editing && (
           <>
-            <Field label="目标名称">
-              <input
-                className={inputClass}
-                name="title"
-                required
-                maxLength={80}
-                defaultValue={
-                  suggested?.title ??
-                  request
-                    .trim()
-                    .split(/[。\n]/)[0]
-                    ?.slice(0, 50)
-                }
-              />
-            </Field>
-            <Field label="需要你核对什么？">
-              <input
-                className={inputClass}
-                name="proof"
-                defaultValue={suggested?.proof}
-                required
-                maxLength={300}
-                placeholder="例如，两个最新安装包都能在干净的电脑上启动"
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="跟进方式">
-                <select
-                  className={inputClass}
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value as GoalDraft["kind"])}
-                >
-                  {Object.entries(modes).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="下次复查">
-                <input
-                  className={inputClass}
-                  name="due"
-                  type="datetime-local"
-                  required
-                  defaultValue={suggested ? localTime(suggested.nextAt) : tomorrow}
-                />
-              </Field>
-              {kind !== "delivery" && (
-                <>
-                  <Field label="每隔几天复查">
-                    <input
+            {sourceRequests.length > 0 && (
+              <div className="rounded-lg border border-line bg-canvas p-3 text-sm text-ink-muted">
+                确认后自动创建并绑定 GitHub 信箱监听：
+                {sourceRequests.map((source) => String(source.config?.repo)).join("、")}
+              </div>
+            )}
+            <details className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer font-medium">查看并调整执行细节</summary>
+              <div className="mt-3 space-y-4">
+                <Field label="目标名称">
+                  <input
+                    className={inputClass}
+                    name="title"
+                    required
+                    maxLength={80}
+                    defaultValue={
+                      suggested?.title ??
+                      request
+                        .trim()
+                        .split(/[。\n]/)[0]
+                        ?.slice(0, 50)
+                    }
+                  />
+                </Field>
+                <Field label="需要你核对什么？">
+                  <input
+                    className={inputClass}
+                    name="proof"
+                    defaultValue={suggested?.proof}
+                    required
+                    maxLength={300}
+                    placeholder="例如，两个最新安装包都能在干净的电脑上启动"
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="跟进方式">
+                    <select
                       className={inputClass}
-                      name="days"
-                      type="number"
-                      min="1"
-                      max="365"
-                      required
-                      defaultValue={suggested?.intervalDays ?? 7}
-                    />
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value as GoalDraft["kind"])}
+                    >
+                      {Object.entries(modes).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
                   </Field>
-                  <Field label="最后一次核对（可选）">
+                  <Field label="下次复查">
                     <input
                       className={inputClass}
-                      name="until"
+                      name="due"
                       type="datetime-local"
-                      defaultValue={suggested?.until ? localTime(suggested.until) : ""}
+                      required
+                      defaultValue={suggested ? localTime(suggested.nextAt) : tomorrow}
                     />
                   </Field>
-                </>
-              )}
-              <Field label="关联任务">
-                <select
-                  className={inputClass}
-                  name="task"
-                  defaultValue={suggested?.links.find((l) => l.kind === "task")?.id ?? ""}
-                >
-                  <option value="">暂不关联</option>
-                  {tasks?.map((t) => (
-                    <option value={t.id} key={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="关联信箱来源">
-                <select
-                  className={inputClass}
-                  name="source"
-                  defaultValue={suggested?.links.find((l) => l.kind === "source")?.id ?? ""}
-                >
-                  <option value="">暂不关联</option>
-                  {sources.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <PlanEditor plan={plan} set={setPlan} sources={sources} />
-            <p className="text-ink-muted text-sm">
-              {original
-                ? "替换后会重新核对步骤，保留历史成果。已有任务不会自动停止。"
-                : "确认前不会启动。发布、推送和新增权限仍需单独授权。"}
-            </p>
+                  {kind !== "delivery" && (
+                    <>
+                      <Field label="每隔几天复查">
+                        <input
+                          className={inputClass}
+                          name="days"
+                          type="number"
+                          min="1"
+                          max="365"
+                          required
+                          defaultValue={suggested?.intervalDays ?? 7}
+                        />
+                      </Field>
+                      <Field label="最后一次核对（可选）">
+                        <input
+                          className={inputClass}
+                          name="until"
+                          type="datetime-local"
+                          defaultValue={suggested?.until ? localTime(suggested.until) : ""}
+                        />
+                      </Field>
+                    </>
+                  )}
+                </div>
+                <PlanEditor
+                  plan={plan}
+                  set={setPlan}
+                  sources={sources}
+                  pendingSources={sourceRequests}
+                />
+                <p className="text-ink-muted text-sm">
+                  {original
+                    ? "替换后会重新核对步骤，保留历史成果。已有任务不会自动停止。"
+                    : "确认前不会启动。发布、推送和新增权限仍需单独授权。"}
+                </p>
+              </div>
+            </details>
           </>
         )}
         <div className="flex justify-end gap-2">

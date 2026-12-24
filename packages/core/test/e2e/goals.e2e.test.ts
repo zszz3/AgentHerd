@@ -194,6 +194,39 @@ it("rejects invalid plans before asking or creating work", async () => {
   expect(channel.messages).toHaveLength(0);
 });
 
+it("infers a GitHub mailbox from one sentence and creates it only after confirmation", async () => {
+  const { herd, card, channel, clock } = await setup(home(), new FakeClock(), {
+    mailbox: { check: async () => ({ letters: [] }) },
+    herder: () => ({
+      event() {},
+      ownerAnswer() {},
+      ownerMessage() {},
+      async stop() {},
+      async planGoal() {
+        return {
+          title: "Follow AgentHerd",
+          proof: "External contributions are reviewed",
+          kind: "ongoing" as const,
+          intervalDays: 1,
+          nextAt: new Date(clock.now().getTime() + 1000).toISOString(),
+          steps: [{ kind: "owner" as const, label: "Review updates", after: [] }],
+        };
+      },
+    }),
+  });
+  const draft = await herd.goals.suggest(
+    "持续跟进 https://github.com/zszz3/AgentHerd 的外部 Issue 和 PR",
+  );
+  expect(draft.sourceRequests?.[0]?.config?.repo).toBe("zszz3/AgentHerd");
+  expect(herd.mailbox?.list()).toHaveLength(0);
+  await herd.goals.propose(draft);
+  expect(card().text).toContain("zszz3/AgentHerd");
+  await channel.tap(card().askId, "confirm");
+  const source = herd.mailbox?.list()[0];
+  expect(source?.config.repo).toBe("zszz3/AgentHerd");
+  expect(herd.goals.list()[0]?.links).toEqual([{ kind: "source", id: source?.id }]);
+});
+
 it("keeps weekly checks on the original weekday after a deferral", async () => {
   const { herd, create, channel, card, advance } = await setup();
   const g = await create({ kind: "recurring", intervalDays: 7 });
