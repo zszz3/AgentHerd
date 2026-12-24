@@ -38,6 +38,49 @@ Read at `2dae817`. These facts shape the design.
 | Open approvals live in memory | `packages/core/src/inbox.ts` | The home sends what is open now, never "one more opened" (§5) |
 | herd.db is copied before each schema upgrade; an older app refuses a newer schema | `packages/core/src/store.ts` | Going back to an older app needs that copy (§8) |
 
+## How the devices connect
+
+This part is built (plans 023 and 024). This page adds messages on top; the connection and the server
+stay as they are.
+
+```
+Phone ── encrypted WebSocket ──▶ the owner's sync server ◀── encrypted WebSocket ── Computer ── ACP ──▶ agents
+```
+
+- **Both sides call out.** Nothing listens on the phone or the computer, and they never connect to
+  each other directly. When the connection breaks, each tries again
+  ([spec 02](../spec/02-architecture.md) §8).
+- **Pairing** is a one-time link and six digits the owner compares
+  ([ADR 0132](../adr/0132-devices-pair-by-link-and-compared-digits.md)).
+- **The server cannot read a message.** It sees device ids, sizes and times
+  ([spec 06](../spec/06-security.md)).
+- **A message for a device that is off** stays with the sender until the server has it. The server then
+  keeps it, encrypted, until that device has it, for 30 days at most. The 24 hours of a command (§2)
+  are shorter and are checked by the computer.
+
+**Where the server runs.** The owner chooses
+([ADR 0131](../adr/0131-the-owner-chooses-the-sync-server.md)); the project runs none.
+
+| Place | Works for | State |
+| --- | --- | --- |
+| A small cloud server of the owner, always on | At home and outside. **Recommended for this feature** | Built; [how to set it up](../../packages/sync-server/README.md). It needs a public IP address and one open port, no domain name. Not tried with the phone yet |
+| The owner's own computer | The same local network. With that computer off, a command waits on the phone | Paired and showed presence this way on 2026-12-23, with the Android emulator |
+| The owner's Cloudflare account | Owners without a server | The program runs on Cloudflare's local runtime; there is no way to install it yet. Reaching it from mainland China is not measured |
+
+The load is small: the server passes on and stores messages, and runs no model and no task. A herd has
+at most 16 devices and 200 MB of waiting messages. This is read from the limits in the code, not from a
+load test.
+
+**Limits today.**
+
+- In the background the phone app went offline within about 30 s (emulator, 2026-12-23). §Phone has the
+  lasting connection meant to solve this; it needs a test on real phones.
+- Moving to another server needs no new pairing by design, but 「换服务器」 is not built (plan 024).
+
+**Why not A2A.** It is made for agents of different owners that find each other and hand over work. Here
+both ends belong to one owner and need shared state and exact commands. Pairing, messages for a phone
+that is off, and signed approvals would still be ours to build.
+
 ## Design
 
 ### 1. What a device can do, and what it may do
