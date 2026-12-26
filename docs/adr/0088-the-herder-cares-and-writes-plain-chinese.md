@@ -59,8 +59,23 @@ question), and the reminder as a note after the owner's message (0 of 3).
    line before the reply is said or stored, so it holds even when the model forgets. Periods
    between sentences in a line stay; code and herd-ui blocks are left as they are.
 
+5. **Code counts the word about sleep** (changed 2026-12-24). On 2026-12-23 and 24 the Herder
+   closed replies with 「快 11 点了，早点睡」 well before midnight, three times within two minutes.
+   The owner: 「我的天，不要每一段话都说这个了」. The model had copied the example in the voice, and
+   then its own earlier replies. Now AgentHerd keeps the night it was said (`herder.sleepSaid`), and
+   the time line asks for it only with the owner's first message after midnight. In any other reply
+   `withoutSleepReminder()` takes a closing word about sleep off before it is said or stored, unless
+   the owner brought up sleep or being tired. The voice has no example of it any more. This replaces
+   the "unless a reply since midnight already did" of point 2, which the model had to work out.
+
+   Measured on a copy of that evening's conversation, with the same model: 47 of 164 replies before
+   midnight ended with it, 0 after the code; at 00:40 it was in 33 of 33. Over all 292 real replies in the
+   owner's history the code takes off exactly the five it was meant for.
+
 ## Alternatives
 
+- **Change only the voice.** With the example gone and "never mention it" added, the model still
+  copied its earlier replies in 11 of 34 answers.
 - **AgentHerd adds 「早点睡」 itself after the reply.** Always there, but it reads like a machine
   stamp and ignores what was said.
 - **Remember the owner's hours and message first when they are up late.** Proactive and needs
@@ -75,5 +90,5 @@ question), and the reminder as a note after the owner's message (0 of 3).
 
 ## Tests
 
-`packages/herder/test/style.test.ts` (no 「。」 at a line end), `packages/herder/test/memory.test.ts` ("the time line says when it is late at night"),
+`packages/herder/test/style.test.ts` (no 「。」 at a line end), `packages/herder/test/memory.test.ts` ("the time line asks for a word about sleep only when one is due"),
 `packages/herder/test/herder.test.ts` (the voice holds the care and writing rules).

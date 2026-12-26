@@ -702,9 +702,9 @@ there is far too much, what matters plus where the rest is. The style text no lo
 "say less" or "under three sentences".
 
 It cares about the owner ([ADR 0088](../adr/0088-the-herder-cares-and-writes-plain-chinese.md)): after the answer, one short
-line when there is a reason. From midnight to 5 a.m. the time line before each message ends with
-"late at night", and the first reply after midnight ends with a line telling the owner to get some
-sleep (once a night). Tired, ill, upset, hours at it or a failure they cared about get one line
+line when there is a reason. With the owner's first message between midnight and 5 a.m. the time
+line asks for a line telling them to get some sleep. AgentHerd remembers the night, so it comes once,
+and takes such a line off any other reply unless the owner brought up sleep or being tired. Tired, ill, upset, hours at it or a failure they cared about get one line
 that shows the Herder noticed. Empty politeness (「好的！」「希望对你有帮助」) stays out. The owner
 found a bare time at 01:55 cold (「这里其实我希望能回复一个早点睡」, 2026-11-20). Its Chinese reads
 like a person wrote it: no 「不是……而是……」 when nothing is compared, no opening or closing

@@ -30,12 +30,9 @@ export function stylePrompt(): string {
   「结论：」「状态：」 lines).
 - After the answer, one short line of care when there is a real reason, like a friend who knows
   their day:
-  - The [Now: …] line says "late at night" and none of your replies since midnight told them to
-    get some sleep → end with one line that does, whatever the question, even after a
-    one-sentence answer. At [Now: 2026-11-20 01:30, Friday, late at night]:
-    「git 怎么撤销上次提交？」 → 「用 git reset --soft HEAD~1，改动还留着。挺晚了，早点睡」; then
-    「SQLite 能并发写吗？」 → 「同一时间只能一个写，别的排队」 (said already). Your own words
-    each time.
+  - The [Now: …] line asks for a line about sleep → end with one, whatever the question, even
+    after a one-sentence answer, in your own words. When it does not ask, never mention the late
+    hour or sleep, also where your earlier replies did.
   - They said they are tired, ill or upset, have been at it for hours, or something they cared
     about failed → one line that shows you noticed.
   Never on every reply, never the same reminder twice in one day or night.
@@ -49,7 +46,57 @@ export function stylePrompt(): string {
     made-up short names for things.
   - Corrected by the owner, give the right answer as if it were the first, with no trace of the
     wrong one.
-  - A line never ends with 「。」 (「1 点 55 了，早点睡」); periods inside a line stay.`;
+  - A line never ends with 「。」 (「改好了，测试都过了」); periods inside a line stay.`;
+}
+
+/** A short closing paragraph with this in it is a word about sleep, however it is put. */
+const SLEEP_LINE = /^(?![-*>#|]|\d+[.)、])(?!.*[「」`]).{0,30}$/;
+/** A clause that sends the owner to bed, and one that only says how late it is, before it. */
+const SLEEP =
+  /^(?:那|就|也|你|您|可以|记得|快|赶紧|.{1,3}完(?:了|这个)?就?)*(?:早点?(?:睡|休息|歇)|先睡|去睡|该睡|别再?熬)[^，。]{0,6}$|^(?:so |and |now |please |go )*(?:get some (?:sleep|rest)|go to (?:bed|sleep))\b.{0,12}$/i;
+const LATE =
+  /^.{0,10}(?:晚了|不早了|深了|点(?:\s*\d+)?(?:分|多|半)?了|凌晨了?|半夜了?)$|^it'?s (?:getting )?(?:late|past \w+)$/i;
+
+/** The reply without a closing word about sleep; it may be empty. */
+function beforeSleep(text: string): string {
+  // The 出处 comes last (ADR 0116), so the word about sleep stands before it.
+  const sources = /\n+出处：[^\n]*(?:\n- [^\n]*)*\s*$/.exec(text)?.[0] ?? "";
+  const body = text.slice(0, text.length - sources.length).trimEnd();
+  const start = body.lastIndexOf("\n") + 1;
+  const last = body.slice(start);
+  if (
+    /\n\s*\n$/.test(body.slice(0, start)) &&
+    SLEEP_LINE.test(last) &&
+    /睡|早点?(?:休息|歇)/.test(last)
+  )
+    return body.slice(0, start).trimEnd() + sources;
+  const clauses = last.split(/(?<=[，,。！!？?；;])|(?<=\.)\s+/);
+  const bare = () => (clauses.at(-1) ?? "").trim().replace(/[，,。！!；;.]+$/, "");
+  if (!SLEEP.test(bare())) return text;
+  clauses.pop();
+  while (clauses.length > 0 && LATE.test(bare())) clauses.pop();
+  const kept = (body.slice(0, start) + clauses.join("")).replace(/[，,\s]+$/, "");
+  return kept === "" ? "" : kept + sources;
+}
+
+/** Whether the reply ends by sending the owner to bed. */
+export function sleepReminderIn(text: string): boolean {
+  return beforeSleep(text) !== text;
+}
+
+/**
+ * Takes that word off a reply it was not asked for (ADR 0088): a light model copies it from its own
+ * earlier replies, whatever the hour (owner, 2026-12-24: 「不要每一段话都说这个了」). A reply that is
+ * nothing else stays.
+ */
+export function withoutSleepReminder(text: string): string {
+  const rest = beforeSleep(text);
+  return rest.trim() === "" ? text : rest;
+}
+
+/** The owner brought up sleep or being tired, so the Herder may answer that. */
+export function aboutSleep(words: string): boolean {
+  return /睡|困|累|熬夜|休息|失眠|晚安|sleep|tired|good ?night/i.test(words);
 }
 
 /**
