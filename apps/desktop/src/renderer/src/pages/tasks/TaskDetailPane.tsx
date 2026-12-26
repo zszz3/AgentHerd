@@ -193,6 +193,12 @@ export function TaskDetailPane({
                   <span>·</span>
                 </>
               )}
+              {task.fromDevice !== undefined && (
+                <>
+                  <span>来自「{task.fromDevice}」</span>
+                  <span>·</span>
+                </>
+              )}
               <span>{task.agent}</span>
               {task.model !== undefined &&
                 task.model !== "" &&

@@ -570,7 +570,8 @@ export class Herder implements HerderPort {
       // result back to its own task (ADR 0136).
       const { check, taskId } = job.request;
       // The owner wrote to the task themselves: from here on its results are theirs to hear.
-      if (job.request.from === "owner") this.timerTasks.delete(taskId);
+      if (job.request.from === "owner" || job.request.from === "device")
+        this.timerTasks.delete(taskId);
       this.turn = {
         kind: "event",
         ownerText: "",

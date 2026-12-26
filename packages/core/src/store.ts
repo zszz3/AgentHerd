@@ -12,6 +12,7 @@ import {
   herdDb,
 } from "./change-log.ts";
 import { headTail } from "./cut-text.ts";
+import { DEVICE_COMMAND_TABLES_SQL, DeviceCommandStore } from "./device-command-store.ts";
 import { DEVICE_TABLES_SQL, DeviceStore } from "./device-store.ts";
 import type {
   HerderEventRecord,
@@ -123,6 +124,8 @@ export class Store {
   /** The owner's other devices (ADR 0130). */
   readonly devices: DeviceStore;
   readonly sharedTasks: SharedTaskStore;
+  /** Work given from other devices. */
+  readonly deviceCommands: DeviceCommandStore;
   /** Projects and their folders on this device (D16). */
   readonly projects: ProjectStore;
 
@@ -183,6 +186,7 @@ export class Store {
     this.actions = new ActionStore(this.db, this.secrets);
     this.devices = new DeviceStore(this.db);
     this.sharedTasks = new SharedTaskStore(this.db);
+    this.deviceCommands = new DeviceCommandStore(this.db);
     this.projects = new ProjectStore(this.db);
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -962,6 +966,12 @@ export class Store {
       if (version < 28) {
         this.raw.exec(SHARED_TASK_TABLES_SQL);
         this.raw.prepare("UPDATE schema_version SET version = ?").run(28);
+      }
+      if (version < 29) {
+        this.raw.exec(DEVICE_COMMAND_TABLES_SQL);
+        // Until now the switch said only that the device sees the tasks: the owner decides again.
+        this.raw.exec("UPDATE device_rights SET tasks = 0");
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(29);
       }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;

@@ -16,6 +16,7 @@ import {
 } from "./app-calls.ts";
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
+import { DeviceCommands } from "./device-commands.ts";
 import { GitHubWatch } from "./github-watch.ts";
 import {
   allTasks,
@@ -102,6 +103,8 @@ export class Herd {
   private savedProjects: Promise<void> | undefined;
   /** Tells the owner's other devices about the tasks here; the host connects it. */
   readonly sharedTasks: SharedTasks;
+  /** Takes work from them; the host connects it too. */
+  readonly deviceCommands: DeviceCommands;
   private herder: HerderPort | undefined;
   private readonly github: GitHubWatch | undefined;
   /**
@@ -209,6 +212,7 @@ export class Herd {
     this.sharedTasks = new SharedTasks(this.ctx);
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
+    this.deviceCommands = new DeviceCommands(this.ctx, this.runner);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
     this.registry.onChange((row) => {
       watchdog.waiting(row.id, row.state === "waiting-approval");
@@ -302,7 +306,8 @@ export class Herd {
     return this.ctx.sources.list();
   }
 
-  private herderHost(): HerderHost {
+  /** What the Herder works with; the host chooses an agent for a device's task with it too. */
+  herderHost(): HerderHost {
     return {
       locale: this.opts.locale ?? DEFAULT_LOCALE,
       texts: this.texts,
@@ -815,6 +820,7 @@ export class Herd {
   }
 
   async stop(): Promise<void> {
+    const commands = this.deviceCommands.stop();
     this.runner.stopDispatch();
     // Release any mailbox permission wait before joining the Herder's current turn.
     this.mailbox?.stop();
@@ -835,6 +841,7 @@ export class Herd {
     }
     await this.runner.settle(STOP_SETTLE_MS);
     await this.runner.settleLaunches();
+    await commands;
     await this.savedProjects;
     if (cut.length > 0) this.store.setState(INTERRUPTED_STATE, cut);
     await this.ctx.inbox.stop();

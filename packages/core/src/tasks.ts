@@ -23,6 +23,8 @@ export interface Task {
   updatedAt: string;
   /** Lines like "Allowed by rule r1: npm test", for the completion report. */
   automaticDecisions: string[];
+  /** Name of the owner's other device that started it (ADR 0137). */
+  fromDevice?: string;
   /** Steps leaving the Mac the owner allowed for this task, e.g. ["push", "pull-request"] (ADR 0056). */
   allowedSteps?: OutboundStep[];
 }

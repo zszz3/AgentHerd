@@ -121,6 +121,8 @@ export class TaskRunner {
     allowed: readonly OutboundStep[] = [],
     from: PromptFrom = "owner",
     delegatedByLiveOwner = false,
+    /** Chosen before the start by a caller that must find the task again after a crash. */
+    taskId: string = randomUUID(),
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     if (this.stopping) return Promise.reject(new Error("AgentHerd is stopping"));
     const abort = new AbortController();
@@ -135,6 +137,7 @@ export class TaskRunner {
       from,
       abort,
       delegatedByLiveOwner,
+      taskId,
     ).finally(() => {
       if (launch.task !== undefined) this.startingTasks.delete(launch.task);
       this.starting.delete(abort);
@@ -155,6 +158,7 @@ export class TaskRunner {
     from: PromptFrom,
     abort: AbortController,
     delegatedByLiveOwner: boolean,
+    sessionId: string,
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     const { signal } = abort;
     signal.throwIfAborted();
@@ -169,7 +173,6 @@ export class TaskRunner {
       if (ctx.opts.agentModels === undefined) throw new Error("no model list to choose from");
       profile = withModel(found, ctx.opts.agentModels.launchFor(profileId, model));
     }
-    const sessionId = randomUUID();
     signal.throwIfAborted();
     const workspace = await this.workspaceFor(sessionId, cwd);
     const now = ctx.clock.now().toISOString();
@@ -178,6 +181,8 @@ export class TaskRunner {
       await ctx.workspaces.remove(workspace);
       signal.throwIfAborted();
     }
+    const origin = ctx.store.deviceCommands.origin(sessionId);
+    const device = ctx.store.devices.known().find((d) => d.id === origin?.device);
     const f: Following = {
       task: {
         id: sessionId,
@@ -193,6 +198,7 @@ export class TaskRunner {
         startedAt: now,
         updatedAt: now,
         automaticDecisions: [],
+        ...(device === undefined ? {} : { fromDevice: device.name }),
         ...(allowed.length === 0 ? {} : { allowedSteps: [...new Set(allowed)] }),
       },
       profile,
@@ -507,7 +513,8 @@ export class TaskRunner {
     const ownerAttempt = first ? f.ownerAttempt : undefined;
     if (!first) f.ownerAttempt?.abort();
     const forOwner = from !== "pull-request";
-    const trigger = forOwner ? this.takeOwnerMessage() : undefined;
+    // Words from another device answer no message of the pet or the channel here.
+    const trigger = forOwner && from !== "device" ? this.takeOwnerMessage() : undefined;
     if (forOwner) this.ctx.github()?.handed(taskId, text);
     // Pull request news that waited for the owner goes along with their message (ADR 0062).
     const held = forOwner ? this.ctx.github()?.ownerWrote(taskId) : undefined;
@@ -608,7 +615,7 @@ export class TaskRunner {
         return;
       }
       // The turn now answers the latest asker: the owner above the Herder above a pull request.
-      if (from === "owner" || f.turnFrom === "pull-request") f.turnFrom = from;
+      if (from === "owner" || from === "device" || f.turnFrom === "pull-request") f.turnFrom = from;
       f.acked = false;
       if (entry.trigger !== undefined) f.trigger = entry.trigger;
       f.steered ??= [];
@@ -991,7 +998,8 @@ export class TaskRunner {
     for (const queued of unread) {
       const from = queued.from ?? "owner";
       if (queued.wake === true || queued.sendBack === true || from === "pull-request") continue;
-      const text = from === "herder" ? promptWords(queued.text) : queued.text.trim();
+      const text =
+        from === "herder" || from === "device" ? promptWords(queued.text) : queued.text.trim();
       const herder = ctx.herder();
       const event = {
         kind: "unread",

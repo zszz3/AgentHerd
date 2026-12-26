@@ -714,54 +714,17 @@ export function herderTools(
         if (askedModel !== undefined && (own ? /[,\r\n\u2028\u2029]/ : /[,\s]/).test(askedModel)) {
           throw new Error(`model must be one name, not "${askedModel}"`);
         }
-        const chosen = own ? { profile: named as string, model: askedModel } : await chooseModel();
+        const chosen = own
+          ? { profile: named as string, model: askedModel }
+          : await chooseAgent(host, {
+              ...(named === undefined ? {} : { named }),
+              ...(askedModel === undefined ? {} : { model: askedModel }),
+              hard,
+              ...(modelTiers === undefined ? {} : { tiers: modelTiers() }),
+            });
         const { profile, model } = chosen;
         const picked = "picked" in chosen ? chosen.picked : undefined;
         const modelText = model ?? "its own default model";
-        async function chooseModel() {
-          // An agent the owner must name (own sign-in and models) is never an automatic pick:
-          // with only such agents installed, an unnamed task has no agent.
-          const pickable = host
-            .profiles()
-            .filter((p) => !requiresOwnerRequest(p.id) && p.ownModels !== true)
-            .map((p) => p.id);
-          if (named === undefined && pickable.length === 0) {
-            throw new Error("no configured model can run this task; configure models in AgentHerd");
-          }
-          const models = host
-            .models()
-            .filter((m) =>
-              named === undefined
-                ? m.agents.includes(agentForModel(m.ref, pickable, hard, m.agents))
-                : true,
-            );
-          const tiers = modelTiers?.() ?? placeModels(modelsByName(models).map((m) => m.name));
-          const runs = (entry: { model: string }, agent?: string) =>
-            models.some(
-              (m) =>
-                m.ref.slice(m.ref.indexOf("/") + 1) === entry.model &&
-                (agent === undefined ? m.agents.length > 0 : m.agents.includes(agent)),
-            );
-          const order = TIERS.flatMap((tier) => tiers[tier]);
-          // A hard task prefers a model Claude Code runs (ADR 0066); without one, the usual order.
-          const preferred =
-            (named === undefined && hard && ids.includes("claude")
-              ? order.find((entry) => runs(entry, "claude"))
-              : undefined) ?? order.find((entry) => runs(entry, named));
-          const asked = askedModel ?? preferred?.model;
-          if (asked === undefined) {
-            throw new Error("no configured model can run this task; configure models in AgentHerd");
-          }
-          const picked = await pickService(host, asked, named, tiers, models);
-          const ref = picked.ref;
-          return {
-            profile:
-              named ??
-              agentForModel(ref, pickable, hard, models.find((m) => m.ref === ref)?.agents),
-            model: ref as string | undefined,
-            picked,
-          };
-        }
         const given = args.project?.trim() || undefined;
         const cwd = given === undefined ? undefined : resolveProject(host, given);
         if (request?.folder !== undefined && cwd !== request.folder) {
@@ -1237,8 +1200,58 @@ export function fallbackOrder(
   return order.filter((ref) => runs(models.find((m) => m.ref === ref)));
 }
 
+/**
+ * The agent and model of a task, for the Herder and for a command from another device. An agent the
+ * owner must name (own sign-in and models) is never an automatic pick: with only such agents
+ * installed, an unnamed task has no agent.
+ */
+export async function chooseAgent(
+  host: Pick<HerderHost, "profiles" | "models" | "checkModel">,
+  want: { named?: string; model?: string; hard?: boolean; tiers?: TierPlacement },
+): Promise<{ profile: string; model: string | undefined; picked: PickedModel }> {
+  const { named, hard = false } = want;
+  const profiles = host.profiles();
+  const pickable = profiles
+    .filter((p) => !requiresOwnerRequest(p.id) && p.ownModels !== true)
+    .map((p) => p.id);
+  if (named === undefined && pickable.length === 0) {
+    throw new Error("no configured model can run this task; configure models in AgentHerd");
+  }
+  const models = host
+    .models()
+    .filter((m) =>
+      named === undefined
+        ? m.agents.includes(agentForModel(m.ref, pickable, hard, m.agents))
+        : true,
+    );
+  const tiers = want.tiers ?? placeModels(modelsByName(models).map((m) => m.name));
+  const runs = (entry: { model: string }, agent?: string) =>
+    models.some(
+      (m) =>
+        m.ref.slice(m.ref.indexOf("/") + 1) === entry.model &&
+        (agent === undefined ? m.agents.length > 0 : m.agents.includes(agent)),
+    );
+  const order = TIERS.flatMap((tier) => tiers[tier]);
+  // A hard task prefers a model Claude Code runs (ADR 0066); without one, the usual order.
+  const preferred =
+    (named === undefined && hard && profiles.some((p) => p.id === "claude")
+      ? order.find((entry) => runs(entry, "claude"))
+      : undefined) ?? order.find((entry) => runs(entry, named));
+  const asked = want.model ?? preferred?.model;
+  if (asked === undefined) {
+    throw new Error("no configured model can run this task; configure models in AgentHerd");
+  }
+  const picked = await pickService(host, asked, named, tiers, models);
+  const { ref } = picked;
+  return {
+    profile: named ?? agentForModel(ref, pickable, hard, models.find((m) => m.ref === ref)?.agents),
+    model: ref,
+    picked,
+  };
+}
+
 async function pickService(
-  host: HerderHost,
+  host: Pick<HerderHost, "checkModel">,
   asked: string,
   profile: string | undefined,
   tiers: TierPlacement | undefined,

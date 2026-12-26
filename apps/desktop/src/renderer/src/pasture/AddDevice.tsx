@@ -202,11 +202,11 @@ export function AddDevice({ view, onClose }: { view: DevicesView; onClose: () =>
         {pairing.role === "first" && (
           <Group>
             <Row
-              title="让它看这台电脑的任务"
+              title="让它看任务、给这台电脑派活"
               description="包括任务进度、汇报和等你批的事。以后可以在「设备」里改。"
               trailing={
                 <Switch
-                  label="让它看这台电脑的任务"
+                  label="让它看任务、给这台电脑派活"
                   checked={shareTasks}
                   disabled={busy}
                   onChange={setTasks}

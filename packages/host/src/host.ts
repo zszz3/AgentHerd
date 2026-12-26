@@ -37,6 +37,7 @@ import {
   runGh,
   type SecretStore,
   Store,
+  TASKS_ABILITY,
   type TaskTold,
   ToolCatalog,
   TRANSCRIPT_MAX_ENTRIES,
@@ -49,8 +50,10 @@ import {
   activityTurns,
   agentForModel,
   builtinProviders,
+  chooseAgent,
   dreamModels,
   fallbackOrder,
+  findProjects,
   herderFromSettings,
   LOGIN_FIELD,
   loginsFor,
@@ -1471,25 +1474,48 @@ export class Host implements HostApi {
 
   /** Goes on without the other devices when this fails: tasks here do not need them. */
   private startDevices(herd: Herd): void {
+    let online = false;
     const devices = new Devices({
       storage: herd.store.devices,
       secrets: this.opts.secrets,
-      // It does not say `tasks/1` yet: it tells about tasks but takes no commands (issue #320).
       about: () => ({
         name: this.deviceName(),
         system: systemName(),
         version: HOST_VERSION,
         type: "computer",
+        can: [TASKS_ABILITY],
       }),
-      message: (m) => herd.sharedTasks.message(m),
+      message: (m) => {
+        herd.sharedTasks.message(m);
+        herd.deviceCommands.message(m);
+      },
       abilities: (device, said) => herd.sharedTasks.abilities(device, said),
       proxy: () => proxyRoutes({ ...process.env, ...this.opts.env }),
-      changed: () => this.devicesChanged(),
+      changed: () => {
+        const { state } = devices.view();
+        // What waited at the server comes now: a cancel may follow the start it cancels.
+        if (state === "online" && !online) herd.deviceCommands.connected();
+        online = state === "online";
+        this.devicesChanged();
+      },
       audit: (kind, data) => herd.store.audit(kind, data),
       ...(this.opts.devicesRetryMs === undefined ? {} : { retryMs: this.opts.devicesRetryMs }),
     });
     this.deviceLink = devices;
     herd.sharedTasks.start((...args) => devices.send(...args));
+    herd.deviceCommands.start((...args) => devices.send(...args), {
+      choose: async (agent) => {
+        const { profile, model } = await chooseAgent(herd.herderHost(), {
+          ...(agent === undefined ? {} : { named: agent }),
+          tiers: this.placement(),
+        });
+        return { profile, ...(model === undefined ? {} : { model }) };
+      },
+      find: (name) => {
+        const { exact, similar } = findProjects(herd.herderHost().userHome, name);
+        return exact.length > 0 ? exact : similar;
+      },
+    });
     void devices.start().catch((error: Error) => {
       this.log(`[devices] could not start: ${error.message}`);
     });

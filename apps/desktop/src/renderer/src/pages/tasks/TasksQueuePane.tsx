@@ -65,6 +65,11 @@ function TaskRow({
             {showProject && (
               <span className="rounded bg-inset px-1.5 py-0.5 text-ink-2">{task.project}</span>
             )}
+            {task.fromDevice !== undefined && (
+              <span className="max-w-[10rem] truncate rounded bg-inset px-1.5 py-0.5 text-ink-2">
+                来自「{task.fromDevice}」
+              </span>
+            )}
             <span className="truncate">{task.agent}</span>
             {badge}
           </div>

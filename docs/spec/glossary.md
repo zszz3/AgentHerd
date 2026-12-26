@@ -40,6 +40,7 @@ new type, table, IPC channel or product string.
 | **Project id** | The random id of a project, the same for every folder that holds it. Which folders those are is kept per device | project path, repo id |
 | **Sync server** | The server that passes messages between paired devices and keeps them, encrypted, for one that is off. The owner runs it ([ADR 0131](../adr/0131-the-owner-chooses-the-sync-server.md)) | relay, hub, cloud |
 | **Paired device** | Another device of the owner that this one trusts, by its key ([ADR 0132](../adr/0132-devices-pair-by-link-and-compared-digits.md)) | peer, node |
+| **Device command** | Work a paired device gives this computer: start, prompt, stop, end, cancel or find ([ADR 0137](../adr/0137-a-computer-takes-commands-only-from-devices-it-allows.md)) | remote call |
 | **Herd key** | The key all paired devices share and the sync server never has | group key, password |
 | **Camp** (营地) | The page that shows each device as a meadow, with its Herder and one animal per task. Called 牧场 until 2026-12-23; the code still says `pasture` | pasture, hive, farm |
 | **Edge tuck** | The pet's resting position at the left or right edge of the desktop after the owner drops it there with an outward push | |
