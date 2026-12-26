@@ -57,6 +57,7 @@ import { OwnerCommands } from "./owner-commands.ts";
 import { ownerAgentName, requiresOwnerRequest } from "./owner-request.ts";
 import { Registry } from "./registry.ts";
 import { Relay, type RelayState } from "./relay.ts";
+import { SharedTasks } from "./shared-tasks.ts";
 import type { SocialPlatform } from "./social-watch.ts";
 import { SourceHealth, type SourceState } from "./source-health.ts";
 import { OWNER_CARDS_KEEP, Store, type TranscriptEntry } from "./store.ts";
@@ -97,6 +98,10 @@ export class Herd {
   private readonly clock: Clock;
   private readonly texts: CoreTexts;
   private started = false;
+  /** Giving the folders of saved tasks their projects; stopping waits for it. */
+  private savedProjects: Promise<void> | undefined;
+  /** Tells the owner's other devices about the tasks here; the host connects it. */
+  readonly sharedTasks: SharedTasks;
   private herder: HerderPort | undefined;
   private readonly github: GitHubWatch | undefined;
   /**
@@ -133,6 +138,7 @@ export class Herd {
       ...(opts.exactApprovalEnv === undefined ? {} : { exactApprovalEnv: opts.exactApprovalEnv }),
       texts: this.texts,
       onAnswered: (item, answer, how) => this.toldApproval(item, answer, how),
+      onChanged: () => this.sharedTasks.changed(),
     });
     this.board = new Board({
       channel: opts.channel,
@@ -144,6 +150,7 @@ export class Herd {
         for (const f of this.ctx.following.values()) saveTask(this.ctx, f);
         // Set further down; a task that now waits on the owner starts the look (ADR 0081).
         this.waits?.nudge();
+        this.sharedTasks.changed();
       },
       ...(opts.boardDebounceMs === undefined ? {} : { debounceMs: opts.boardDebounceMs }),
     });
@@ -199,6 +206,7 @@ export class Herd {
       mailbox: () => this.mailbox,
       waits: () => this.waits,
     };
+    this.sharedTasks = new SharedTasks(this.ctx);
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
@@ -512,6 +520,12 @@ export class Herd {
       void this.runner.cleanupWorkspaces().catch((error: Error) => {
         this.store.audit("workspace.error", { step: "cleanup", message: error.message });
       });
+      this.savedProjects = this.runner
+        .noteSavedProjects()
+        .then(() => this.sharedTasks.changed())
+        .catch((error: Error) => {
+          this.store.audit("project.error", { message: error.message });
+        });
     }
   }
 
@@ -821,11 +835,13 @@ export class Herd {
     }
     await this.runner.settle(STOP_SETTLE_MS);
     await this.runner.settleLaunches();
+    await this.savedProjects;
     if (cut.length > 0) this.store.setState(INTERRUPTED_STATE, cut);
     await this.ctx.inbox.stop();
     this.ctx.outbox.stop();
     this.github?.stop();
     this.waits.stop();
+    this.sharedTasks.stop();
     if (this.started) await this.opts.channel.stop();
     this.store.audit("herd.stopped", {});
     if (this.opts.store === undefined) this.store.close();

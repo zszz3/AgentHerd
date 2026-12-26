@@ -39,7 +39,14 @@ import {
   type ServerAddress,
 } from "./transport.ts";
 
-export interface About {
+/** What a device is and which messages it understands; an older app says neither. */
+export interface Abilities {
+  type?: "computer" | "phone";
+  /** Names with a version, like `tasks/1`. */
+  can?: string[];
+}
+
+export interface About extends Abilities {
   /** What the owner calls this computer. */
   name: string;
   system: string;
@@ -48,6 +55,27 @@ export interface About {
 }
 
 export type OutKind = "about" | "joined" | "welcome" | "key" | "left" | "state-wanted";
+
+const OWN_KINDS: Record<OutKind, true> = {
+  about: true,
+  joined: true,
+  welcome: true,
+  key: true,
+  left: true,
+  "state-wanted": true,
+};
+
+/** A message of a kind that is not about the devices themselves, like those about tasks. */
+export interface DeviceMessage {
+  id: string;
+  /** The device that signed it. */
+  from: string;
+  kind: string;
+  /** When it was sent, by the sender's clock, in ms. */
+  at: number;
+  /** As the sender wrote it: check its shape. */
+  body: Record<string, unknown>;
+}
 
 /** Kept in herd.db: `DeviceStore` in core. */
 export interface DeviceStorage {
@@ -58,7 +86,7 @@ export interface DeviceStorage {
   dropKnown(id: string): void;
   out(): OutMessage[];
   /** `key` and `welcome` name no key here: those are filled in when they are sent. */
-  putOut(message: OutMessage & { kind: OutKind }): void;
+  putOut(message: OutMessage): void;
   dropOut(id: string): void;
   /** @returns false when a message with this id was dealt with before. */
   noteIn(id: string, at: number): boolean;
@@ -113,6 +141,8 @@ export interface PairingView {
   digits?: string;
   /** The other device's name. */
   name?: string;
+  /** What the other device is; an older app does not say. */
+  type?: "computer" | "phone";
   problem?: PairingProblem;
 }
 
@@ -141,6 +171,13 @@ export interface DevicesOptions {
   /** The view changed. */
   changed: () => void;
   audit: (kind: string, data: Record<string, unknown>) => void;
+  /**
+   * A message for this device alone, once. Runs in the transaction that notes it: what it saves in
+   * the same database is there exactly when the message counts as dealt with. It must not wait.
+   */
+  message?: (message: DeviceMessage) => void;
+  /** What a device said it is and can do, in the same transaction. */
+  abilities?: (device: string, abilities: Abilities) => void;
   now?: () => number;
   /** First wait before connecting again; doubles up to a minute (tests make it short). */
   retryMs?: number;
@@ -162,6 +199,7 @@ type Pairing =
       who?: Introduction;
       /** Id of the new device, once the owner said yes. */
       device?: string;
+      admitted?: (device: string) => void;
       timer: NodeJS.Timeout;
     }
   | { role: "second"; view: PairingView; connection?: Connection };
@@ -294,11 +332,12 @@ export class Devices {
       if (this.#o.storage.known().length + 1 >= LIMITS.devices)
         throw new DevicesError("too-many-devices");
       this.#endPairing();
-      const { name, system } = this.#about();
+      const { name, system, type } = this.#about();
       const side = await FirstSide.start(link.server, link.herd, {
         ...this.#keys.public,
         name,
         system,
+        ...(type === undefined ? {} : { type }),
       });
       const { pairing } = side.link;
       return {
@@ -320,8 +359,11 @@ export class Devices {
     });
   }
 
-  /** The owner compared the digits on the first device. */
-  confirmPairing(same: boolean): Promise<void> {
+  /**
+   * The owner compared the digits on the first device.
+   * @param admitted Runs in the transaction that puts the new device on the list.
+   */
+  confirmPairing(same: boolean, admitted?: (device: string) => void): Promise<void> {
     return this.#queue(async () => {
       const p = this.#pairing;
       if (p?.role !== "first" || p.who === undefined || p.view.step !== "compare")
@@ -334,6 +376,7 @@ export class Devices {
       }
       p.view = { ...p.view, step: "joining" };
       p.device = await deviceIdOf(p.who.sign);
+      if (admitted !== undefined) p.admitted = admitted;
       const { pairing } = p.side.link;
       this.#connection?.send({ t: "add", device: p.device, key: p.who.sign, pairing });
       this.#o.changed();
@@ -358,8 +401,12 @@ export class Devices {
       this.#endPairing();
       const stored = await makeKeys();
       const keys = await loadKeys(stored);
-      const { name, system } = this.#about();
-      const side = new SecondSide(link, keys, { name, system });
+      const { name, system, type } = this.#about();
+      const side = new SecondSide(link, keys, {
+        name,
+        system,
+        ...(type === undefined ? {} : { type }),
+      });
       const p: Extract<Pairing, { role: "second" }> = {
         role: "second",
         view: { role: "second", step: "link" },
@@ -464,6 +511,30 @@ export class Devices {
       this.#o.audit("devices.left", {});
       this.#o.changed();
     });
+  }
+
+  /**
+   * Sends one device a message, now or when it can; only that device can read it.
+   * @param replaces Messages to it that still wait here and that this one makes useless.
+   * @returns false for a device that is not on the list.
+   */
+  send(
+    to: string,
+    kind: string,
+    body: Record<string, unknown>,
+    replaces?: (old: OutMessage) => boolean,
+  ): boolean {
+    if (Object.hasOwn(OWN_KINDS, kind))
+      throw new Error(`${kind} is a message of the devices themselves`);
+    const { storage } = this.#o;
+    if (!storage.known().some((d) => d.id === to)) return false;
+    if (replaces !== undefined)
+      for (const old of storage.out())
+        if (old.to === to && old.kind === kind && old.id !== this.#sending && replaces(old))
+          storage.dropOut(old.id);
+    storage.putOut({ id: randomId(), to, kind, body });
+    this.#flush();
+    return true;
   }
 
   /** Tells the others when this device's name, system or version changed. */
@@ -885,7 +956,13 @@ export class Devices {
     storage.transaction(() => {
       storage.setLink({ ...link, received: f.seq });
       if (!storage.noteIn(f.id, at)) return;
-      if (kind === "about") storage.putKnown({ ...sender, ...aboutOf(body, sender) });
+      if (kind === "about") {
+        storage.putKnown({ ...sender, ...aboutOf(body, sender) });
+        this.#o.abilities?.(sender.id, abilitiesOf(body));
+      }
+      // One that was for every device is not taken: each may be allowed something else.
+      if (read.sealed && typeof kind === "string" && !Object.hasOwn(OWN_KINDS, kind))
+        this.#o.message?.({ id: f.id, from: sender.id, kind, at, body });
       if (kind === "joined") this.#learn([body.device]);
       if (kind === "welcome" && read.sealed) this.#learn(body.devices);
       if (kind === "key" && read.sealed && storage.known().some((d) => d.id === body.removed)) {
@@ -934,6 +1011,9 @@ export class Devices {
         ...aboutOf(value, { name: id.slice(0, 6), system: "", version: "" }),
         seen: 0,
       });
+      this.#o.abilities?.(id, abilitiesOf(value));
+      // It has not heard what this one said to all before it came.
+      storage.putOut({ id: randomId(), to: id, kind: "about", body: this.#aboutBody() });
     }
   }
 
@@ -1016,7 +1096,7 @@ export class Devices {
   #onAdded(device: string): void {
     const p = this.#pairing;
     if (p?.role !== "first" || p.who === undefined || p.view.step !== "joining") return;
-    if (p.device === device) this.#letIn(device, p.who);
+    if (p.device === device) this.#letIn(device, p.who, p.admitted);
   }
 
   async #onPairing(
@@ -1035,20 +1115,29 @@ export class Devices {
       if (p.view.step !== "link") return;
       const { who, digits } = await p.side.finish(f.body);
       p.who = who;
-      p.view = { role: "first", step: "compare", digits, name: who.name };
+      p.view = {
+        role: "first",
+        step: "compare",
+        digits,
+        name: who.name,
+        ...(who.type === undefined ? {} : { type: who.type }),
+      };
       this.#o.changed();
     } catch {
       this.#failPairing("bad-answer");
     }
   }
 
-  #letIn(id: string, who: Introduction): void {
+  #letIn(id: string, who: Introduction, admitted?: (device: string) => void): void {
     const { storage } = this.#o;
     const device: KnownDevice = { id, ...who, version: "", seen: 0 };
     storage.transaction(() => {
       const others = storage.known();
       storage.putKnown(device);
+      this.#o.abilities?.(id, abilitiesOf({ type: who.type }));
+      admitted?.(id);
       storage.putOut({ id: randomId(), to: id, kind: "welcome", body: {} });
+      storage.putOut({ id: randomId(), to: id, kind: "about", body: this.#aboutBody() });
       if (others.length > 0) storage.putOut({ id: randomId(), kind: "joined", body: { device } });
     });
     this.#o.audit("devices.paired", { device: id, name: who.name });
@@ -1118,12 +1207,22 @@ function isVersion(value: unknown): value is number {
 }
 
 /** The owner-visible part of what a device says about itself, cut to a sane length. */
-function aboutOf(value: Record<string, unknown>, before: About): About {
-  const text = (name: keyof About): string => {
+function aboutOf(value: Record<string, unknown>, before: About): Omit<About, keyof Abilities> {
+  const text = (name: "name" | "system" | "version"): string => {
     const v = value[name];
     return typeof v === "string" && v !== "" ? v.slice(0, NAME_MAX) : before[name];
   };
   return { name: text("name"), system: text("system"), version: text("version") };
+}
+
+function abilitiesOf(value: Record<string, unknown>): Abilities {
+  const { type, can } = value;
+  return {
+    ...(type === "computer" || type === "phone" ? { type } : {}),
+    can: Array.isArray(can)
+      ? can.filter((c): c is string => typeof c === "string" && c.length <= NAME_MAX).slice(0, 20)
+      : [],
+  };
 }
 
 /** Storage that forgets, for tests and for a device without a herd.db. */

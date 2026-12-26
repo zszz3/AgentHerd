@@ -125,6 +125,19 @@ describe("startAgent with the mock agent", () => {
     expect(conn.stderr().join("\n")).toContain('"outcome":"deny"');
   });
 
+  it("a refusal can say why to an agent that reads it (ADR 0139)", async () => {
+    const script = (notes: string) =>
+      `${notes}turns:\n  - - request_permission:\n        toolCall: { id: t1, title: x, kind: execute, command: x }\n        on_reject: continue\n    - end_turn: end_turn\n`;
+    for (const reads of [true, false]) {
+      const { conn, updates, sessionId } = await start(script(reads ? "notes: true\n" : ""));
+      expect(conn.takesNotes).toBe(reads);
+      conn.on("permission", (p) => p.respond({ kind: "deny", note: "done for you" }));
+      await conn.prompt(sessionId, "go");
+      const said = updates.map((u) => u.text ?? "").join("");
+      expect(said).toBe(reads ? "Note: done for you\n" : "");
+    }
+  });
+
   it("only the first respond counts", async () => {
     const { conn, sessionId } = await start(PERMISSION);
     const asked = nextPermission(conn);
@@ -435,6 +448,54 @@ describe("ZCode model confirmation", () => {
     if (ok) await expect(selection).resolves.toBeUndefined();
     else
       await expect(selection).rejects.toThrow(/ZCode did not confirm model "provider\/glm-native"/);
+  });
+});
+
+describe("initial approval mode (ADR 0140)", () => {
+  it("checks both session replies independently and never includes an agent-supplied mode in the error", async () => {
+    const p = wireProfile(
+      `
+      const configOptions = [{ id: "mode", category: "mode", type: "select", currentValue: "default" }];
+      if (method === "session/new") return reply(id, {
+        sessionId: "s", modes: { currentModeId: "default" }, configOptions,
+      });
+      if (method === "session/load") return reply(id, {
+        modes: { currentModeId: "untrusted-mode-text" }, configOptions,
+      });
+    `,
+      "qwen",
+    );
+    const conn = await startAgent({ ...p, initialMode: "default" }, { cwd: dir });
+    open.push(conn);
+    const id = await conn.newSession(dir);
+    const load = conn.loadSession(id, dir);
+    await expect(load).rejects.toThrow(/approval mode.*default.*conflicting/i);
+    await expect(load).rejects.not.toThrow(/untrusted-mode-text/);
+  });
+
+  it("rejects a config-only load even after the same session previously reported default", async () => {
+    const p = profile("load_session: true\nnew_mode: default\nconfig_mode: default\nturns: []\n");
+    const conn = await startAgent({ ...p, initialMode: "default" }, { cwd: dir });
+    open.push(conn);
+    const id = await conn.newSession(dir);
+    await expect(conn.loadSession(id, dir)).rejects.toThrow(/approval mode.*default.*missing/i);
+  });
+
+  it("does not use an unsolicited mode update as a missing initial report", async () => {
+    const p = profile("mode_report: default\nturns: []\n");
+    const conn = await startAgent({ ...p, initialMode: "default" }, { cwd: dir });
+    open.push(conn);
+    await expect(conn.newSession(dir)).rejects.toThrow(/approval mode.*default.*missing/i);
+  });
+
+  it("leaves a custom qwen launch without a mode requirement alone", async () => {
+    const conn = await startAgent(
+      { ...profile("load_session: true\nturns: []\n"), id: "qwen" },
+      { cwd: dir },
+    );
+    open.push(conn);
+    const id = await conn.newSession(dir);
+    await expect(conn.loadSession(id, dir)).resolves.toBeUndefined();
   });
 });
 

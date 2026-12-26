@@ -312,6 +312,10 @@ describe("taskPushPlan", () => {
     "git push origin task other",
     "git push origin task && git push origin other",
     "git push $(git remote)",
+    // How Pi writes a push (#317).
+    "git push -u origin task",
+    "git push origin task 2>&1 | tail -5",
+    "git add -A && git commit -m x && git push origin task",
   ])("holds unsupported form %s", (command) => {
     expect(taskPushPlan(command, ctx)).toBeUndefined();
   });

@@ -21,6 +21,7 @@ import { type AgentProfile, type ToolCallInfo, ZCODE_PROFILE } from "@agentherd/
 import { redact } from "@agentherd/rules";
 import { commandLine, killTree } from "./command.ts";
 import {
+  initialModeProblem,
   type ModelChoice,
   modelChoices,
   modelValue,
@@ -83,6 +84,11 @@ export class AgentSpawnError extends Error {
   }
 }
 
+/** The session opened, but it cannot be used. This is not a missing saved session. */
+export class InitialModeError extends Error {
+  override readonly name = "InitialModeError";
+}
+
 /** An image for a prompt; `data` is base64. */
 export interface PromptImage {
   data: string;
@@ -107,12 +113,28 @@ export interface SteerResponse {
 }
 
 /** The capability an agent advertises in `initialize` when it takes `STEER_METHOD`. */
-export const STEER_CAPABILITY = { agentherd: { steer: true } } as const;
+export const STEER_CAPABILITY = { steer: true } as const;
+
+/**
+ * The capability of an agent that shows its model the note of a refused call (ADR 0139). The note
+ * comes in the permission answer's `_meta.agentherd.note`.
+ */
+export const NOTE_CAPABILITY = { permissionNote: true } as const;
+
+function agentherdMeta(from: { _meta?: unknown } | null | undefined): Record<string, unknown> {
+  const meta = from?._meta as { agentherd?: Record<string, unknown> | null } | null | undefined;
+  return meta?.agentherd ?? {};
+}
 
 /** Whether `initialize` advertised `STEER_METHOD`. */
 export function takesSteering(capabilities: { _meta?: unknown } | undefined): boolean {
-  const meta = capabilities?._meta as { agentherd?: { steer?: unknown } } | null | undefined;
-  return meta?.agentherd?.steer === true;
+  return agentherdMeta(capabilities).steer === true;
+}
+
+/** The note that came with a refused call, if any. */
+export function permissionNote(response: { _meta?: unknown }): string | undefined {
+  const { note } = agentherdMeta(response);
+  return typeof note === "string" && note !== "" ? note : undefined;
 }
 
 interface Events {
@@ -158,6 +180,8 @@ export interface AgentConnection {
   ): Promise<{ stopReason: StopReason }>;
   /** Whether the agent takes a message during a running turn (ADR 0063, `STEER_METHOD`). */
   readonly steers: boolean;
+  /** The agent's model sees the note of a refused call (ADR 0139). */
+  readonly takesNotes: boolean;
   /**
    * Gives the session's running turn one more message; the agent's model sees it at its next
    * step. Images go only to an agent that accepts them.
@@ -360,6 +384,17 @@ export async function startAgent(
   const tracker = new ToolCallTracker();
   // Each session's model choices, to turn a model the owner names into the agent's id (ADR 0106).
   const models = new Map<string, ModelChoice[]>();
+  const checkInitialMode = (reply: unknown) => {
+    if (profile.initialMode === undefined) return;
+    const problem = initialModeProblem(reply, profile.initialMode);
+    if (problem !== undefined) {
+      throw new InitialModeError(
+        sanitize(
+          `${profile.name} did not confirm approval mode "${profile.initialMode}" (${problem} mode report).`,
+        ),
+      );
+    }
+  };
   /** The session a pending `prepareSession` waits to confirm its mode (ADR 0112). */
   let modeWait: {
     sessionId: string;
@@ -368,6 +403,8 @@ export async function startAgent(
   /** The latest mode each session reported, from the first update to connection close, so a
    * listener registered after `prepareSession` still sees the mode the session is in. */
   const latestMode = new Map<string, string>();
+  /** The agent reads notes on refused calls; known once it answered `initialize`. */
+  let notes = false;
 
   let launchError: AgentSpawnError | undefined;
   const exited = new Promise<ExitEvent>((resolve) => {
@@ -412,7 +449,11 @@ export async function startAgent(
           if (answered) return false;
           answered = true;
           open.delete(requestId);
-          resolve({ outcome: toAcpOutcome(answer, acpOptions) });
+          const note = answer.kind === "deny" && notes ? answer.note : undefined;
+          resolve({
+            outcome: toAcpOutcome(answer, acpOptions),
+            ...(note === undefined ? {} : { _meta: { agentherd: { note } } }),
+          });
           return true;
         };
         const request = {
@@ -501,6 +542,7 @@ export async function startAgent(
   };
   try {
     init = await whileAlive(initialize());
+    notes = agentherdMeta(init.agentCapabilities).permissionNote === true;
   } catch (error) {
     terminate();
     throw error;
@@ -530,12 +572,14 @@ export async function startAgent(
       const res: { configOptions?: unknown } | null | undefined = await whileAlive(
         agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers }),
       );
+      checkInitialMode(res);
       models.set(sessionId, modelChoices(res?.configOptions));
     },
     async newSession(cwd, mcpServers = []) {
       const res: NewSessionResponse = await whileAlive(
         agent.request(methods.agent.session.new, { cwd, mcpServers }),
       );
+      checkInitialMode(res);
       models.set(res.sessionId, modelChoices(res.configOptions));
       return res.sessionId;
     },
@@ -547,6 +591,7 @@ export async function startAgent(
       return { stopReason: res.stopReason };
     },
     steers: takesSteering(init.agentCapabilities),
+    takesNotes: notes,
     async steer(sessionId, text, images = []) {
       if (!takesSteering(init.agentCapabilities)) return false;
       const params: SteerParams = { sessionId, prompt: blocks(text, images) };

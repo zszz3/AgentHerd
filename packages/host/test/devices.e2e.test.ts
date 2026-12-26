@@ -115,6 +115,29 @@ describe("E2E-DEVICES-PAIR", () => {
     await pair(a.host, b.host);
   });
 
+  it("a new device sees tasks only when the owner says so, and the switch outlives a restart", async () => {
+    let a = await makeHost("A");
+    const b = await makeHost("B");
+    await a.host.setSyncServer(address, PASSWORD);
+    await soon(() => a.host.devices().state).toBe("online");
+    const { pairing } = await a.host.startPairing(PASSWORD);
+    await b.host.joinPairing(pairing?.link ?? "");
+    await soon(() => a.host.devices().pairing?.step).toBe("compare");
+    expect(a.host.devices().pairing?.type).toBe("computer");
+    await a.host.confirmPairing(true, true);
+    await soon(() => a.host.devices().devices[0]?.tasks).toBe(true);
+    await soon(() => b.host.devices().devices[0]?.type).toBe("computer");
+    // Each computer has its own switch.
+    expect(b.host.devices().devices[0]?.tasks).toBe(false);
+
+    await stop(a.host);
+    a = await makeHost("A", a.home);
+    const id = a.host.devices().devices[0]?.id ?? "";
+    expect(a.host.devices().devices[0]?.tasks).toBe(true);
+    expect(a.host.allowDeviceTasks(id, false).devices[0]?.tasks).toBe(false);
+    expect(() => a.host.allowDeviceTasks("nobody", true)).toThrow("unknown device");
+  });
+
   it("keeps keys in secrets.json only, and connects again after 重新连接", async () => {
     const a = await makeHost("A");
     const b = await makeHost("B");

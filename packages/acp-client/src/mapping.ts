@@ -20,6 +20,46 @@ function isRecord(x: unknown): x is Record<string, unknown> {
 }
 
 /**
+ * Only modes.currentModeId in this session/new or session/load reply confirms the
+ * initial mode. A config option can contradict it but cannot replace it (ADR 0140).
+ */
+export function initialModeProblem(
+  reply: unknown,
+  expected: string,
+): "missing" | "invalid" | "conflicting" | "unexpected" | undefined {
+  if (!isRecord(reply)) return "missing";
+  const { modes, configOptions } = reply;
+  if (modes == null) return "missing";
+  if (!isRecord(modes)) return "invalid";
+  const current = modes.currentModeId;
+  if (current == null) return "missing";
+  if (typeof current !== "string" || !current.trim()) return "invalid";
+
+  if (configOptions != null) {
+    if (!Array.isArray(configOptions)) return "invalid";
+    let foundMode = false;
+    for (const option of configOptions) {
+      if (!isRecord(option)) return "invalid";
+      if (option.id !== "mode" && option.category !== "mode") continue;
+      if (
+        foundMode ||
+        typeof option.id !== "string" ||
+        !option.id.trim() ||
+        option.id === "model" ||
+        (option.category != null && option.category !== "mode") ||
+        (option.type !== undefined && option.type !== "select") ||
+        typeof option.currentValue !== "string" ||
+        !option.currentValue
+      )
+        return "invalid";
+      if (option.currentValue !== current) return "conflicting";
+      foundMode = true;
+    }
+  }
+  return current === expected ? undefined : "unexpected";
+}
+
+/**
  * The models of a `session/new` or `session/load` answer's `model` config option (id or category
  * "model"), flattening grouped options. Empty when the agent names none.
  */
@@ -73,7 +113,11 @@ export function modelValue(choices: readonly ModelChoice[], wanted: string): str
   return byName?.value ?? wanted;
 }
 
-export type PermissionAnswer = { kind: "allow" } | { kind: "deny" } | { kind: "cancelled" };
+export type PermissionAnswer =
+  | { kind: "allow" }
+  /** `note`: why, or what became of the call, for an agent that reads it (ADR 0139). */
+  | { kind: "deny"; note?: string }
+  | { kind: "cancelled" };
 
 /**
  * `allow` → the `allow_once` option, never `allow_always`: an "always" rule lives in AgentHerd,

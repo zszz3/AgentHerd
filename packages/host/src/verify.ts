@@ -4,7 +4,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { type AgentConnection, AgentSpawnError, startAgent } from "@agentherd/acp-client";
+import {
+  type AgentConnection,
+  AgentSpawnError,
+  InitialModeError,
+  startAgent,
+} from "@agentherd/acp-client";
 import {
   type AgentProfile,
   bridgeVersionError,
@@ -130,6 +135,8 @@ export async function verifyProfile(
     }
     return result({ ok: true });
   } catch (error) {
+    // The mode check has a definitive reason. Do not append agent output or infer a login error.
+    if (error instanceof InitialModeError) return result({ error: sanitize(error.message) });
     const message = error instanceof Error ? error.message : String(error);
     const stderr = connection?.stderr().slice(-5).join("\n") ?? "";
     const detail = stripAnsi(

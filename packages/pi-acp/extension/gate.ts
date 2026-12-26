@@ -1,7 +1,8 @@
 // A Pi extension that asks AgentHerd before a tool call (docs/adr/0022). Pi loads it with
 // `-e`; it must stay self-contained (no package imports) because Pi compiles it on its own.
 // The question travels as an RPC `extension_ui_request` (`select`) whose title carries the
-// call as JSON after GATE_PREFIX. Anything but "allow" blocks the call.
+// call as JSON after GATE_PREFIX. Anything but "allow" blocks the call. "deny" may carry, on the
+// lines after it, what AgentHerd tells the model about the call (docs/adr/0139).
 
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -111,6 +112,7 @@ export default function gate(pi: GateApi): void {
       [ALLOW, DENY],
     );
     if (answer === ALLOW) return undefined;
-    return { block: true, reason: "The owner did not allow this in AgentHerd." };
+    const note = answer?.startsWith(`${DENY}\n`) ? answer.slice(DENY.length + 1).trim() : "";
+    return { block: true, reason: note || "The owner did not allow this in AgentHerd." };
   });
 }

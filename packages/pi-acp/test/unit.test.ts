@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import gate, { ALLOW, DENY, type GateApi } from "../extension/gate.ts";
 import {
   decodeQuestion,
   encodeQuestion,
@@ -24,6 +25,26 @@ describe("gate", () => {
     expect(runsWithoutAsking("read", { path: "src/a.ts" }, "/p")).toBe(true);
     expect(runsWithoutAsking("ls", {}, "/p")).toBe(true);
     expect(runsWithoutAsking("grep", { pattern: "x", path: "/p/src" }, "/p")).toBe(true);
+  });
+
+  it("tells the model why a call was refused when AgentHerd says it (ADR 0139)", async () => {
+    let handler: Parameters<GateApi["on"]>[1] | undefined;
+    gate({
+      on: (_event, h) => {
+        handler = h;
+      },
+    });
+    const refused = async (answer: string | undefined) =>
+      (
+        await handler?.(
+          { toolCallId: "t", toolName: "bash", input: { command: "git push" } },
+          { cwd: "/p", hasUI: true, ui: { select: async () => answer } },
+        )
+      )?.reason;
+    expect(await refused(`${DENY}\npushed for you`)).toBe("pushed for you");
+    expect(await refused(DENY)).toBe("The owner did not allow this in AgentHerd.");
+    expect(await refused(undefined)).toBe("The owner did not allow this in AgentHerd.");
+    expect(await refused(ALLOW)).toBeUndefined();
   });
 
   it("asks for reads outside the folder and for every other tool", () => {

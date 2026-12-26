@@ -1029,6 +1029,7 @@ describe("Qwen Code (ADR 0125)", () => {
     // where a shell write inside the workspace ran with no request (qualification record, 3.1).
     expect(p.command).toEqual([bin, "--acp", "--approval-mode", "default"]);
     expect(p.ownModels).toBe(true);
+    expect(p.initialMode).toBe("default");
     // Qwen Code reports a mode change only with a notice of its own, never `current_mode_update`:
     // a required `mode` would time out on every start.
     expect(p.mode).toBeUndefined();
@@ -1065,8 +1066,9 @@ describe("Qwen Code (ADR 0125)", () => {
     expect(profile?.id).toBe("qwen");
     expect(profile?.command).toEqual([bin, "--acp", "--approval-mode", "default"]);
     expect(profile?.env[QWEN_MEMORY_ENV]).toBe(join(home, "run", "qwen"));
-    // Nothing else was added: no model credentials, no mode.
+    // No model credentials. Check the initial mode without sending session/set_mode.
     expect(Object.keys(profile?.env ?? {})).toEqual([QWEN_MEMORY_ENV]);
+    expect(profile?.initialMode).toBe("default");
     expect(profile?.mode).toBeUndefined();
   });
 });

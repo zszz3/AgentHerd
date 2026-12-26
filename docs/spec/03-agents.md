@@ -4,7 +4,8 @@ Applied ADRs: [0015](../adr/0015-acp-is-the-only-runtime-protocol.md),
 [0016](../adr/0016-one-rule-source-exported-to-agents.md), [0014](../adr/0014-acp-first-real-agent.md),
 [0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md),
 [0125](../adr/0125-qwen-code-the-owners-own-install.md),
-[0126](../adr/0126-oh-my-pi.md).
+[0126](../adr/0126-oh-my-pi.md),
+[0140](../adr/0140-check-qwen-codes-initial-approval-mode.md).
 
 AgentHerd reaches agents in two ways, from one rule set. Only the ACP runtime is built; rule export
 is put off ([§2](#2-rule-export)):
@@ -45,6 +46,10 @@ first prompt of a new, loaded or replaced session, AgentHerd sends `session/set_
 work only when the running session itself reports that mode back (ZCode,
 [ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)).
 
+Only the built-in [Qwen Code](#qwen-code) profile sets the optional `initialMode` field.
+The host ignores this field when resolving profiles from `config.json`, including a custom
+profile with the id `qwen`.
+
 | Agent | Command | Status |
 | --- | --- | --- |
 | Pi | `node packages/pi-acp/bin/pi-acp.ts --pi <pi>` (bridge to `pi --mode rpc`) | Tested 2026-11-04 with Pi 1.5.0 and DeepSeek: allow writes the file, deny blocks it. Steering tested 2026-11-14 with Pi 1.5.0 and `deepseek-flash`: a message sent during a `sleep 8` command was read after it and answered in the same turn; one sent during the final reply was read too; a cancelled turn answered `false` and Pi did not act on the message. Built-in profile `pi` (found via `AGENTHERD_PI`, the copy inside the app, or `PATH`); see [Pi](#pi) and ADR 0022 |
@@ -53,7 +58,7 @@ work only when the running session itself reports that mode back (ZCode,
 | Antigravity | The owner's own `agy acp --cli_dir_name agentherd`, with `~/.gemini/antigravity-cli/agentherd/settings.json` `toolPermission: request-review` (ask before edits, commands, web and MCP); own Google sign-in and models, a named model set with `session/set_config_option` ([ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md)) | Tested 2026-11-23 with `agy` 1.5.15: commands and writes ask over ACP; model switch works; used only when the owner names it |
 | DeepSeek Harness | The owner's own DSH desktop app: `dsh acp` from the installed app (before `PATH`), env `DSH_PERMISSION_MODE=read-only` (writes ask); own models, a named model matched to the session's model ids and set with `session/set_config_option` ([ADR 0106](../adr/0106-dsh-the-owners-own-desktop-app.md)) | Tested 2026-11-24 on Windows with DSH 0.2.1-rc.2: a write asked and a denial blocked it; model switch works; used only when the owner names it |
 | ZCode | The owner's `zcode-acp server` (npm `zcode-acp-server` **0.95.1 or newer**; install or upgrade with `npm install -g zcode-acp-server`), a community bridge that finds ZCode's backend. Uses ZCode's sign-in and models and requires a confirmed `build` session ([ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)). | Windows desktop backend: confirmed `build` on new and loaded sessions on 0.95.1 and 0.97.0; recorded permission requests for sampled commands and `WebFetch`, but no requests for built-in `Read` attempts. See [qualification evidence](../../openspec/changes/support-zcode-acp/evidence/qualification.md) for the observations and their limits **(verify, Q03)** |
-| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`): `default` asks before edits and commands; own models, a named model set with `session/set_config_option`; its notes under `<home>/run/qwen` ([ADR 0125](../adr/0125-qwen-code-the-owners-own-install.md)) | Tested 2026-12-07 and 2026-12-09 on Windows with Qwen Code 0.29.5: a mass delete came on a card and a denial left the files; 验证 passed; used only when the owner names it. See [Qwen Code](#qwen-code) |
+| Qwen Code | The owner's own `qwen --acp --approval-mode default` (npm `@qwen-code/qwen-code`), only on request. The session must report `default`. Qwen Code has its own models and keeps task notes under `<home>/run/qwen`. | In the original Windows checks with 0.29.5, a mass delete came on a card and a denial left the files. See [Qwen Code](#qwen-code) and [Q02](open-questions.md). |
 | Oh My Pi | The owner’s `omp` in ACP mode with its own models. See [Oh My Pi](#oh-my-pi). | Windows, OMP 19.4.8 with a local mock model. Shell writes requested permission and denial prevented the write ([ADR 0126](../adr/0126-oh-my-pi.md)). |
 | Others | Their ACP mode, as a config.json profile | Gemini CLI, OpenCode, Goose and Kimi **(verify, Q02)** |
 
@@ -76,8 +81,10 @@ add any ACP command. Claude Code's CLI may not be redistributed, so it is not in
 | `session/cancel` | Interrupt |
 | Follow-up `session/prompt` | A relayed owner message, or a Herder prompt |
 | `session/load` (if supported) | Continue an ended task, also after a restart (ADR 0039); Pi supports it through pi-acp |
+| `session/new` and `session/load` replies for a profile with `initialMode` | Require `modes.currentModeId` to match `initialMode` exactly. A failed check on a loaded session stops recovery (ADR 0140). |
 | `session/set_mode`, confirmed by a `session/update` `current_mode_update` naming the requested mode | Before the first prompt of a new, loaded or replaced session of a profile with `mode`: establish the permission mode, or fail the task without sending work (ADR 0112). A mode the agent reports on its own, a pending session or a fallback default is not confirmation |
 | `_agentherd/steer` (extension; offered with `agentCapabilities._meta.agentherd.steer: true`) | The owner's or the Herder's message for a running turn; `{ delivered: true }` once the agent's model saw it, `false` when the turn ended first (then it is the next prompt). Pi supports it through pi-acp ([ADR 0063](../adr/0063-messages-reach-a-working-pi-task.md)) |
+| `_meta.agentherd.note` in the answer to `session/request_permission` (extension; offered with `agentCapabilities._meta.agentherd.permissionNote: true`) | Why a call was refused, or what AgentHerd did instead; the agent's model reads it as the call's result. Pi supports it through pi-acp ([ADR 0139](../adr/0139-a-task-learns-what-became-of-its-push.md)) |
 
 Permission requests may carry a partial tool call: ACP sends a tool call once and later only
 changed fields, and some agents' `request_permission` carries only the `toolCallId`. The ACP client
@@ -273,15 +280,20 @@ writes nothing in the owner's `~/.qwen`.
 - **Sign-in and models.** The model is the one set up in Qwen Code itself. The profile has
   `ownModels`: the task runs on that model unless the owner names one. Qwen Code's model ids carry
   the provider (`glm-5.3-flash(openai)`); a named model is matched by that id or by its display
-  name, and a bare name is sent as the owner said it.
-- **Approval mode.** `--approval-mode default` is on every start, so a session never opens in
-  Qwen Code's own `auto`, where a shell write into the workspace ran with no request. In `default`
-  every edit and command asks over ACP, except read-only git commands, `echo` without a redirect
-  and reads inside the workspace (`.env` included). A web fetch asks, and so does a read outside
-  the workspace. The model cannot change the mode. The profile has no `mode`: Qwen Code reports a
-  mode change only with `qwen/notify/session/mode-update`, never with `current_mode_update`, so
-  the approval mode is the one the launch argument asks for. AgentHerd does not read
-  `modes.currentModeId` back.
+  name. AgentHerd sends a bare name as the owner said it, using `session/set_config_option`.
+- **Approval mode.** The built-in profile sets `initialMode` to `default`
+  ([ADR 0140](../adr/0140-check-qwen-codes-initial-approval-mode.md)). The ACP client checks
+  the reply to each `session/new` and `session/load` before selecting a model or sending a prompt.
+  The task cannot call AgentHerd's MCP tools until the check passes.
+  The reply must include `modes.currentModeId` with the exact string `default`. If
+  `configOptions` includes a mode entry (`category` or `id` is `mode`), its `currentValue`
+  must agree. Neither this entry, the available modes nor a separate notification can
+  replace `modes.currentModeId`. A missing, malformed, ambiguous or mismatched mode report
+  stops the task. The error omits the values the agent returned. AgentHerd sends no
+  `session/set_mode` and does not monitor later mode changes.
+- **Recovery.** If the agent cannot load the saved session, AgentHerd can open a replacement.
+  It replays history only after the replacement passes the same check. If the load succeeds
+  but the mode check fails, recovery stops without a replacement or replay.
 - **Answers.** AgentHerd answers by option kind: an allowed step gets `proceed_once` and a denied
   one gets `cancel`. The two `proceed_always_*` options are never picked. A request that no guard
   and no rule matches is approved without a card outside observe mode, as for every agent; a mass
@@ -296,12 +308,14 @@ writes nothing in the owner's `~/.qwen`.
   reopen only on `qwen`. If it is unavailable, AgentHerd reports the failure to the owner
   instead of sending the conversation to another agent. This also applies to a custom `qwen`
   profile without `ownModels`.
-- 验证 starts it in an empty temporary folder and opens a session. It does not check the approval
-  mode and sends no prompt.
+- **验证** opens a session in an empty temporary folder and checks its initial approval mode.
+  It sends no prompt.
 
-Checked on Windows 11 with Qwen Code 0.29.5 and one model. The list of what runs without a
-request was sampled, not read from Qwen Code's source. macOS and Linux were not run. See the
-[qualification record](../../openspec/changes/support-qwen-code-acp/evidence/qualification.md).
+The original [qualification](../../openspec/changes/support-qwen-code-acp/evidence/qualification.md)
+on Windows 11 with Qwen Code 0.29.5 and one model predates this check. In `auto`, a shell write
+ran without asking. In `default`, sampled edits, web fetches and reads outside the workspace
+asked. Read-only git commands, `echo` without a redirect and reads inside the workspace
+(including `.env`) ran without asking. AgentHerd can review only requests Qwen Code sends.
 
 ### Oh My Pi
 
@@ -329,6 +343,11 @@ The `cwd` a task's agent gets ([ADR 0043](../adr/0043-tasks-work-on-hidden-copie
 - At each turn start the owner's changes since the last sync go into the copy; at each turn end
   the task's changes go into the owner's folder as uncommitted edits. A file both changed
   differently keeps the owner's version; the owner gets one message with 「用任务的版本」.
+- A task that goes on is told once which files in its copy others changed or deleted since its
+  last turn, while it ran or while it was ended, and to read them again before it changes them.
+  Without it an agent wrote a file from memory and undid the newer change
+  ([#316](https://github.com/zszz3/AgentHerd/issues/316)). At most 30 are named, the rest counted.
+  Tasks that run in the folder itself have no copy to compare and are not told.
 - The copy is removed when the task ends and made again (from `refs/agentherd/tasks/<id>`) when
   it is continued. No branch is created and the owner's git index is never touched.
 - `agentherd run` runs in the given folder.
@@ -337,8 +356,9 @@ The `cwd` a task's agent gets ([ADR 0043](../adr/0043-tasks-work-on-hidden-copie
 - The copy keeps the owner's uncommitted work. AgentHerd applies the Git push policy to the
   task-copy session even if the command changes directories. The owner can approve AgentHerd
   publishing changes from inside the copy using a clean baseline. AgentHerd denies the original
-  push. Overlaps and unclear file ownership go back to the owner
-  ([ADR 0111](../adr/0111-a-task-push-publishes-a-clean-branch.md)).
+  push and tells the task what became of it. Overlaps and unclear file ownership go back to the
+  owner ([ADR 0111](../adr/0111-a-task-push-publishes-a-clean-branch.md),
+  [ADR 0139](../adr/0139-a-task-learns-what-became-of-its-push.md)).
 
 ### Session states
 
@@ -434,12 +454,19 @@ A script with `steer: true` offers `_agentherd/steer`; a `read_steers: <ms>` ste
 `ms` for messages sent into the running turn, reads them all and writes `Read: <text>` for each.
 Messages it never read are answered `false` when the turn ends.
 
+A script with `notes: true` offers to read notes on refused calls and writes `Note: <text>`.
+
 A script with `set_mode: confirm` answers `session/set_mode` and reports the requested mode back
 (`current_mode_update`), like ZCode (ADR 0112); `silent` answers without a report, `wrong`
 reports another mode, `error` refuses, and without the key the agent does not take the method.
 `mode_report: <id>` makes it report a mode on its own at `session/new` (never a confirmation),
 `reject_model: true` refuses every `session/set_config_option`, and `fail_load: true` refuses
 every `session/load` (a replacement session is then prepared instead).
+
+`new_mode: <id>` and `load_mode: <id>` set `modes.currentModeId` in the replies to `session/new`
+and `session/load` respectively (ADR 0140). Loading still requires `load_session: true`.
+`config_mode: <id>` independently sets the mode in `configOptions` for both replies.
+With `new_mode` or `config_mode`, the mock logs `new <sessionId>` when it creates a session.
 
 Because it speaks real ACP, E2E tests run the same client code as real agents. It is the main
 tool for development, because Claude Code and Codex cannot run on the development machine

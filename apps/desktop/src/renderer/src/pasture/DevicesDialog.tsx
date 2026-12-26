@@ -1,16 +1,22 @@
 // 「设备」 on the 营地: this computer's name, the other devices, removing one and leaving.
 
 import type { DevicesView, RemoteHost } from "@agentherd/host/api";
-import { Monitor } from "lucide-react";
+import { Monitor, Smartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Modal } from "../components/Modal";
-import { Badge, Button, Dot, Group, IconTile, inputClass, Row } from "../components/ui";
+import { Badge, Button, Dot, Group, IconTile, inputClass, Row, Switch } from "../components/ui";
 import { linkText, presenceText } from "./device-texts";
 import { changeDevices } from "./devices-call";
 
 const icon = (
   <IconTile>
     <Monitor size={16} strokeWidth={1.75} />
+  </IconTile>
+);
+
+const phoneIcon = (
+  <IconTile>
+    <Smartphone size={16} strokeWidth={1.75} />
   </IconTile>
 );
 
@@ -176,7 +182,7 @@ export function DevicesDialog({ view, onClose }: { view: DevicesView; onClose: (
             {view.devices.map((d) => (
               <div key={d.id}>
                 <Row
-                  icon={icon}
+                  icon={d.type === "phone" ? phoneIcon : icon}
                   title={d.name}
                   description={
                     <span className="flex items-center gap-1.5">
@@ -199,6 +205,20 @@ export function DevicesDialog({ view, onClose }: { view: DevicesView; onClose: (
                     )
                   }
                 />
+                {view.problem !== "removed" && (
+                  <Row
+                    className="pl-14"
+                    description="让它看这台电脑的任务、汇报和等你批的事"
+                    trailing={
+                      <Switch
+                        label={`让「${d.name}」看这台电脑的任务`}
+                        checked={d.tasks}
+                        disabled={busy}
+                        onChange={(on) => void change((h) => h.allowDeviceTasks(d.id, on))}
+                      />
+                    }
+                  />
+                )}
                 {asking === d.id &&
                   ask(
                     "移除后它就断开了，再也收不到新消息。其他设备照常连着，不用重新配对。",

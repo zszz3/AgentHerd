@@ -9,7 +9,14 @@ import { turnPermits } from "./github-watch.ts";
 import { type HerdContext, saveTask } from "./herd-context.ts";
 import type { OutsideActionEnd } from "./outside-actions.ts";
 import { decide, OWNER_LETS } from "./pipeline.ts";
-import { insideTaskCopy, type PublishResult, type PublishTarget } from "./workspace.ts";
+import { canSendBack } from "./result-check.ts";
+import type { CoreTexts, PushNeverRuns } from "./texts.ts";
+import {
+  insideTaskCopy,
+  type PublishHold,
+  type PublishResult,
+  type PublishTarget,
+} from "./workspace.ts";
 
 /** Show a destination without URL credentials, query parameters or local absolute paths. */
 function destinationLabel(url: string): string {
@@ -135,7 +142,13 @@ export async function onPermission(
   if (copyPush && workspace !== undefined && command !== undefined) {
     try {
       const plan = taskPushPlan(command, pathContext);
-      if (plans?.some(({ dir }) => dir !== null && !insideTaskCopy(dir, workspace))) {
+      // Before the form: told only how to write it, a task put its commits on the owner's main.
+      let ownerBranch = false;
+      for (const branch of plans?.flatMap((p) => p.branches) ?? [])
+        ownerBranch ||= await ctx.workspaces.isOwnerBranch(workspace, branch);
+      if (ownerBranch) {
+        withoutTarget = { kind: "held", reason: "owner-branch" };
+      } else if (plans?.some(({ dir }) => dir !== null && !insideTaskCopy(dir, workspace))) {
         withoutTarget = { kind: "held", reason: "outside-copy" };
       } else if (plan?.dir != null) {
         const resolved = await ctx.workspaces.publishTarget(
@@ -163,6 +176,22 @@ export async function onPermission(
       store.updateItem(item.id, { state: "expired", decidedAt: now() });
       return;
     }
+    // A push that could never go out as it is written: asking the owner would only give them a
+    // button that does nothing. The task is told what to do instead (ADR 0139).
+    const never =
+      target === undefined && withoutTarget.kind === "held" && neverRuns(withoutTarget.reason)
+        ? withoutTarget.reason
+        : undefined;
+    const reads = following?.connection?.takesNotes === true;
+    if (never !== undefined && following !== undefined && (reads || canSendBack(following))) {
+      const note = ctx.texts.pushNotRun(never);
+      if (request.respond({ kind: "deny", note })) {
+        if (!reads) following.pushNote = note;
+        store.audit("publish.held", { taskId: following.task.id, reason: never, asked: false });
+      }
+      store.updateItem(item.id, { state: "expired", decidedAt: now() });
+      return;
+    }
     if (detail === undefined) {
       detail =
         withoutTarget.kind === "held"
@@ -172,8 +201,10 @@ export async function onPermission(
   }
 
   ctx.registry.set(sessionId, "waiting-approval");
-  const respond = (answer: "allow" | "deny") => {
-    const ok = request.respond({ kind: answer });
+  const respond = (answer: "allow" | "deny", note?: string) => {
+    const ok = request.respond(
+      answer === "deny" && note !== undefined ? { kind: "deny", note } : { kind: answer },
+    );
     if (ok) ctx.registry.set(sessionId, "working");
     return ok;
   };
@@ -222,7 +253,8 @@ export async function onPermission(
             respond("deny");
             return { answered: false };
           }
-          const answered = respond("deny");
+          // The task's own command never runs (ADR 0111); it learns what AgentHerd did instead.
+          const answered = respond("deny", pushNote(ctx.texts, published));
           if (published.kind === "pushed") {
             saveTask(ctx, following);
             store.audit("publish.pushed", {
@@ -264,6 +296,26 @@ export async function onPermission(
     false,
     detail,
   );
+}
+
+function neverRuns(reason: PublishHold): reason is PushNeverRuns {
+  return reason === "unsupported-form" || reason === "outside-copy" || reason === "owner-branch";
+}
+
+/** What a task is told about a push the owner allowed. */
+function pushNote(texts: CoreTexts, published: PublishResult): string | undefined {
+  switch (published.kind) {
+    case "pushed": {
+      const { remote, branch, files, commit } = published;
+      return texts.pushDone(remote, branch, files.length, commit.slice(0, 7));
+    }
+    case "held":
+      return texts.pushHeld(published.reason, published.paths);
+    case "failed":
+      return texts.pushFailed(published.message);
+    default:
+      return undefined;
+  }
 }
 
 /** Records a publish before it runs; the returned function settles it. Never throws. */

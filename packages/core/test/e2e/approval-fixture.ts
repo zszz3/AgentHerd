@@ -11,7 +11,7 @@ import { afterEach, expect } from "vitest";
 import { compareWithLog } from "../../src/change-log.ts";
 import type { FakeClock } from "../../src/clock.ts";
 import { Herd } from "../../src/herd.ts";
-import type { HerderEvent } from "../../src/herder-port.ts";
+import type { HerderEvent, VoiceRequest } from "../../src/herder-port.ts";
 import { Store } from "../../src/store.ts";
 
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
@@ -30,11 +30,11 @@ afterEach(async () => {
   homes = [];
 });
 
-function profile(script: string): AgentProfile {
+function profile(script: string, id = "mock"): AgentProfile {
   const file = join(dir, `${Math.random().toString(36).slice(2)}.yaml`);
   writeFileSync(file, script);
   return {
-    id: "mock",
+    id,
     name: "Mock",
     command: [process.execPath, BIN, "--script", file],
     env: {},
@@ -49,6 +49,9 @@ export async function setup(
     clock?: FakeClock;
     events?: HerderEvent[];
     extraGuards?: ExtraGuard[];
+    profileId?: string;
+    /** The Herder speaks for tasks; what it was asked is kept here. */
+    voiced?: VoiceRequest[];
   } = {},
 ) {
   const channel = new FakeChannel("owner");
@@ -62,18 +65,26 @@ export async function setup(
     binding: { channelId: "fake", ownerId: "owner", data: {} },
     mode: "assist",
     locale: "en",
-    profiles: [profile(script)],
+    profiles: [profile(script, opts.profileId)],
     store,
     ...(opts.extraGuards === undefined ? {} : { extraGuards: opts.extraGuards }),
     ...(opts.clock === undefined ? {} : { clock: opts.clock }),
     ...(opts.remindMinutes === undefined ? {} : { remindMinutes: opts.remindMinutes }),
-    ...(opts.events === undefined
+    ...(opts.events === undefined && opts.voiced === undefined
       ? {}
       : {
           herder: () => ({
             ownerMessage: () => {},
             ownerAnswer: () => {},
             event: (e: HerderEvent) => opts.events?.push(e),
+            ...(opts.voiced === undefined
+              ? {}
+              : {
+                  voice: async (request: VoiceRequest) => {
+                    opts.voiced?.push(request);
+                    return "told";
+                  },
+                }),
             stop: async () => {},
           }),
         }),

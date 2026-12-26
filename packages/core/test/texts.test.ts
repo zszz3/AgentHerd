@@ -75,6 +75,8 @@ describe("core texts", () => {
 
   it("agent prompts stay labeled as AgentHerd", () => {
     for (const t of Object.values(CORE_TEXTS)) {
+      // How to push, not only that it needs an OK: agents stopped to ask in their reply (ADR 0139).
+      expect(t.voicedReplyHint).toMatch(/`git push <\S+> <\S+>`/);
       expect(t.replyHint(300)).toMatch(/^\[AgentHerd\]/);
       expect(t.summaryPrompt(600)).toMatch(/^\[AgentHerd\]/);
     }

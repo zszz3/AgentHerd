@@ -49,6 +49,11 @@ export interface AgentProfile {
    */
   mode?: string;
   /**
+   * Built-in profiles only. Require this approval mode in modes.currentModeId on
+   * session/new and session/load, without asking the agent to change it (ADR 0140).
+   */
+  initialMode?: string;
+  /**
    * Require a stable bridge version at least this high. ZCode always requires at least
    * `ZCODE_BRIDGE_MIN_VERSION`; other profiles have no default minimum.
    */

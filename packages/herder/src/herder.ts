@@ -190,6 +190,11 @@ export class Herder implements HerderPort {
   private readonly sleep: (ms: number) => Promise<void>;
   /** A message every model failed on; it runs before anything else (ADR 0037). */
   private held: Job | undefined;
+  /**
+   * Tasks that work for a timer, with the owner's words for it: 「没有就不用说」 holds for their
+   * result too (ADR 0102). Kept in memory only; when it is lost the result is told.
+   */
+  private readonly timerTasks = new Map<string, { id: string; words: string }>();
   private heldTimer: ReturnType<typeof setTimeout> | undefined;
   /** A 「重试」 card is out for the held message; it is closed once that ran (ADR 0037). */
   private alerted = false;
@@ -564,6 +569,8 @@ export class Herder implements HerderPort {
       // Nothing the owner said: the turn may look things up but change nothing, except send the
       // result back to its own task (ADR 0136).
       const { check, taskId } = job.request;
+      // The owner wrote to the task themselves: from here on its results are theirs to hear.
+      if (job.request.from === "owner") this.timerTasks.delete(taskId);
       this.turn = {
         kind: "event",
         ownerText: "",
@@ -677,6 +684,7 @@ export class Herder implements HerderPort {
       done = await this.runWithRetries(job, prompt, images);
     } finally {
       this.activeTurnMemory = "";
+      this.noteTimerTasks(job);
     }
     this.countForReview(prompt, done ? this.lastReply() : "");
     if (!done) {
@@ -742,7 +750,10 @@ export class Herder implements HerderPort {
       return;
     }
     // The owner said when to keep quiet; code checks the reply against that once more (ADR 0102).
-    if (job.kind === "scheduled" && (await this.heldBack(job.schedule.prompt, text))) {
+    if (
+      job.kind === "scheduled" &&
+      (await this.heldBack(job.schedule.prompt, text, this.turn.gaveWork !== undefined))
+    ) {
       this.host.audit("schedule.quiet", { id: job.schedule.id, by: "check" });
       this.save();
       return;
@@ -756,6 +767,11 @@ export class Herder implements HerderPort {
     if (job.kind === "voice" && quietReply(text)) {
       this.save();
       job.done("");
+      return;
+    }
+    if (job.kind === "voice" && (await this.timerHolds(job.request, text))) {
+      this.save();
+      job.done({ heldBack: true });
       return;
     }
     if (job.kind === "voice") {
@@ -799,11 +815,32 @@ export class Herder implements HerderPort {
     this.suggestAbort = undefined;
   }
 
+  /** Remembers which tasks a timer's turn gave work to; other work on a task is no timer's. */
+  private noteTimerTasks(job: Job): void {
+    for (const taskId of this.turn.gaveWork ?? []) {
+      if (job.kind !== "scheduled") this.timerTasks.delete(taskId);
+      else this.timerTasks.set(taskId, { id: job.schedule.id, words: job.schedule.prompt });
+    }
+  }
+
+  /**
+   * Whether the owner's words for a timer say not to tell this result of its task (ADR 0102). Only
+   * work that ended well: a failure or a question is always told.
+   */
+  private async timerHolds(request: VoiceRequest, text: string): Promise<boolean> {
+    const { taskId } = request;
+    const timer = this.timerTasks.get(taskId);
+    if (timer === undefined || request.kind !== "report" || request.result !== "done") return false;
+    if (request.from === "pull-request" || !(await this.heldBack(timer.words, text))) return false;
+    this.host.audit("schedule.quiet", { id: timer.id, by: "check", taskId });
+    return true;
+  }
+
   /**
    * Whether a timer's reply goes against the owner's own words for it (「没有就不用说」): one small
    * request with no tools (ADR 0102). Only when those words say when to keep quiet.
    */
-  private async heldBack(words: string, reply: string): Promise<boolean> {
+  private async heldBack(words: string, reply: string, handedOn = false): Promise<boolean> {
     if (reply === "" || !asksForQuiet(words)) return false;
     const model = this.current.model;
     const apiKey = this.current.apiKey ?? (await this.ownKey?.(model.provider));
@@ -813,6 +850,7 @@ export class Herder implements HerderPort {
       ...(apiKey === undefined ? {} : { apiKey }),
       words,
       reply,
+      handedOn,
     });
   }
 

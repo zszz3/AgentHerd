@@ -30,6 +30,8 @@ import {
   MemoryStore,
 } from "./memory-store.ts";
 import { ACTIONS_TABLE_SQL, ActionStore } from "./outside-actions.ts";
+import { PROJECT_TABLES_SQL, ProjectStore } from "./projects.ts";
+import { SHARED_TASK_TABLES_SQL, SharedTaskStore } from "./shared-task-store.ts";
 import {
   type AuditRow,
   type DecisionRow,
@@ -120,6 +122,9 @@ export class Store {
   readonly actions: ActionStore;
   /** The owner's other devices (ADR 0130). */
   readonly devices: DeviceStore;
+  readonly sharedTasks: SharedTaskStore;
+  /** Projects and their folders on this device (D16). */
+  readonly projects: ProjectStore;
 
   private readonly stmtUpsertSession: HerdStatement;
   private readonly stmtGetSession: HerdStatement;
@@ -177,6 +182,8 @@ export class Store {
     this.mailbox = new MailboxStore(this.db);
     this.actions = new ActionStore(this.db, this.secrets);
     this.devices = new DeviceStore(this.db);
+    this.sharedTasks = new SharedTaskStore(this.db);
+    this.projects = new ProjectStore(this.db);
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     );
@@ -947,6 +954,14 @@ export class Store {
         if (version === 25) this.raw.exec(OPEN_ITEMS_INDEX_SQL);
         this.raw.exec(MAILBOX_PROGRESS_SQL);
         this.raw.prepare("UPDATE schema_version SET version = ?").run(26);
+      }
+      if (version < 27) {
+        this.raw.exec(PROJECT_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(27);
+      }
+      if (version < 28) {
+        this.raw.exec(SHARED_TASK_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(28);
       }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;

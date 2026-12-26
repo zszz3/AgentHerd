@@ -59,6 +59,8 @@ export interface AgentDef {
    * restored session (ZCode, ADR 0112). The task does not start without that confirmation.
    */
   mode?: string;
+  /** The approval mode a new or loaded session must report before work can start (ADR 0140). */
+  initialMode?: string;
   minBridgeVersion?: string;
 }
 
@@ -328,6 +330,7 @@ export const AGENTS: AgentDef[] = [
     acpArgs: ["--acp", "--approval-mode", "default"],
     env: {},
     ownModels: true,
+    initialMode: "default",
   },
   {
     id: "omp",
@@ -381,6 +384,7 @@ export function agentProfile(
     exporter: null,
     ...(def.ownModels === true ? { ownModels: true } : {}),
     ...(def.mode !== undefined ? { mode: def.mode } : {}),
+    ...(def.initialMode !== undefined ? { initialMode: def.initialMode } : {}),
     ...(def.minBridgeVersion === undefined ? {} : { minBridgeVersion: def.minBridgeVersion }),
   };
 }

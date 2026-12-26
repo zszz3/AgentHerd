@@ -1,12 +1,76 @@
 import type { PermissionOption } from "@agentclientprotocol/sdk";
 import { describe, expect, it } from "vitest";
 import {
+  initialModeProblem,
   modelChoices,
   modelValue,
   ToolCallTracker,
   toAcpOutcome,
   toToolCallInfo,
 } from "../src/mapping.ts";
+
+describe("initial approval mode (ADR 0140)", () => {
+  const modes = { currentModeId: "default" };
+  const mode = { id: "mode", category: "mode", type: "select", currentValue: "default" };
+  const model = { id: "model", type: "select", currentValue: "default" };
+
+  it("accepts currentModeId on its own or with a matching mode option", () => {
+    for (const reply of [
+      { modes },
+      { modes, configOptions: null },
+      { modes, configOptions: [model] },
+      { modes, configOptions: [{ ...mode, id: "approval" }] },
+      { modes, configOptions: [{ id: "mode", currentValue: "default" }] },
+      { modes, configOptions: [mode, model] },
+    ]) {
+      expect(initialModeProblem(reply, "default")).toBeUndefined();
+    }
+  });
+
+  it("requires modes.currentModeId even when configOptions reports the expected mode", () => {
+    for (const reply of [
+      { configOptions: [mode] },
+      { modes: null, configOptions: [mode] },
+      { modes: {}, configOptions: [mode] },
+      { modes: { currentModeId: null }, configOptions: [mode] },
+    ]) {
+      expect(initialModeProblem(reply, "default")).toBe("missing");
+    }
+  });
+
+  it("never infers the current mode from choices, the model or a malformed reply", () => {
+    for (const reply of [
+      undefined,
+      null,
+      {},
+      { modes: null },
+      { configOptions: [model] },
+      { modes: { availableModes: [{ id: "default" }] } },
+      { modes: { currentModeId: "default " } },
+      { modes: { currentModeId: "auto" } },
+      { configOptions: [{ ...mode, currentValue: "auto" }] },
+      { modes, configOptions: [mode, mode] },
+      { modes, configOptions: [null] },
+      { modes, configOptions: {} },
+      { modes, configOptions: [{ ...mode, currentValue: false }] },
+      { modes, configOptions: [{ ...mode, category: "model" }] },
+      { modes, configOptions: [{ ...model, category: "mode" }] },
+      { modes, configOptions: [{ ...mode, id: false }] },
+      { modes: { currentModeId: "" }, configOptions: [mode] },
+      { modes: { currentModeId: true }, configOptions: [mode] },
+    ]) {
+      expect(initialModeProblem(reply, "default")).toBeDefined();
+    }
+  });
+
+  it("rejects contradictions in either direction, by option id or category", () => {
+    for (const option of [{ id: "mode" }, { id: "approval", category: "mode" }]) {
+      const reply = { modes, configOptions: [{ ...option, currentValue: "auto" }] };
+      expect(initialModeProblem(reply, "default")).toBe("conflicting");
+      expect(initialModeProblem(reply, "auto")).toBe("conflicting");
+    }
+  });
+});
 
 describe("modelValue (ADR 0106)", () => {
   // DSH's `model` option after `session/new`, shortened: grouped by provider, ids as JSON.

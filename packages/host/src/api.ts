@@ -1257,6 +1257,12 @@ export interface DocChange {
 export interface DevicesView extends DeviceLinkView {
   /** False while AgentHerd is not running: nothing to show or change. */
   ready: boolean;
+  devices: (DeviceLinkView["devices"][number] & {
+    /** What it says it is; an older app does not say. */
+    type?: "computer" | "phone";
+    /** The owner's switch: it is told about the tasks here (issue #320). */
+    tasks: boolean;
+  })[];
 }
 
 /** Longest name of a device. */
@@ -1466,8 +1472,13 @@ export interface HostApi {
   setSyncServer(address: string, password: string): Promise<DevicesView>;
   /** Makes a link for one new device; it and the digits come in the view. Needs the server's password. */
   startPairing(password: string): Promise<DevicesView>;
-  /** The owner compared the digits on the device that made the link. */
-  confirmPairing(same: boolean): Promise<DevicesView>;
+  /**
+   * The owner compared the digits on the device that made the link.
+   * @param tasks Also turns on the switch of `allowDeviceTasks` for the new device.
+   */
+  confirmPairing(same: boolean, tasks?: boolean): Promise<DevicesView>;
+  /** Whether a device is told about the tasks here. Off until the owner turns it on. */
+  allowDeviceTasks(id: string, on: boolean): DevicesView;
   cancelPairing(): Promise<DevicesView>;
   /** Joins the devices of the one that made this link. */
   joinPairing(link: string): Promise<DevicesView>;
@@ -1633,6 +1644,7 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "setSyncServer",
   "startPairing",
   "confirmPairing",
+  "allowDeviceTasks",
   "cancelPairing",
   "joinPairing",
   "removeDevice",

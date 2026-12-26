@@ -942,6 +942,38 @@ describe("Herder voice (ADR 0053)", () => {
     expect(rec.turns.filter((t) => t.role === "herder")).toEqual([]);
   });
 
+  it("knows what AgentHerd pushed, also when the agent says it was refused (#318)", async () => {
+    const { herder, faux } = voiced();
+    const seen: string[] = [];
+    faux.setResponses([
+      (context) => {
+        seen.push(JSON.stringify(context.messages.at(-1)?.content));
+        return fauxAssistantMessage("改好了，已经推到 fix-login");
+      },
+    ]);
+    await herder.voice({
+      ...request,
+      kind: "notice",
+      result: "waiting",
+      reply: "推送被拒绝了",
+      published: ["git push origin fix-login"],
+    });
+    expect(seen[0]).toMatch(/AgentHerd's own records[^"]*git push origin fix-login/);
+  });
+
+  it("does not have a push to main tried again (ADR 0139)", async () => {
+    const { herder, faux } = voiced();
+    const seen: string[] = [];
+    faux.setResponses([
+      (context) => {
+        seen.push(JSON.stringify(context.messages.at(-1)?.content));
+        return fauxAssistantMessage("改好了，main 要你自己推");
+      },
+    ]);
+    await herder.voice({ ...request, check, ownerPushes: true });
+    expect(seen[0]).toMatch(/never pushes to main[^"]*never send the task back for it/);
+  });
+
   it("names what the owner refused as settled", async () => {
     const { herder, faux } = voiced();
     const seen: string[] = [];
@@ -1153,6 +1185,153 @@ describe("Herder schedules (ADR 0055)", () => {
     expect(checks[0]).toContain("SEND or QUIET");
     expect(checks[0]).toContain("没有就不用说");
     expect(rec.audits.some((a) => a.type === "schedule.quiet" && a.data.by === "check")).toBe(true);
+  });
+
+  describe("the result of a task a timer started", () => {
+    const TASK = "task-1-0000-0000";
+    const result = (over: Partial<VoiceRequest> = {}): VoiceRequest => ({
+      kind: "report",
+      taskId: TASK,
+      title: "早查",
+      result: "done",
+      reply: "核对完了，没有合适的 issue",
+      from: "herder",
+      ...over,
+    });
+    /** A timer's turn that hands the work to a task and says nothing itself. */
+    async function started(prompt = schedule.prompt) {
+      const { herder, rec, faux } = setup({
+        mailbox: [],
+        models: [{ ref: "site/default", agents: ["mock"] }],
+        tasks: [task(TASK, "早查")],
+      });
+      faux.setResponses([
+        fauxAssistantMessage(
+          [fauxToolCall("session_start", { name: "早查", profile: "mock", ownerText: prompt })],
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage(QUIET),
+      ]);
+      herder.scheduled({ ...schedule, prompt });
+      await herder.idle();
+      expect(rec.started).toHaveLength(1);
+      return { herder, rec, faux };
+    }
+    const told = (rec: { turns: { role: string; text: string }[] }) =>
+      rec.turns.filter((t) => t.role === "herder").map((t) => t.text);
+
+    it("is held back when the timer's words say to keep quiet about it", async () => {
+      const { herder, rec, faux } = await started();
+      const checks: string[] = [];
+      faux.setResponses([
+        fauxAssistantMessage("早查回来了：这次没有可以推荐的新 issue"),
+        (context) => {
+          checks.push(JSON.stringify(context.messages));
+          return fauxAssistantMessage("QUIET");
+        },
+      ]);
+      expect(await herder.voice(result())).toEqual({ heldBack: true });
+      expect(checks[0]).toContain("没有就不用说");
+      expect(checks[0]).toContain("这次没有可以推荐的新 issue");
+      expect(told(rec)).toEqual([]);
+      expect(rec.audits).toContainEqual({
+        type: "schedule.quiet",
+        data: { id: schedule.id, by: "check", taskId: TASK },
+      });
+    });
+
+    it("the check of the timer's own reply knows the work was handed on, the result's does not", async () => {
+      const { herder, rec, faux } = setup({
+        mailbox: [],
+        models: [{ ref: "site/default", agents: ["mock"] }],
+        tasks: [task(TASK, "早查")],
+      });
+      const checks: string[] = [];
+      const check = (context: object) => {
+        checks.push(JSON.stringify(context));
+        return fauxAssistantMessage("QUIET");
+      };
+      const start = { name: "早查", profile: "mock", ownerText: schedule.prompt };
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("session_start", start)], { stopReason: "toolUse" }),
+        fauxAssistantMessage("早查已经启动，有结果我再告诉你"),
+        check,
+      ]);
+      herder.scheduled(schedule);
+      await herder.idle();
+      expect(rec.said).toEqual([]);
+      faux.setResponses([fauxAssistantMessage("这次没有合适的"), check]);
+      await herder.voice(result());
+      expect(
+        checks.map((c) => c.includes("In this turn the secretary gave work to an agent")),
+      ).toEqual([true, false]);
+    });
+
+    it("is told when it found something", async () => {
+      const { herder, rec, faux } = await started();
+      faux.setResponses([
+        fauxAssistantMessage("今天有一个好上手的：#3177"),
+        fauxAssistantMessage("SEND"),
+      ]);
+      expect(await herder.voice(result())).toBe("今天有一个好上手的：#3177");
+      expect(told(rec)).toEqual(["今天有一个好上手的：#3177"]);
+    });
+
+    it.each([
+      ["it failed", { result: "failed" }],
+      ["it is stuck", { result: "blocked" }],
+      ["it needs the owner", { kind: "notice", result: "waiting" }],
+      ["its pull request woke it", { from: "pull-request" }],
+      ["the owner wrote to the task", { from: "owner" }],
+    ] as const)("is told without a check when %s", async (_why, over) => {
+      const { herder, faux } = await started();
+      // A check would take the QUIET and hold the words back.
+      faux.setResponses([fauxAssistantMessage("没有新的"), fauxAssistantMessage("QUIET")]);
+      expect(await herder.voice(result(over))).toBe("没有新的");
+    });
+
+    it("is told once the owner took the task over, also after it went back for what is missing", async () => {
+      const { herder, faux } = await started();
+      const back = { task: TASK, text: "上周的还没看" };
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("session_prompt", back)], { stopReason: "toolUse" }),
+        fauxAssistantMessage("sent"),
+      ]);
+      const check: ResultCheck = {
+        asked: [{ by: "owner", text: "上周的也看看" }],
+        ran: [],
+        ranCut: 0,
+        refused: [],
+        canSendBack: true,
+      };
+      expect(await herder.voice(result({ from: "owner", check }))).toMatchObject({
+        missing: "上周的还没看",
+      });
+      faux.setResponses([fauxAssistantMessage("没有新的"), fauxAssistantMessage("QUIET")]);
+      expect(await herder.voice(result({ from: "herder", sentBack: 1 }))).toBe("没有新的");
+    });
+
+    it("is told when the owner asked the Herder for more on that task", async () => {
+      const { herder, rec, faux } = await started();
+      faux.setResponses([
+        fauxAssistantMessage(
+          [fauxToolCall("session_prompt", { task: TASK, text: "再看看上周的有没有" })],
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage("好，让它再看看"),
+      ]);
+      herder.ownerMessage("再看看上周的有没有");
+      await herder.idle();
+      expect(rec.prompted).toHaveLength(1);
+      faux.setResponses([fauxAssistantMessage("上周的也没有"), fauxAssistantMessage("QUIET")]);
+      expect(await herder.voice(result())).toBe("上周的也没有");
+    });
+
+    it("is told without a check when the timer's words never ask for quiet", async () => {
+      const { herder, faux } = await started("看看 PI-Desktop 有没有新 issue");
+      faux.setResponses([fauxAssistantMessage("没有新的"), fauxAssistantMessage("QUIET")]);
+      expect(await herder.voice(result())).toBe("没有新的");
+    });
   });
 
   it("asks nothing more when the owner never said when to keep quiet", async () => {

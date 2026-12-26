@@ -6,6 +6,7 @@
 // it closes as not done: the agent gets a deny and goes on without that step. "先不管" closes
 // it the same way at once. Time never allows anything.
 
+import { createHash } from "node:crypto";
 import type {
   Channel,
   ChannelBinding,
@@ -47,6 +48,22 @@ export interface Answerable {
   answer(answer: OwnerAnswer): boolean | Promise<boolean | { answered: boolean; final?: string }>;
 }
 
+/** An approval the owner can see now, as another device may show it. */
+export interface WaitingItem {
+  itemId: string;
+  sessionId: string;
+  title: string;
+  text: string;
+  risk: Item["risk"];
+  reason?: string;
+  /** When it closes as not done, in ms. */
+  until: number;
+  /** It can be allowed only in the owner's chat channel. */
+  where?: "channel";
+  /** Hash of what is shown: an answer to an older text does not count. */
+  shown: string;
+}
+
 interface Entry {
   local: boolean;
   item: Item;
@@ -58,6 +75,8 @@ interface Entry {
   separateCard: boolean;
   card?: Card;
   timers: Timer[];
+  /** When the timeout closes it, in ms; set with the timers. */
+  until?: number;
   closing: boolean;
   /** Set once the item closed: the line's final text. */
   final?: string;
@@ -93,6 +112,8 @@ export interface InboxOptions {
   timeoutMinutes?: number;
   secrets?: Record<string, string>;
   exactApprovalEnv?: Record<string, string>;
+  /** Called when `waiting()` changed. */
+  onChanged?: () => void;
   /** Called after an item is decided or expired. */
   onClosed?: (item: Item) => void;
   /** Called when an item is answered: by the owner, by 「先不管」 or by the timeout (ADR 0057). */
@@ -174,6 +195,17 @@ export function itemView(
   };
 }
 
+function waitingItem(
+  item: Item,
+  view: Pick<WaitingItem, "title" | "text" | "reason" | "until" | "where">,
+): WaitingItem {
+  const { title, text, reason, where } = view;
+  const shown = createHash("sha256")
+    .update(JSON.stringify([title, text, item.risk, reason ?? "", where ?? ""]))
+    .digest("hex");
+  return { itemId: item.id, sessionId: item.sessionId, risk: item.risk, ...view, shown };
+}
+
 const RISK_ORDER = { low: 0, medium: 1, high: 2 } as const;
 
 /**
@@ -208,6 +240,8 @@ export class Inbox {
     string,
     {
       sessionId: string;
+      item: Item;
+      text: string;
       ref?: MessageRef;
       expiresAt: number;
       close(result: "allow" | "refused" | "closed"): void;
@@ -233,6 +267,33 @@ export class Inbox {
     let n = this.exact.size;
     for (const q of this.queues.values()) n += q.length;
     return n;
+  }
+
+  /** The approvals on a card now, not those still queued behind one. Texts are redacted. */
+  waiting(): WaitingItem[] {
+    const { secrets } = this.opts;
+    const list: WaitingItem[] = [];
+    for (const [head] of this.queues.values()) {
+      if (head === undefined || head.closing || head.card?.ref === undefined) continue;
+      const { item } = head;
+      const body = itemBody(item, secrets, this.texts, BODY_MAX_LINES, head.channelApproval);
+      list.push(
+        waitingItem(item, {
+          title: redact(item.title, secrets),
+          text: head.detail === undefined ? body : redact(`${head.detail}\n${body}`, secrets),
+          reason: redact(reasonText(head.reason, this.texts), secrets),
+          until: head.until ?? 0,
+          ...(head.channelApproval ? { where: "channel" as const } : {}),
+        }),
+      );
+    }
+    // Its text has nothing to redact: such a card is refused before it is made.
+    for (const { item, text, ref, expiresAt } of this.exact.values())
+      if (ref !== undefined)
+        list.push(
+          waitingItem(item, { title: item.title, text, until: expiresAt, where: "channel" }),
+        );
+    return list;
   }
 
   /** Adds an item. `taskLabel` names the task on the card. */
@@ -313,9 +374,12 @@ export class Inbox {
       };
       const entry: typeof this.exact extends Map<string, infer E> ? E : never = {
         sessionId: item.sessionId,
+        item,
+        text: preview.text,
         expiresAt,
         close: (result) => {
           if (!this.exact.delete(item.id)) return;
+          this.opts.onChanged?.();
           signal.removeEventListener("abort", abort);
           timer.cancel();
           const createdAt = clock.now().toISOString();
@@ -374,6 +438,7 @@ export class Inbox {
             return;
           }
           entry.ref = ref;
+          this.opts.onChanged?.();
         })
         .catch(() => entry.close("closed"));
     });
@@ -519,6 +584,7 @@ export class Inbox {
       this.arm(entry);
       if (card.ref !== undefined) store.updateItem(entry.item.id, { messageRef: card.ref });
       store.audit("item.sent", { itemId: entry.item.id, joined: card.id });
+      this.opts.onChanged?.();
       await this.refresh(card);
       return;
     }
@@ -547,6 +613,7 @@ export class Inbox {
     for (const e of card.entries) store.updateItem(e.item.id, { messageRef: ref });
     store.audit("item.sent", { itemId: entry.item.id });
     for (const e of card.entries) this.arm(e);
+    this.opts.onChanged?.();
     // Items that joined while the card was being sent.
     if (card.entries.length > 1) await this.refresh(card);
   }
@@ -555,6 +622,7 @@ export class Inbox {
   private arm(entry: Entry): void {
     if (entry.timers.length > 0) return;
     const { clock } = this.opts;
+    entry.until = clock.now().getTime() + this.timeoutMs;
     if (this.remindMs < this.timeoutMs) {
       entry.timers.push(
         clock.after(this.remindMs, () => {
@@ -660,6 +728,7 @@ export class Inbox {
     entry.final = final;
     store.updateItem(entry.item.id, { state, decidedAt: clock.now().toISOString() });
     store.audit(`item.${state}`, { itemId: entry.item.id, final });
+    this.opts.onChanged?.();
     const card = entry.card;
     if (card !== undefined) {
       if (this.cards.get(entry.local) === card && card.entries.every((e) => e.closing)) {

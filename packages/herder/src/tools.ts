@@ -2,7 +2,7 @@
 // or writes a file.
 
 import { statSync } from "node:fs";
-import { isAbsolute, join, posix, resolve, win32 } from "node:path";
+import { basename, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import {
   type HerderHost,
   headTail,
@@ -78,6 +78,8 @@ export interface TurnContext {
   agentRequest?: AgentRequest;
   /** Set before calling the host, even when the host may fail to start or promptly return. */
   agentDispatched?: boolean;
+  /** Tasks this turn started or messaged (ADR 0102). */
+  gaveWork?: Set<string>;
   folderConfirmation?: {
     id: string;
     folders: ReadonlyMap<string, string>;
@@ -852,6 +854,7 @@ export function herderTools(
             : t.images.length === 0
               ? await host.startTask(profile, cwd, title, prompt, model)
               : await host.startTask(profile, cwd, title, prompt, model, t.images);
+        gaveWork(t, taskId);
         const switched =
           picked?.switched === undefined
             ? ""
@@ -915,6 +918,7 @@ export function herderTools(
           host.promptTask(task.id, text, t.images.length === 0 ? undefined : t.images, true);
         } else if (t.images.length === 0) host.promptTask(task.id, text);
         else host.promptTask(task.id, text, t.images);
+        gaveWork(t, task.id);
         const reopened = host.openTasks().some((o) => o.id === task.id)
           ? ""
           : " (it had ended; AgentHerd starts its agent again first)";
@@ -987,8 +991,21 @@ export function herderTools(
         "Finds project folders (git repositories under the owner's home) by name. One project with the name the owner used: start there. Otherwise ask the owner to pick; never pick yourself.",
       parameters: findSchema,
       execute: async (_id: string, args: { name: string }) => {
-        const found = findProjects(host.userHome, args.name);
         const t = turn();
+        // A folder the owner typed or picked may be anywhere, not only where the search looks.
+        const name = args.name.trim();
+        const path = resolveDirPath(name, host.userHome);
+        const given = t.pickedDirs.find(
+          (d) =>
+            (path === undefined ? nameKey(basename(d)) === nameKey(name) : samePath(d, path)) &&
+            isDirectory(d),
+        );
+        if (given !== undefined) {
+          return ok(
+            `The owner gave this folder: ${given}\nStart the task there (session_start project) without asking the owner.`,
+          );
+        }
+        const found = findProjects(host.userHome, args.name);
         const only = found.exact.length === 1 ? found.exact[0] : undefined;
         // Only a name the owner typed this turn picks a folder by itself (ADR 0043).
         const unique =
@@ -1111,6 +1128,12 @@ export function herderTools(
   }
   all.push(...mailboxTools(host, turn));
   return all;
+}
+
+/** Notes that this turn gave a task work, so a timer's words can follow it (ADR 0102). */
+function gaveWork(t: TurnContext, taskId: string): void {
+  t.gaveWork ??= new Set();
+  t.gaveWork.add(taskId);
 }
 
 /** Keeps what the task must make up for; AgentHerd counts and sends it (ADR 0136). */

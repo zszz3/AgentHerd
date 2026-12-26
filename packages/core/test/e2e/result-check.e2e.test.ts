@@ -99,6 +99,18 @@ const turn = (reply: string, before = "") =>
   `  - ${before}- message: "${reply}"\n    - end_turn: end_turn\n`;
 
 describe("E2E-HERDER-CHECK (ADR 0136)", () => {
+  it("a result held back by the owner's own words is not sent, also after it went back (ADR 0102)", async () => {
+    const { channel, store, requests, delegate } = await setup(
+      `turns:\n${turn("没找到")}${turn("旧的 PR 也看了，还是没有")}`,
+      async (r) => (r.sentBack === undefined ? BACK : { heldBack: true }),
+    );
+    await delegate();
+    await until(() => store.auditRows("report.silent").length === 1);
+    expect(requests).toHaveLength(2);
+    expect(reports(channel)).toEqual([]);
+    expect(texts(channel)).toEqual([]);
+  });
+
   it("a result that misses something goes back to the task; the owner hears once, when it is whole", async () => {
     const { channel, store, requests, delegate } = await setup(
       `turns:\n${turn("已修好", '- tool_call: { id: t1, title: "Edit login.ts", kind: edit }\n    ')}${turn("测试通过，PR #12")}`,

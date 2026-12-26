@@ -419,13 +419,21 @@ export interface ResolveOptions {
   agentEnv?: (id: string) => Record<string, string>;
 }
 
+/** Only the built-in catalog can require an initial mode (ADR 0140). */
+function configuredProfile(profile: AgentProfile): AgentProfile {
+  const normalized = normalizeZcodeProfile(profile);
+  if (!("initialMode" in normalized)) return normalized;
+  const { initialMode: _ignored, ...configured } = normalized;
+  return configured;
+}
+
 /**
  * Resolves a profile id: config.json profiles first, then built-ins.
  * @throws Error with an actionable message when the id is unknown or the agent is not installed.
  */
 export function resolveProfile(id: string, opts: ResolveOptions): AgentProfile {
   const configured = opts.configured.find((p) => p.id === id);
-  if (configured !== undefined) return normalizeZcodeProfile(configured);
+  if (configured !== undefined) return configuredProfile(configured);
   if (id === "mock") {
     if (opts.script === undefined) throw new Error("--script is required with the mock profile");
     return mockProfile(opts.script);
@@ -452,7 +460,7 @@ export function resolveProfile(id: string, opts: ResolveOptions): AgentProfile {
  * installed, then `mock` when a script is given. A configured profile with the same id wins.
  */
 export function availableProfiles(opts: ResolveOptions): AgentProfile[] {
-  const profiles = opts.configured.map(normalizeZcodeProfile);
+  const profiles = opts.configured.map(configuredProfile);
   const has = (id: string) => profiles.some((p) => p.id === id);
   const find = opts.find ?? ((x: string) => findAgent(x));
   const extraEnv = opts.agentEnv ?? ((x: string) => agentEnv(x));

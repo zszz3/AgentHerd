@@ -1,6 +1,6 @@
 # ADR 0125: Qwen Code, the owner's own install, as an agent
 
-- Status: Proposed
+- Status: Proposed. [ADR 0140](0140-check-qwen-codes-initial-approval-mode.md) revises the initial mode check.
 - Date: 2026-12-09
 - Changes: [ADR 0104](0104-antigravity-the-owners-own-agy.md) (decision 1: another agent that is
   only the owner's own and brings its own models)
@@ -20,8 +20,9 @@
   - A session has one of five modes: `plan`, `default`, `auto-edit`, `auto`, `yolo`. A new session
     starts in `auto`, Qwen Code's own default. In `auto` a shell write into the workspace ran with
     no request, twice: `echo … > probe-echo.txt` wrote the file.
-  - `qwen --acp --approval-mode default` started every session in `default`. `session/new` and
-    `session/load` both report `modes.currentModeId: "default"`.
+  - `qwen --acp --approval-mode default` started every new session in the sample in `default`.
+    Both `session/new` and a load of a saved `default` session reported `default` in
+    `modes.currentModeId`.
   - In `default` every edit and command asked, except read-only git commands (`git status`,
     `git diff`, `git log`, `git remote -v`) and `echo` without a redirect. A read with the read
     tool inside the workspace never asked, `.env` included. A web fetch asks, and so does a read
@@ -49,9 +50,9 @@
 
 1. **A built-in agent named 「Qwen Code」** (id `qwen`). Found from `AGENTHERD_QWEN`, then `qwen` on
    `PATH`, the usual install folders included. It is not shipped or downloaded.
-2. **Started as `qwen --acp --approval-mode default`**, so edits and commands ask over ACP and go
-   through AgentHerd's approvals. The profile has no `mode`: the approval mode is the one the launch
-   argument asks for, not one the running session confirmed.
+2. **Started as `qwen --acp --approval-mode default`** with no `session/set_mode` request. The
+   original profile relied on the launch argument alone. [ADR 0140](0140-check-qwen-codes-initial-approval-mode.md)
+   requires `modes.currentModeId` to equal `default` on both new and loaded sessions.
 3. **Its own models**, as in ADR 0104 (`ownModels`). A model the owner names is matched as for DSH:
    the exact id, then the display name. Qwen Code's ids carry the provider
    (`glm-5.3-flash(openai)`), so a bare model name is sent as the owner said it; Qwen Code takes
@@ -80,9 +81,8 @@
   `current_mode_update`, so every start would wait for the timeout.
 - **Accepting `qwen/notify/session/mode-update` as that confirmation.** It would make `mode` work
   for this one agent, and teach the client a notice of one agent.
-- **Reading `modes.currentModeId` from `session/new` and `session/load`**, and refusing to start on
-  another mode. It is the stronger design. It needs a field for each agent in `packages/protocol`
-  and a check in the ACP client, so it is left for the maintainers to decide (see Consequences).
+- **Reading the initial mode from `session/new` and `session/load`.** This required a profile
+  field and a check in the ACP client. The original proposal left it open.
 - **Turning the notes off.** `memory.enableManagedAutoMemory` is a setting of the owner's
   `~/.qwen/settings.json`, which AgentHerd does not write. Moving the notes needs no file and
   leaves the setting alone.
@@ -91,8 +91,8 @@
 
 - Qwen Code works only where the owner installed it and set up a model. What a task costs is on
   the owner's Qwen Code provider, not in AgentHerd's usage numbers.
-- **The approval mode is not checked at run time.** A Qwen Code version that stops honouring
-  `--approval-mode default` would run in another mode, and AgentHerd would not see it.
+- **The launch argument alone cannot confirm the mode.** A version that ignores the argument
+  could run in another mode. ADR 0140 addresses this when each session opens.
 - **`default` is not a complete gate.** Read-only git commands, `echo` without a redirect and reads
   inside the workspace run with no request, so AgentHerd's rules cannot see them. The list was
   sampled with 0.29.5, not read from Qwen Code's source.
@@ -108,10 +108,11 @@
 - **Only the notes move.** The transcripts of a task's sessions stay under the owner's
   `~/.qwen/projects/<key>/chats`, with a session file and a usage record, as for any Qwen Code
   session.
-- A profile with the id `qwen` in `config.json` replaces the built-in one, as for every agent,
-  `--approval-mode default` included. Only ZCode's mode cannot be relaxed that way (ADR 0112).
-- 验证 proves that Qwen Code starts and opens a session. It does not check the approval mode, and
-  it sends no prompt, so it does not prove that a model answers.
+- A `qwen` profile in `config.json` replaces the built-in one, including its launch arguments.
+  The host ignores `initialMode` in custom profiles (ADR 0140). ZCode keeps its separate
+  mode requirement (ADR 0112).
+- The original 验证 check opened a session without checking its mode. ADR 0140 adds that check.
+  验证 still sends no prompt, so it does not prove that a model answers.
 - Checked on Windows 11 with 0.29.5 and one model only. macOS and Linux were not run. From a Git
   Bash terminal Qwen Code ran its commands with `bash` and asked differently; AgentHerd starts it
   with the `PATH` of the desktop app.

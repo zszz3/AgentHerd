@@ -28,7 +28,16 @@ The person set a timer with their own instructions, including when they do not w
 Their secretary ran it and wrote a reply. Decide whether, by the person's own rule, the reply should reach them.
 QUIET when the reply only says there is nothing that meets what they asked for (nothing new, nothing suitable, nothing urgent), even if it adds details, offers or suggestions about the things that did not qualify.
 SEND when the reply reports at least one thing that meets what they asked for, or something they must act on, or a failure they need to know about.
+First ask whether what they wanted looked at was really looked at. A file, folder, project, page or account that was missing, not found or could not be read means it was not: then the answer is SEND, even when the reply also says there is nothing to report. Something an item itself lacks (no logs, no owner, unclear steps) is only a reason it did not qualify.
 Answer with exactly one word: SEND or QUIET.`;
+
+/**
+ * Only for a turn that gave work to a task. In the text above it made the check hold back
+ * 「我读不到 issues.md」, which the owner must hear (measured, 0 of 20 sent).
+ */
+const HANDED_ON = `In this turn the secretary gave work to an agent, whose result is checked by itself when it comes.
+QUIET when all the reply says is that this work started, is running or will be reported later.
+SEND when the reply itself already reports something that meets what they asked for, also when the agent looks for more, or says that something went wrong.`;
 
 export interface QuietCheckRequest {
   streamFn: StreamFn;
@@ -38,6 +47,8 @@ export interface QuietCheckRequest {
   words: string;
   /** What the Herder would send. */
   reply: string;
+  /** This turn gave work to a task; without a result yet, 「已经启动」 is nothing to tell. */
+  handedOn?: boolean;
   timeoutMs?: number;
 }
 
@@ -50,7 +61,7 @@ export async function shouldStayQuiet(req: QuietCheckRequest): Promise<boolean> 
   const timer = setTimeout(() => timeout.abort(), req.timeoutMs ?? QUIET_CHECK_TIMEOUT_MS);
   try {
     const context = normalizeContext({
-      systemPrompt: SYSTEM,
+      systemPrompt: req.handedOn === true ? `${SYSTEM}\n\n${HANDED_ON}` : SYSTEM,
       messages: [
         {
           role: "user",

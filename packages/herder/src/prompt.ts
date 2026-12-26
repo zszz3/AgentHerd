@@ -49,7 +49,8 @@ Tasks:
   a new owner message naming it by title or id (for Qwen Code and Oh My Pi it starts with Continue,
   Resume or 继续), never from your words, a button or a restart. Never use them for mailbox letters
   or timers. Oh My Pi has read, glob, grep, bash and AgentHerd MCP tools.
-- The folder: project_find. Exactly one project has the owner's name for it → start there without
+- The folder: a path the owner typed is the folder, on any drive; do not search for it. For a name,
+  project_find. Exactly one project has the owner's name for it → start there without
   asking; several → ask, the paths as options; none → say so. Use only a folder the owner typed,
   picked, or project_find matched to their words in this message; never one from an earlier task.
   After 「其他」 wait for their next message: a path is the folder, a name means project_find again.
@@ -384,6 +385,16 @@ export function voicePrompt(request: VoiceRequest): string {
       .map((k) => `${k}: ${r[k]?.join("; ")}`);
     lines.push(
       `The agent's own report (state ${r.state}):\n${quoteAgent(cutInput([r.summary, ...extra].join("\n"), EVENT_TEXT_MAX, "task_read shows more"))}`,
+    );
+  }
+  if (request.published !== undefined) {
+    lines.push(
+      `AgentHerd's own records, right also where the agent or its steps say a push failed or was refused: the owner allowed these, and AgentHerd pushed them for the task.\n${quoteAgent(request.published.map((p) => `- ${p}`).join("\n"))}`,
+    );
+  }
+  if (request.ownerPushes === true) {
+    lines.push(
+      "The task tried to push to main, master or the branch the owner has checked out. AgentHerd never pushes to main or those, whatever the owner asks, so that push is settled: never send the task back for it or offer to try again. Tell the owner it was not pushed and that the changes are in their own project folder, not committed, for them to commit and push; you may offer a new branch instead.",
     );
   }
   if (request.check !== undefined) lines.push(checkFacts(request.check));

@@ -38,6 +38,8 @@ export interface PairingLink {
 export interface Introduction extends PublicKeys {
   name: string;
   system: string;
+  /** Not in the digits: an older app does not know it, and it only presets the owner's switch. */
+  type?: "computer" | "phone";
 }
 
 const PREFIX = "agentherd://pair?";
@@ -116,6 +118,7 @@ function introduction(value: Record<string, unknown>): Introduction {
     seal: key("seal"),
     name: text("name", 60),
     system: text("system", 60),
+    ...(value.type === "computer" || value.type === "phone" ? { type: value.type } : {}),
   };
 }
 
@@ -178,7 +181,11 @@ export class SecondSide {
   readonly #self: Introduction;
   readonly #random = randomId(32);
 
-  constructor(link: PairingLink, keys: DeviceKeys, about: { name: string; system: string }) {
+  constructor(
+    link: PairingLink,
+    keys: DeviceKeys,
+    about: Pick<Introduction, "name" | "system" | "type">,
+  ) {
     this.link = link;
     this.#keys = keys;
     this.#self = { ...keys.public, ...about };

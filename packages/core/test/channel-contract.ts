@@ -85,6 +85,22 @@ export function channelContract(name: string, makeDriver: () => Promise<ChannelD
       await driver.channel.stop();
     });
 
+    it("shows why the agent could not confirm its initial approval mode", async () => {
+      const { driver } = await setup();
+      const ref = await driver.channel.send({
+        kind: "report",
+        taskId: "qwen-task",
+        result: "failed",
+        title: "Check the build",
+        body: 'Qwen Code did not confirm approval mode "default" (missing mode report).',
+        summarized: false,
+        automaticDecisions: [],
+      });
+      expect(driver.shown(ref)).toContain("approval mode");
+      expect(driver.shown(ref)).toContain("default");
+      await driver.channel.stop();
+    });
+
     it("the owner's tap is applied and the card shows the result", async () => {
       const { driver, add, answers, owner, store } = await setup();
       const ref = await add("i1");

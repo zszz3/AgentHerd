@@ -5,6 +5,7 @@ import type { SourceState } from "./source-health.ts";
 
 import type { Locale, ReportResult, View } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
+import type { PromptFrom } from "./herd-context.ts";
 import type {
   Letter,
   LetterDelivery,
@@ -97,6 +98,8 @@ export interface VoiceRequest {
   title: string;
   /** How the turn ended (report), or the herd_report state (notice). */
   result: ReportResult | "waiting" | "blocked" | "failed";
+  /** Who asked for the turn that ended. */
+  from?: PromptFrom;
   /** The agent's last reply, verbatim. Untrusted. */
   reply: string;
   /** The agent's own herd_report of this turn, if any. Untrusted. */
@@ -107,6 +110,10 @@ export interface VoiceRequest {
   sentBack?: number;
   /** The owner has not heard of the task's replies before this one yet. */
   untold?: true;
+  /** Pushes AgentHerd made for the task since the owner's last words to it (ADR 0139). */
+  published?: string[];
+  /** The task tried to push to a branch only the owner pushes to: main, or their current one. */
+  ownerPushes?: true;
 }
 
 /** Words a task got from the owner, or from the Herder for the owner. */
@@ -141,11 +148,16 @@ export interface SendBack {
   prompt: string;
 }
 
+/** The owner's own words for the timer behind the task say not to tell this result (ADR 0102). */
+export interface HeldBack {
+  heldBack: true;
+}
+
 /**
  * The Herder's words for a result; "" when it chose to say nothing, undefined when it could not
- * speak, or a {@link SendBack}.
+ * speak, or a {@link SendBack} or {@link HeldBack}.
  */
-export type VoiceAnswer = string | SendBack | undefined;
+export type VoiceAnswer = string | SendBack | HeldBack | undefined;
 
 /** Everything the Herder can do. There is deliberately nothing here that answers an item. */
 /** Where the Herder's guess at the owner's next message goes (ADR 0084). */

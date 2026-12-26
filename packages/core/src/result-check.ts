@@ -2,7 +2,7 @@
 // the owner's words to the task, and what the task ran.
 
 import type { Following, HerdContext } from "./herd-context.ts";
-import type { AskedWords, RanStep, ResultCheck } from "./herder-port.ts";
+import type { AskedWords, RanStep, ResultCheck, VoiceRequest } from "./herder-port.ts";
 import { requiresOwnerRequest } from "./owner-request.ts";
 import type { TranscriptEntry } from "./store.ts";
 
@@ -84,13 +84,50 @@ export function checkOf(ctx: HerdContext, f: Following): ResultCheck | undefined
   const prompts = store.prompts(taskId);
   const asked = askedOf(prompts.map((p) => p.text));
   if (asked.length === 0) return undefined;
-  // A no from before the owner's last words says nothing about what they want now.
-  const last = prompts.findLast((p) => wordsOf(p.text)?.by === "owner");
   return {
     asked,
     ...ranOf(store.transcript(taskId)),
-    refused: store.refusedSteps(taskId, last?.at).slice(-REFUSED_SHOWN).map(short),
+    // A no from before the owner's last words says nothing about what they want now.
+    refused: store.refusedSteps(taskId, lastAsked(prompts)).slice(-REFUSED_SHOWN).map(short),
     canSendBack: canSendBack(f),
+  };
+}
+
+/** When the owner last wrote to a task. */
+function lastAsked(prompts: readonly { at: string; text: string }[]): string | undefined {
+  return prompts.findLast((p) => wordsOf(p.text)?.by === "owner")?.at;
+}
+
+/**
+ * Pushes AgentHerd made for a task since the owner's last words to it, from its own records. The
+ * agent's command is always refused (ADR 0111), so the agent may report them as failed.
+ */
+function publishedOf(ctx: HerdContext, taskId: string): string[] {
+  const after = lastAsked(ctx.store.prompts(taskId)) ?? "";
+  const done = ctx.store.actions
+    .forTask(taskId)
+    .filter((a) => a.kind === "publish" && a.state === "done" && a.startedAt >= after);
+  return [...new Set(done.map((a) => a.title))];
+}
+
+/** Whether a task tried, since the owner's last words, a push that is theirs to make (ADR 0139). */
+function ownerPushes(ctx: HerdContext, taskId: string): boolean {
+  const after = lastAsked(ctx.store.prompts(taskId)) ?? "";
+  return ctx.store.auditRows("publish.held").some((row) => {
+    const held = row.data as { taskId?: string; reason?: string };
+    return row.at >= after && held.taskId === taskId && held.reason === "owner-branch";
+  });
+}
+
+/** What AgentHerd itself knows of a task's pushes, for the Herder; the agent may have it wrong. */
+export function pushFacts(
+  ctx: HerdContext,
+  taskId: string,
+): Pick<VoiceRequest, "published" | "ownerPushes"> {
+  const published = publishedOf(ctx, taskId);
+  return {
+    ...(published.length === 0 ? {} : { published }),
+    ...(ownerPushes(ctx, taskId) ? { ownerPushes: true } : {}),
   };
 }
 

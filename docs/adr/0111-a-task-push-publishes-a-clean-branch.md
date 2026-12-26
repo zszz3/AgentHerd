@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
+- Amended by: [ADR 0139](0139-a-task-learns-what-became-of-its-push.md) (which pushes ask, and what the task hears)
 - Amends: [ADR 0043](0043-tasks-work-on-hidden-copies.md), [ADR 0056](0056-leaving-the-mac-asks-and-questions-close.md), and [ADR 0064](0064-permission-follows-the-work-and-intake-starts-on-trial.md).
 
 ## Context

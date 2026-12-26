@@ -17,6 +17,7 @@ import {
   herderTools,
   isVerbatim,
   namedBy,
+  pathsIn,
   resolveProject,
   searchTasks,
   TASK_READ_CHARS_MAX,
@@ -751,6 +752,37 @@ describe("projects without asking (ADR 0043)", () => {
     expect(ctx.pickedDirs).toEqual([dir]);
     await call("session_start", { name: "看 issue", project: dir, ownerText: "看看 issue" });
     expect(rec.started).toHaveLength(1);
+  });
+
+  it("project_find takes a folder the owner typed, also outside the home folder", async () => {
+    const outside = join(home(), "work", "demo-project");
+    mkdirSync(outside, { recursive: true });
+    const text = `在 ${outside} 里加一个函数`;
+    const userHome = home();
+    const { call, rec } = tools(
+      { typedText: text, ownerText: text, pickedDirs: pathsIn(text, userHome) },
+      { userHome },
+    );
+    for (const name of [outside, "demo-project"]) {
+      const found = await call("project_find", { name });
+      expect(found).toContain(outside);
+      expect(found).toContain("without asking");
+    }
+    await call("session_start", { name: "加函数", project: outside, ownerText: "加一个函数" });
+    expect(rec.started).toHaveLength(1);
+  });
+
+  it("project_find does not take a path the owner did not type, or one that is not there", async () => {
+    const outside = join(home(), "work", "demo-project");
+    mkdirSync(outside, { recursive: true });
+    const gone = join(outside, "gone");
+    const { call } = tools(
+      { typedText: gone, ownerText: gone, pickedDirs: [gone] },
+      { userHome: home() },
+    );
+    for (const name of [outside, gone]) {
+      expect(await call("project_find", { name })).not.toContain("without asking");
+    }
   });
 
   it("a name the owner did not type still needs their pick", async () => {
