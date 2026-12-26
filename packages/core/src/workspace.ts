@@ -15,8 +15,10 @@ import {
   realpathSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -673,7 +675,14 @@ export class Workspaces {
         })
       ).trim();
       // Starting from the real index lets git skip files whose stat did not change.
-      if (existsSync(real)) copyFileSync(real, env.GIT_INDEX_FILE);
+      if (existsSync(real)) {
+        // Git reads a file again if it changed no earlier than the index was written. A copy with a
+        // newer time hid an edit made in that second, and the task's version replaced it. Whole
+        // seconds, rounded down: git reads a few more files, never fewer.
+        const written = Math.floor(statSync(real).mtimeMs / 1000);
+        copyFileSync(real, env.GIT_INDEX_FILE);
+        utimesSync(env.GIT_INDEX_FILE, written, written);
+      }
       await this.git(["add", "-A", "--", "."], { cwd: top, env });
       const tree = (await this.git(["write-tree"], { cwd: top, env })).trim();
       return this.commit(top, tree);
