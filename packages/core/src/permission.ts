@@ -40,6 +40,15 @@ export async function onPermission(
   request: PermissionRequest,
 ): Promise<void> {
   const { opts, store, clock } = ctx;
+  // A review reads code from outside. Reads in its folder do not ask, so all that asks is refused.
+  if (ctx.goals().reviews.isReview(sessionId)) {
+    request.respond({
+      kind: "deny",
+      note: "This review can only read the files in its folder. Finish it without this step and say what you could not check.",
+    });
+    store.audit("pull-review.refused", { taskId: sessionId, kind: request.toolCall.kind });
+    return;
+  }
   const following = ctx.following.get(sessionId);
   const workspace = following?.workspace;
   const command = request.toolCall.command;

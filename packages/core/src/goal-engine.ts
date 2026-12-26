@@ -18,6 +18,10 @@ export interface GoalWork {
   title: string;
   prompt: string;
   cwd?: string;
+  /** The task reads someone else's code: every permission it asks for is refused. */
+  review?: true;
+  /** Puts files in the task's folder before the agent starts. */
+  prepare?: (cwd: string) => void;
   current: () => boolean;
 }
 export type PlannedGoal = Goal & { plan: GoalPlan; progress: GoalProgress };

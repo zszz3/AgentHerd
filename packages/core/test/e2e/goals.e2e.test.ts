@@ -246,8 +246,11 @@ it.each([
   ["Fix the issues in https://github.com/zszz3/AgentHerd", false],
 ])("reads the repository and the kind of request from: %s", async (request, follows) => {
   const dir = home();
+  const base = automation(dir);
   const { herd, clock } = await setup(dir, new FakeClock(), {
-    ...automation(dir),
+    ...base,
+    // Automatic reviews need Pi.
+    profiles: (base.profiles ?? []).flatMap((p) => [p, { ...p, id: "pi", name: "Pi" }]),
     mailbox: { check: async () => ({ letters: [] }) },
     herder: () => ({
       event() {},

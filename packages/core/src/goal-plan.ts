@@ -1,6 +1,9 @@
 import type { GoalDraft } from "./goal-store.ts";
 import { requiresOwnerRequest } from "./owner-request.ts";
 
+/** The only agent whose every step beyond reading its own folder asks first (ADR 0022). */
+export const REVIEW_AGENT = "pi";
+
 /** References are one-based, so the proposal, the owner card and stored evidence agree. */
 export interface GoalStep {
   label: string;
@@ -21,6 +24,8 @@ export interface GoalStep {
   agent?: string;
   instruction?: string;
   projectTask?: string;
+  /** For contributions: the agent that reviews each new external pull request once. */
+  reviewer?: string;
 }
 export interface GoalLimits {
   reviews: number;
@@ -171,6 +176,13 @@ export function validatePlan(
       throw new Error("Invalid goal subject");
     const subject = s.subject;
     if (
+      s.reviewer !== undefined &&
+      (s.kind !== "contributions" ||
+        s.reviewer !== REVIEW_AGENT ||
+        !ctx.agents.includes(s.reviewer))
+    )
+      throw new Error("Only Pi can review pull requests, and it must be installed");
+    if (
       s.kind === "task"
         ? ctx.task(subject)
         : s.kind === "source" || s.kind === "contributions"
@@ -185,6 +197,7 @@ export function validatePlan(
       return {
         ...base,
         subject,
+        ...(s.reviewer ? { reviewer: s.reviewer } : {}),
         ...(s.kind === "build" && s.workflow ? { workflow: ctx.clean(s.workflow, 120) } : {}),
         ...(s.kind === "build" && s.artifact ? { artifact: ctx.clean(s.artifact, 180) } : {}),
       };
@@ -242,6 +255,10 @@ export function describeStep(s: GoalStep, i: number, en: boolean) {
     s.artifact,
     s.agent,
     s.instruction,
+    s.reviewer &&
+      (en
+        ? "Pi reviews each new external pull request once. It only reads the diff and changed files. You are asked first about features. Results go to you only"
+        : "由 Pi 审核每个新的外部 PR，只审一次，只读 diff 和改动文件。新功能先问你，结果只发给你"),
   ]
     .filter(Boolean)
     .join(" · ");

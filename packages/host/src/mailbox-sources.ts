@@ -144,7 +144,7 @@ async function repositoryIssues(gh: GhRun, repo: string, through?: number): Prom
   return [...items.values()];
 }
 
-async function githubLogin(gh: GhRun): Promise<string> {
+export async function githubLogin(gh: GhRun): Promise<string> {
   const login = (await gh(["api", "user", "--jq", ".login"])).trim();
   if (!login) throw new Error("GitHub did not return the signed-in account");
   return login;
