@@ -648,7 +648,11 @@ The owner can ask the Herder to follow an outcome, or start in the desktop Goals
 The owner can enter one sentence. The Herder derives the title, proof, schedule and plan.
 When the sentence names a GitHub repository without an existing matching source, the draft
 shows that a GitHub mailbox will be created and linked after owner confirmation. The source
-is never created while the draft is only being planned. A delivery ends on verification. Ongoing and
+is never created while the draft is only being planned. Text written right after a repository link
+is not part of its name. A request that only follows a repository gets no agent step, also when it
+describes contributions as submitted or fixed. Steps that waited for such an agent step wait for
+the contributions. A request to fix or build something keeps its agent steps.
+A delivery ends on verification. Ongoing and
 recurring goals schedule the next check at a local calendar-day interval until stopped
 or the last agreed check is verified. For a recurring goal the last scheduled edition
 still runs its approved steps, even when the clock wakes after its scheduled time.

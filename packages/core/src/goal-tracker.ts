@@ -18,22 +18,31 @@ import type { OutboxRow } from "./store.ts";
 
 const DAY = 86400000;
 const GOAL_SOURCE = "goal-source:";
+const GITHUB_REPO =
+  /(?<![\w.-])(?:https?:\/\/)?(?:www\.)?github\.com\/([a-z\d][a-z\d-]*)\/([\w.-]+)/gi;
 
 function githubRepos(text: string): string[] {
   const found = new Set<string>();
-  for (const match of text.matchAll(/(?:https?:\/\/)?github\.com\/([^/\s]+)\/([^/\s#?]+)/gi)) {
-    const owner = match[1]?.trim();
-    const repo = match[2]?.replace(/\.git$/, "").trim();
-    if (owner && repo) found.add(`${owner}/${repo}`);
+  // Only the characters GitHub allows, so text right after a link never joins the name.
+  for (const match of text.matchAll(GITHUB_REPO)) {
+    const repo = match[2]?.replace(/\.+$/, "").replace(/\.git$/i, "");
+    if (repo) found.add(`${match[1]}/${repo}`);
   }
   return [...found];
 }
 
 function followsGithubContributions(text: string): boolean {
+  // A repository name such as "vscode" says nothing about the work.
+  const words = text.replace(GITHUB_REPO, " ");
   return (
     githubRepos(text).length > 0 &&
-    /(?:跟进|监听|动态|外部贡献|自动审核|提醒|review|pull request|\bpr\b|issue|feat)/i.test(text) &&
-    !/(?:修复|实现|开发|改代码|提交|推送|fix|implement|code)/i.test(text)
+    /跟进|监听|动态|外部贡献|自动审核|提醒|review|pull request|(?<![a-z])prs?(?![a-z])|issue|feat/i.test(
+      words,
+    ) &&
+    // "修复的 PR" and "开发者" describe a contribution; "修复这些 issue" asks for work.
+    !/(?<!不要|不用|无需|不)(?:修复|实现|开发|改代码)(?!的|者|了|人员)|(?<!(?:not|don't) )\b(?:fix|implement|write code|change the code)\b(?! (?:prs?|pull requests?)\b)/i.test(
+      words,
+    )
   );
 }
 
@@ -166,45 +175,45 @@ export class GoalTracker {
         ),
       })),
     });
-    const steps = followsGithubContributions(words)
-      ? result.steps.filter((step) => step.kind !== "work")
-      : [...result.steps];
-    const contributionSubjects = [
-      ...existingLinks.map((link) => link.id),
-      ...sourceRequests.map((_, index) => `${GOAL_SOURCE}${index}`),
-    ];
-    const contributionLabels = new Map<string, string>([
-      ...existingLinks.map(
-        (link) =>
-          [link.id, this.ctx.store.mailbox.source(link.id)?.name ?? "GitHub"] as [string, string],
-      ),
-      ...sourceRequests.map(
-        (source, index) =>
-          [`${GOAL_SOURCE}${index}`, String(source.config?.repo ?? "GitHub")] as [string, string],
-      ),
-    ]);
-    if (contributionSubjects.length) {
-      const used = new Set<string>();
-      for (const step of steps) {
-        if (step.kind !== "contributions") continue;
-        if (step.subject && contributionSubjects.includes(step.subject)) used.add(step.subject);
-        else if (!step.subject) {
-          const next = contributionSubjects.find((subject) => !used.has(subject));
-          if (next) {
-            step.subject = next;
-            used.add(next);
-          }
-        }
+    const follows = followsGithubContributions(words);
+    // What to follow, with the name its step shows.
+    const watched = new Map<string, string>();
+    for (const link of allLinks) {
+      const source = link.kind === "source" ? this.ctx.store.mailbox.source(link.id) : undefined;
+      const repo = source && sourceRepo(source);
+      if (source && repo !== undefined && repositories.has(repo)) watched.set(link.id, source.name);
+    }
+    for (const [index, source] of sourceRequests.entries())
+      watched.set(`${GOAL_SOURCE}${index}`, String(source.config?.repo));
+    const planned = result.steps.map((step) => ({ ...step }));
+    const used = new Set<string>();
+    for (const step of planned) {
+      if (step.kind !== "contributions") continue;
+      const subject = step.subject || [...watched.keys()].find((id) => !used.has(id));
+      if (!subject) continue;
+      step.subject = subject;
+      used.add(subject);
+    }
+    const steps: GoalPlan["steps"] = [...watched]
+      .filter(([subject]) => !used.has(subject))
+      .map(([subject, name]) => ({
+        kind: "contributions",
+        label: this.en ? `Follow external contributions in ${name}` : `跟进 ${name} 的外部贡献`,
+        subject,
+        after: [],
+      }));
+    const added = steps.map((_, index) => index + 1);
+    // Where each planned step went. A step that waited for dropped work waits for what that
+    // work waited for, or for the contributions. Step 0 does not exist, so validation refuses it.
+    const moved: number[][] = [];
+    for (const step of planned) {
+      const after = [...new Set(step.after.flatMap((n) => moved[n - 1] ?? [0]))];
+      if (follows && step.kind === "work") {
+        moved.push(after.length ? after : added);
+        continue;
       }
-      for (const subject of contributionSubjects) {
-        if (!used.has(subject))
-          steps.push({
-            kind: "contributions",
-            label: `Follow external contributions in ${contributionLabels.get(subject) ?? "GitHub"}`,
-            subject,
-            after: steps.length ? [steps.length] : [],
-          });
-      }
+      steps.push({ ...step, after });
+      moved.push([steps.length]);
     }
     return this.normalize({
       title: result.title,
@@ -291,7 +300,7 @@ export class GoalTracker {
         (s) =>
           s.kind !== "github" ||
           typeof s.config?.repo !== "string" ||
-          !/^[^/\s]+\/[^/\s]+$/.test(s.config.repo),
+          !/^[a-z\d][a-z\d-]*\/[\w.-]+$/i.test(s.config.repo),
       )
     )
       throw new Error("Invalid GitHub source request");

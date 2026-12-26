@@ -236,6 +236,77 @@ it("infers a GitHub mailbox from one sentence and creates it only after confirma
   expect(herd.goals.list()[0]?.links).toEqual([{ kind: "source", id: source?.id }]);
 });
 
+it.each([
+  ["https://github.com/zszz3/AgentHerd的issue和pr，你自动审核，对于feat功能提示我审核", true],
+  ["跟进 github.com/zszz3/AgentHerd，别人提交的 PR 提醒我", true],
+  ["有人在 https://github.com/zszz3/AgentHerd.git 提交修复的 PR 时提醒我", true],
+  ["跟进 https://github.com/zszz3/AgentHerd/pulls 里开发者提的 issue，不要修复", true],
+  ["Tell me about fix PRs in https://github.com/zszz3/AgentHerd.", true],
+  ["修复 https://github.com/zszz3/AgentHerd 的 issue", false],
+  ["Fix the issues in https://github.com/zszz3/AgentHerd", false],
+])("reads the repository and the kind of request from: %s", async (request, follows) => {
+  const dir = home();
+  const { herd, clock } = await setup(dir, new FakeClock(), {
+    ...automation(dir),
+    mailbox: { check: async () => ({ letters: [] }) },
+    herder: () => ({
+      event() {},
+      ownerAnswer() {},
+      ownerMessage() {},
+      async stop() {},
+      async planGoal() {
+        return {
+          title: "Follow AgentHerd",
+          proof: "Contributions are reviewed",
+          kind: "ongoing" as const,
+          intervalDays: 1,
+          nextAt: new Date(clock.now().getTime() + 1000).toISOString(),
+          steps: [
+            {
+              kind: "work" as const,
+              label: "Audit",
+              after: [],
+              agent: "mock",
+              instruction: "Audit the repository.",
+            },
+            { kind: "owner" as const, label: "Accept", after: [1] },
+          ],
+        };
+      },
+    }),
+  });
+  const draft = await herd.goals.suggest(request);
+  expect(draft.sourceRequests?.map((s) => s.config?.repo)).toEqual(["zszz3/AgentHerd"]);
+  expect(draft.plan?.steps.map((s) => [s.kind, s.after])).toEqual(
+    follows
+      ? [
+          ["contributions", []],
+          ["owner", [1]],
+        ]
+      : [
+          ["contributions", []],
+          ["work", []],
+          ["owner", [2]],
+        ],
+  );
+});
+
+it("adds the project tables to a goals preview database at 27 and keeps its goals", async () => {
+  const dir = home();
+  const first = await setup(dir);
+  const goal = await first.create();
+  await first.herd.stop();
+  running.delete(first.herd);
+  const raw = new DatabaseSync(join(dir, "herd.db"));
+  raw.exec(
+    "DROP TABLE projects; DROP TABLE project_folders; UPDATE schema_version SET version = 27",
+  );
+  raw.close();
+  const second = await setup(dir, first.clock);
+  expect(second.herd.goals.list().map((g) => g.id)).toEqual([goal.id]);
+  expect(second.herd.store.projects.folders()).toEqual([]);
+});
+
 it("keeps weekly checks on the original weekday after a deferral", async () => {
   const { herd, create, channel, card, advance } = await setup();
   const g = await create({ kind: "recurring", intervalDays: 7 });
