@@ -221,6 +221,7 @@ import { PluginStore, type RunningServer } from "./plugins.ts";
 import { probeModels } from "./probe.ts";
 import { availableProfiles } from "./profiles.ts";
 import { withSystemProxy } from "./proxy.ts";
+import { pullReader } from "./pull-request.ts";
 import { withQwenMemory } from "./qwen-home.ts";
 import { RuntimeStore } from "./runtimes.ts";
 import { combineApps, Socials } from "./socials.ts";
@@ -1386,6 +1387,7 @@ export class Host implements HostApi {
       mailboxChanged: () => this.emit({ topic: "mailbox", data: this.mailbox() }),
       goalsChanged: () => this.emit({ topic: "goals", data: this.goals() }),
       appendGoalReport: (id, key, content) => this.docList.appendGoalReport(id, key, content),
+      pullRequest: pullReader(this.opts.gh ?? runGh(withSystemProxy())),
       contributionStatus: (urls, account) =>
         contributionStatus(this.opts.gh ?? runGh(withSystemProxy()), urls, account),
       goalDocument: (id, marker) => {

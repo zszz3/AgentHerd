@@ -31,6 +31,7 @@ import type { Mailbox, MailboxCheck } from "./mailbox.ts";
 import type { AppTools, HerdReport, McpGateway } from "./mcp-gateway.ts";
 import type { Completer, Embedder } from "./memory-store.ts";
 import type { Outbox } from "./outbox.ts";
+import type { PullReader } from "./pull-reviews.ts";
 import type { Registry } from "./registry.ts";
 import type { ReportFile } from "./report.ts";
 import type { SocialSource } from "./social-watch.ts";
@@ -166,6 +167,8 @@ export interface HerdOptions {
     links: string[],
     account?: string,
   ) => Promise<{ login: string; open: string[] }>;
+  /** Reads pull requests for the reviews a goal agreed on. Without it they are not reviewed. */
+  pullRequest?: PullReader;
   /** A watched source failing this long is told to the owner (default 30, ADR 0050). */
   sourceDownMinutes?: number;
   /**

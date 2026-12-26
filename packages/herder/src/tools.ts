@@ -1202,6 +1202,12 @@ export function herderTools(
                     }),
                   ),
                   agent: opt(str({ description: "For work, an available agent id." })),
+                  reviewer: opt(
+                    oneOf(["pi"] as const, {
+                      description:
+                        "For contributions, only when the owner asked for automatic reviews of new external pull requests.",
+                    }),
+                  ),
                   instruction: opt(
                     str({
                       description:

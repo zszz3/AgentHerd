@@ -652,6 +652,15 @@ is never created while the draft is only being planned. Text written right after
 is not part of its name. A request that only follows a repository gets no agent step, also when it
 describes contributions as submitted or fixed. Steps that waited for such an agent step wait for
 the contributions. A request to fix or build something keeps its agent steps.
+When the sentence asks for automatic reviews ("自动审核", "automatically review"), the contributions
+step also names Pi as reviewer. After confirmation each new external pull request is reviewed once.
+AgentHerd reads the diff and the changed files from GitHub into a scratch folder, and the task can
+only read that folder: every permission it asks for is refused. The owner's and bots' pull requests
+are skipped. A feature, or a title that does not say what the change is, asks the owner first.
+Issues are only told. Reviews over the goal's daily task limit wait for the next day. After three
+failed reads the owner is told. The result goes to the owner only, with the link and the commit,
+and a review without a clear verdict is left to the owner. Nothing is posted, approved or merged.
+See [ADR 0141](../adr/0141-pull-request-reviews-only-read.md).
 A delivery ends on verification. Ongoing and
 recurring goals schedule the next check at a local calendar-day interval until stopped
 or the last agreed check is verified. For a recurring goal the last scheduled edition

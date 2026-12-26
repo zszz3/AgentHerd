@@ -46,7 +46,7 @@ export function PlanEditor({
     set({ ...plan, steps: plan.steps.map((s, n) => (n === i ? step : s)) });
   // Slots have stable numbers. The editor only appends and removes the last slot.
   const [slots] = useState(() => Array.from({ length: 10 }, () => crypto.randomUUID()));
-  const work = plan.steps.some((s) => s.kind === "work");
+  const work = plan.steps.some((s) => s.kind === "work" || s.reviewer);
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -122,6 +122,19 @@ export function PlanEditor({
                   </option>
                 ))}
               </select>
+            )}
+            {s.kind === "contributions" && (
+              <label className="block text-sm">
+                <input
+                  type="checkbox"
+                  checked={s.reviewer !== undefined}
+                  onChange={(e) => {
+                    const { reviewer: _reviewer, ...rest } = s;
+                    update(i, e.target.checked ? { ...rest, reviewer: "pi" } : rest);
+                  }}
+                />{" "}
+                由 Pi 自动审核新的外部 PR（只读，每个只审一次，新功能先问你）
+              </label>
             )}
             {(s.kind === "merge" || s.kind === "build") && (
               <input

@@ -20,6 +20,7 @@ import { HERDER_RETRY_TARGET } from "./herder-port.ts";
 import { DEFAULT_TIMEOUT_MINUTES, type OwnerInputSource } from "./inbox.ts";
 import { MAILBOX_TARGET } from "./mailbox.ts";
 import { forgetMemory, memoryListText, restoreMemory } from "./memory-commands.ts";
+import { PULL_REVIEW_TARGET } from "./pull-reviews.ts";
 import type { Relay } from "./relay.ts";
 import { WORKSPACE_TARGET } from "./task-runner.ts";
 import type { Task } from "./tasks.ts";
@@ -83,6 +84,11 @@ export class OwnerCommands {
       if (inbound.kind === "action") {
         if (inbound.target.startsWith("goal:")) {
           return await ctx.goals().answer(inbound.target, inbound.action, source);
+        }
+        if (inbound.target.startsWith(PULL_REVIEW_TARGET)) {
+          // The bot channel cannot answer a card that only the app showed.
+          if (source === "channel" && ctx.opts.channel.id === "app") return;
+          return await ctx.goals().reviews.answer(inbound.target, inbound.action);
         }
         if (
           source === "channel" &&

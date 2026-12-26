@@ -11,6 +11,7 @@ import {
 import type { AgentProfile, MessageRef, ToolCallInfo } from "@agentherd/protocol";
 import { bridgeVersionError } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
+import type { GoalWork } from "./goal-engine.ts";
 import {
   type Following,
   firstLine,
@@ -72,7 +73,8 @@ export const WORKSPACE_TARGET = "workspace:";
 function mcpServers(ctx: HerdContext, f: Following, connection: AgentConnection): StdioMcpServer[] {
   const make = ctx.opts.mcpServer;
   const profile = connection.profile;
-  if (make === undefined || profile.mcp === false) return [];
+  if (make === undefined || profile.mcp === false || ctx.goals().reviews.isReview(f.task.id))
+    return [];
   const ready =
     profile.mode === undefined && profile.initialMode === undefined
       ? undefined
@@ -121,7 +123,7 @@ export class TaskRunner {
     allowed: readonly OutboundStep[] = [],
     from: PromptFrom = "owner",
     delegatedByLiveOwner = false,
-    goal?: { taskId: string; current: () => boolean },
+    goal?: Pick<GoalWork, "taskId" | "current" | "review" | "prepare">,
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     if (this.stopping) return Promise.reject(new Error("AgentHerd is stopping"));
     const abort = new AbortController();
@@ -157,7 +159,7 @@ export class TaskRunner {
     from: PromptFrom,
     abort: AbortController,
     delegatedByLiveOwner: boolean,
-    goal?: { taskId: string; current: () => boolean },
+    goal?: Pick<GoalWork, "taskId" | "current" | "review" | "prepare">,
   ): Promise<{ taskId: string; turn: Promise<RunResult> }> {
     const { signal } = abort;
     signal.throwIfAborted();
@@ -176,6 +178,7 @@ export class TaskRunner {
     if (goal && !goal.current()) throw new Error("Goal changed before dispatch");
     signal.throwIfAborted();
     const workspace = await this.workspaceFor(sessionId, cwd);
+    goal?.prepare?.(workspace.cwd);
     const now = ctx.clock.now().toISOString();
     if (workspace.project !== undefined) await this.noteProject(workspace.project, now);
     if (signal.aborted) {
@@ -216,14 +219,16 @@ export class TaskRunner {
     };
     ctx.following.set(sessionId, f);
     // Pull requests the owner names in the request are followed for this task (ADR 0051).
-    ctx
-      .github()
-      ?.handed(
-        sessionId,
-        requiresOwnerRequest(profileId) || prompt === ownerText
-          ? prompt
-          : `${ownerText}\n${prompt}`,
-      );
+    // A review is of one commit, so later news of its pull request must not wake it.
+    if (!goal?.review)
+      ctx
+        .github()
+        ?.handed(
+          sessionId,
+          requiresOwnerRequest(profileId) || prompt === ownerText
+            ? prompt
+            : `${ownerText}\n${prompt}`,
+        );
     ctx.registry.add(sessionId, profile.id, f.cwd);
     ctx.board.changed();
 
@@ -514,7 +519,8 @@ export class TaskRunner {
     if (!first) f.ownerAttempt?.abort();
     const forOwner = from !== "pull-request";
     const trigger = forOwner ? this.takeOwnerMessage() : undefined;
-    if (forOwner) this.ctx.github()?.handed(taskId, text);
+    if (forOwner && !this.ctx.goals().reviews.isReview(taskId))
+      this.ctx.github()?.handed(taskId, text);
     // Pull request news that waited for the owner goes along with their message (ADR 0062).
     const held = forOwner ? this.ctx.github()?.ownerWrote(taskId) : undefined;
     // Steps nobody saw end go along once, so the task checks before doing them again (ADR 0115).
@@ -1274,6 +1280,8 @@ export class TaskRunner {
     const failed = f.task.model;
     if (models?.next === undefined || failed === undefined || f.endedWhy !== undefined)
       return false;
+    // Another agent may run commands without asking, so a review stays with its own.
+    if (ctx.goals().reviews.isReview(f.task.id)) return false;
     // Its models are not in AgentHerd's list (ADR 0104): nothing to switch to.
     if (f.profile.ownModels === true || requiresOwnerRequest(f.profile.id)) return false;
     if ((f.turnsEnded ?? 0) > 0 || f.turn.text.trim() !== "" || f.turn.toolCalls > 0) return false;

@@ -7,6 +7,7 @@ import {
   describeStep,
   type GoalPlan,
   history,
+  REVIEW_AGENT,
   validatePlan,
 } from "./goal-plan.ts";
 import type { Goal, GoalChange, GoalDraft, GoalLink } from "./goal-store.ts";
@@ -14,6 +15,7 @@ import type { HerdContext } from "./herd-context.ts";
 import type { OwnerInputSource } from "./inbox.ts";
 import type { MailboxSourceInput } from "./mailbox.ts";
 import { requiresOwnerRequest } from "./owner-request.ts";
+import { PullReviews } from "./pull-reviews.ts";
 import type { OutboxRow } from "./store.ts";
 
 const DAY = 86400000;
@@ -43,6 +45,17 @@ function followsGithubContributions(text: string): boolean {
     !/(?<!不要|不用|无需|不)(?:修复|实现|开发|改代码)(?!的|者|了|人员)|(?<!(?:not|don't) )\b(?:fix|implement|write code|change the code)\b(?! (?:prs?|pull requests?)\b)/i.test(
       words,
     )
+  );
+}
+
+/** Only words that ask for reviews without the owner count. "Follow" and "remind me" do not. */
+function wantsReviews(text: string): boolean {
+  const words = text.replace(GITHUB_REPO, " ");
+  return (
+    /自动(?:帮我|替我)?(?:审核|审查|评审|review)|\bauto(?:matically)?[- ]?review|\breview\b[^.\n]*\bautomatically\b/i.test(
+      words,
+    ) &&
+    !/(?:不要|不用|无需|别|不)\s*自动|\b(?:not|don't|never|without)\s+(?:auto|review)/i.test(words)
   );
 }
 
@@ -88,6 +101,7 @@ export class GoalTracker {
   private pending = new Map<string, Pending>();
   private readonly ctx: HerdContext;
   private readonly engine: GoalEngine;
+  readonly reviews: PullReviews;
   private readonly busy = new Set<string>();
   private readonly forced = new Set<string>();
   private readonly dirty = new Set<string>();
@@ -99,6 +113,7 @@ export class GoalTracker {
       (g) => this.review(g),
     );
     this.ctx = ctx;
+    this.reviews = new PullReviews(ctx, launch);
     ctx.outbox.goalDestination = () => this.destination();
     if (ctx.opts.goalsChanged) ctx.outbox.goalsChanged = ctx.opts.goalsChanged;
   }
@@ -144,6 +159,11 @@ export class GoalTracker {
     if (!this.running || !h?.planGoal)
       throw new Error(this.en ? "Set up the Herder model first" : "请先配置主管模型");
     const words = this.text(request, 600);
+    const reviews = followsGithubContributions(words) && wantsReviews(words);
+    if (reviews && !this.agents().includes(REVIEW_AGENT))
+      throw new Error(
+        this.en ? "Automatic reviews need Pi. Install it first" : "自动审核需要 Pi，请先安装 Pi",
+      );
     const selected = this.normalize({
       title: "Draft",
       request: words,
@@ -214,6 +234,12 @@ export class GoalTracker {
       }
       steps.push({ ...step, after });
       moved.push([steps.length]);
+    }
+    // The owner's words decide this, never the model's plan.
+    for (const step of steps) {
+      delete step.reviewer;
+      if (reviews && step.subject && step.kind === "contributions" && watched.has(step.subject))
+        step.reviewer = REVIEW_AGENT;
     }
     return this.normalize({
       title: result.title,
@@ -315,6 +341,12 @@ export class GoalTracker {
         if (pending) continue;
         if (!source || !["github", "work"].includes(source.kind))
           throw new Error("Choose a GitHub source");
+        const what = source.config.what;
+        if (
+          step.reviewer &&
+          (source.kind !== "github" || !Array.isArray(what) || !what.includes("prs"))
+        )
+          throw new Error("Choose a GitHub source that watches pull requests");
         if (!links.some((l) => l.kind === "source" && l.id === step.subject))
           links.push({ kind: "source", id: step.subject });
       }
@@ -406,9 +438,11 @@ export class GoalTracker {
   start() {
     this.running = true;
     this.schedule();
+    this.reviews.start();
   }
   stop() {
     this.running = false;
+    this.reviews.stop();
     this.timer?.cancel();
     for (const p of this.pending.values()) p.timer.cancel();
     this.pending.clear();
@@ -464,6 +498,7 @@ export class GoalTracker {
   }
   wake(kind: GoalLink["kind"], id?: string) {
     if (!this.running) return;
+    this.reviews.wake();
     let changed = false;
     for (const gid of this.store.linked(kind, id)) {
       const g = this.store.get(gid);
@@ -503,6 +538,7 @@ export class GoalTracker {
   }
   private changed() {
     this.schedule();
+    this.reviews.wake();
     this.ctx.opts.goalsChanged?.();
   }
 
@@ -591,6 +627,13 @@ export class GoalTracker {
             this.en
               ? `Daily model reviews: ${limits.reviews}. New tasks: ${limits.tasks}. Parallel: ${limits.parallel}. Stop after ${limits.failures} failures.`
               : `每天主动复查最多 ${limits.reviews} 次，新建任务最多 ${limits.tasks} 个，同时运行 ${limits.parallel} 个，连续失败 ${limits.failures} 次后停止。`,
+            ...(plan.steps.some((s) => s.reviewer)
+              ? [
+                  this.en
+                    ? `Pull request reviews per day: ${limits.tasks}. The rest wait for the next day.`
+                    : `每天最多审核 ${limits.tasks} 个 PR，其余留到第二天。`,
+                ]
+              : []),
             ...(limits.maxTokens
               ? [
                   this.en
@@ -659,6 +702,7 @@ export class GoalTracker {
             const id = prior
               ? this.store.revise(prior, confirmedDraft, this.now())
               : this.store.create(confirmedDraft, this.now());
+            this.reviews.confirmed(id);
             const saved = this.store.get(id);
             if (saved && planned(saved)) {
               saved.progress.results.forEach((r, i) => {

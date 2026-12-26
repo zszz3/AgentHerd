@@ -17,6 +17,7 @@ import {
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import { GitHubWatch } from "./github-watch.ts";
+import type { GoalWork } from "./goal-engine.ts";
 import { GoalTracker } from "./goal-tracker.ts";
 import {
   allTasks,
@@ -214,7 +215,7 @@ export class Herd {
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
-    this.goals = new GoalTracker(this.ctx, async (work) => {
+    this.goals = new GoalTracker(this.ctx, async (work: GoalWork) => {
       const { turn } = await this.runner.startTask(
         work.agent,
         work.cwd,
