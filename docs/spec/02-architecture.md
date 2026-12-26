@@ -334,5 +334,20 @@ know each other's name, system and presence, and a computer can tell the others 
     tasks and those that ended in the last 7 days are told, 50 at most.
   - Every text goes through the redaction helper. Conversations, diffs, terminal output and folder
     paths are not sent, except a path in the text of an approval.
+- `DeviceCommands` (`packages/core/src/device-commands.ts`) takes `task.command` from a device whose
+  switch is on: `start`, `prompt`, `stop`, `end`, `cancel` and `find`. Answers from a device to an
+  approval are not taken yet (issue #320).
+  - A command is saved in the transaction that notes its message, then runs, one at a time. The same id
+    again gets the saved `task.answer`. One that AgentHerd stopped in the middle of never runs again: it is `done`
+    when its task exists, else `unsure`.
+  - A wrong shape, an unknown field, a clock more than 5 minutes ahead or a switch that is off is
+    refused. Right before it runs, the switch, a cancel and the time are looked at again: a `start` or
+    `prompt` is good for 24 hours, a `find` for a minute.
+  - Commands wait 2 s after connecting, so a `cancel` that waited with its `start` wins. `replaces`
+    names an earlier try, and only one of the two runs. `stop` and `end` name the turn the owner saw
+    and are refused (`went-on`) when a newer one began.
+  - A command names a folder by an id this computer gave out, never by a path. The agent and model are
+    chosen as `session_start` does. The task starts with no step allowed, and agents that need the
+    owner's own message are refused (`only-here`).
 - An owner can copy the home to another computer, but not run both: the second one with the same keys
   puts the first off the server, and the app says so.

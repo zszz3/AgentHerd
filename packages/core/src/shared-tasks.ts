@@ -21,6 +21,7 @@ const ENDED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const TASKS_MAX = 50;
 const FOLDERS_MAX = 200;
 const REPORT_MAX = 4_000;
+const WORDS_MAX = 8_000;
 const WAIT_TEXT_MAX = 8_000;
 
 export interface SharedWait extends Omit<WaitingItem, "sessionId" | "where"> {
@@ -36,6 +37,9 @@ export interface SharedTask {
   /** Prompts the task got so far. */
   turn: number;
   title: string;
+  /** The owner's words that started it and the device they came from; not set for one from here. */
+  words?: string;
+  from?: string;
   project: string;
   /** The id of its folder in `task.projects`. */
   folder?: string;
@@ -269,10 +273,14 @@ export class SharedTasks {
     };
     const path = f.workspace?.project === undefined ? undefined : realPath(f.workspace.project);
     const folder = folders.find((p) => p.path === path)?.id;
+    const origin = this.ctx.store.deviceCommands.origin(task.id);
     return {
       task: task.id,
       turn: this.ctx.store.sharedTasks.turns(task.id),
       title: clean(task.title),
+      ...(origin === undefined
+        ? {}
+        : { words: clean(origin.words, WORDS_MAX), from: origin.device }),
       project: clean(task.project),
       ...(folder === undefined ? {} : { folder }),
       agent: task.agent,

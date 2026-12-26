@@ -159,6 +159,7 @@ export {
   type TestResult,
   testModel,
 } from "./models.ts";
+export { findProjects } from "./project-find.ts";
 export {
   ANSWER_TEXT_MAX,
   CONTEXT_LABEL,
@@ -193,6 +194,7 @@ export {
   suggestInstruction,
 } from "./suggest.ts";
 export {
+  chooseAgent,
   fallbackOrder,
   findTasks,
   herderTools,

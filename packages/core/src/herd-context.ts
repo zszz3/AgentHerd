@@ -287,9 +287,10 @@ export interface Following {
 
 /**
  * Who a prompt for a task comes from (ADR 0061): the owner writing to the task, the Herder (for
- * the owner), or AgentHerd waking the task about its pull request.
+ * the owner), AgentHerd waking the task about its pull request, or the owner on another of their
+ * devices (ADR 0137).
  */
-export type PromptFrom = "owner" | "herder" | "pull-request";
+export type PromptFrom = "owner" | "herder" | "pull-request" | "device";
 
 export interface QueuedPrompt {
   ownerAttempt?: AbortController;

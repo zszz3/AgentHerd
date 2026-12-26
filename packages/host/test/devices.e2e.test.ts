@@ -1,10 +1,11 @@
 // E2E-DEVICES (docs/spec/07-testing-and-acceptance.md): whole hosts, each with its own home, and a
 // real sync server between them.
 
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeChannel } from "@agentherd/channel-fake";
+import { type Abilities, type DeviceMessage, Devices, memoryStorage } from "@agentherd/devices";
 import { createSelfSigned, fingerprintOf } from "@agentherd/sync-server/cert";
 import { type NodeServer, startServer } from "@agentherd/sync-server/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -137,6 +138,68 @@ describe("E2E-DEVICES-PAIR", () => {
     expect(a.host.allowDeviceTasks(id, false).devices[0]?.tasks).toBe(false);
     expect(() => a.host.allowDeviceTasks("nobody", true)).toThrow("unknown device");
   });
+
+  it("takes commands from an allowed phone, and answers each (E2E-TASKS-START)", async () => {
+    const a = await makeHost("A");
+    mkdirSync(join(a.home, "code", "shop-api", ".git"), { recursive: true });
+    await a.host.setSyncServer(address, PASSWORD);
+    await soon(() => a.host.devices().state).toBe("online");
+
+    const heard: DeviceMessage[] = [];
+    let said: Abilities | undefined;
+    const kept = new Map<string, string>();
+    const phone = new Devices({
+      storage: memoryStorage(),
+      secrets: {
+        get: (account) => kept.get(account),
+        set: (account, value) => void kept.set(account, value),
+        delete: (account) => void kept.delete(account),
+      },
+      about: () => ({
+        name: "手机",
+        system: "Android",
+        version: "1",
+        type: "phone",
+        can: ["tasks/1"],
+      }),
+      message: (m) => void heard.push(m),
+      abilities: (_device, abilities) => {
+        said = abilities;
+      },
+      changed: () => {},
+      audit: () => {},
+      retryMs: 20,
+    });
+    try {
+      await phone.start();
+      const { pairing } = await a.host.startPairing(PASSWORD);
+      await phone.joinPairing(pairing?.link ?? "");
+      await soon(() => a.host.devices().pairing?.step).toBe("compare");
+      await a.host.confirmPairing(true, true);
+      await soon(() => said).toEqual({ type: "computer", can: ["tasks/1"] });
+
+      const computer = phone.view().devices[0]?.id ?? "";
+      const give = (body: Record<string, unknown>) =>
+        phone.send(computer, "task.command", { at: Date.now(), ...body });
+      const answer = (id: string) =>
+        heard.find((m) => m.kind === "task.answer" && m.body.id === id)?.body;
+      give({ id: "f", type: "find", name: "shop-api" });
+      await soon(() => answer("f")).toMatchObject({
+        state: "done",
+        folders: [{ label: "code/shop-api" }],
+      });
+      const [found] = (answer("f")?.folders ?? []) as { id: string }[];
+      // This host has no agent, so the way to the choice of one is what is seen here.
+      give({ id: "s", type: "start", folder: found?.id, words: "修一下 401", title: "修 401" });
+      await soon(() => answer("s")).toMatchObject({ state: "refused", why: "no-agent" });
+
+      a.host.allowDeviceTasks(a.host.devices().devices[0]?.id ?? "", false);
+      give({ id: "off", type: "find", name: "shop-api" });
+      await soon(() => answer("off")).toMatchObject({ state: "refused", why: "not-allowed" });
+    } finally {
+      await phone.stop();
+    }
+  }, 30_000);
 
   it("keeps keys in secrets.json only, and connects again after 重新连接", async () => {
     const a = await makeHost("A");

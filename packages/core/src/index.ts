@@ -17,6 +17,13 @@ export type { Command } from "./commands.ts";
 export { parseCommand } from "./commands.ts";
 export { headTail } from "./cut-text.ts";
 export { dataHomes } from "./data-homes.ts";
+export type {
+  CommandAnswer,
+  CommandHelp,
+  DeviceCommand,
+  DeviceCommands,
+  RefusedWhy,
+} from "./device-commands.ts";
 export type { DeviceStore, HerdLink, KnownDevice, OutMessage } from "./device-store.ts";
 export type { GhRun, GitHubOptions, PrActivity, PrView } from "./github-watch.ts";
 export {
@@ -278,7 +285,7 @@ export {
   summaryPrompt,
   withFiles,
 } from "./report.ts";
-export { CONTEXT_LABEL, HERDER_LABEL, OWNER_LABEL } from "./result-check.ts";
+export { CONTEXT_LABEL, composeTaskPrompt, HERDER_LABEL, OWNER_LABEL } from "./result-check.ts";
 export type { Schedule, ScheduleWhen } from "./schedules.ts";
 export { checkWhen, describeWhen, EVERY_HOURS_MAX, EVERY_HOURS_MIN, nextRun } from "./schedules.ts";
 export type { DeviceRights } from "./shared-task-store.ts";

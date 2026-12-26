@@ -11,6 +11,13 @@ export const OWNER_LABEL = "[Owner's message]";
 export const HERDER_LABEL = "[Message from the Herder, not from the owner]";
 export const CONTEXT_LABEL = "[Context added by the Herder, for reference]";
 
+/** The first prompt of a task: the owner's words first and unchanged. */
+export function composeTaskPrompt(ownerText: string, addedContext: string | undefined): string {
+  const owner = `${OWNER_LABEL}\n${ownerText}`;
+  if (addedContext === undefined || addedContext.trim() === "") return owner;
+  return `${owner}\n\n${CONTEXT_LABEL}\n${addedContext.trim()}`;
+}
+
 /** Times one result goes back to its task before the owner is told what is still missing. */
 export const SEND_BACK_MAX = 2;
 /** Messages to the task the Herder checks against: the first request and the latest ones. */

@@ -39,6 +39,7 @@ States: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`, `REJECTED: <reason>`
 | [024](024-two-computers-pair-and-exchange-encrypted-messages.md) | Two computers pair and exchange encrypted messages through the owner's sync server | M3 | L | 023 | IN PROGRESS: built and tested on one computer; changing the server, the run between two computers and a second reviewer of the code are open |
 | [025](025-projects-have-ids.md) | Projects have ids, and each device keeps their folders | M3 | S | — | DONE |
 | [026](026-a-computer-tells-allowed-devices-about-its-tasks.md) | A computer tells the devices the owner allows about its tasks | M3 | M | 024, 025 | DONE |
+| [027](027-a-computer-takes-work-from-allowed-devices.md) | A computer takes work from the devices the owner allows | M3 | M | 026 | DONE |
 
 M3 is "a Herder on every device": the master document is
 [docs/design/2026-12-18-one-herder-many-devices-design.md](../docs/design/2026-12-18-one-herder-many-devices-design.md).
