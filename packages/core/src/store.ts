@@ -13,6 +13,7 @@ import {
 } from "./change-log.ts";
 import { headTail } from "./cut-text.ts";
 import { DEVICE_TABLES_SQL, DeviceStore } from "./device-store.ts";
+import { GoalStore } from "./goal-store.ts";
 import type {
   HerderEventRecord,
   HerderFoldRecord,
@@ -46,6 +47,7 @@ import {
 import {
   DECISIONS_COLUMNS,
   decisionsTableSql,
+  GOAL_TABLES_SQL,
   HERDER_LOG_TABLE_SQL,
   HERDER_REQUESTS_V16_SQL,
   HERDER_TABLES_SQL,
@@ -118,6 +120,7 @@ export class Store {
   readonly herder: HerderStore;
   /** The Herder's mailbox (ADR 0099). */
   readonly mailbox: MailboxStore;
+  readonly goals: GoalStore;
   /** Outside actions of tasks (ADR 0115). */
   readonly actions: ActionStore;
   /** The owner's other devices (ADR 0130). */
@@ -180,6 +183,7 @@ export class Store {
     this.memory = new MemoryStore(this.db, this.secrets);
     this.herder = new HerderStore(this.db);
     this.mailbox = new MailboxStore(this.db);
+    this.goals = new GoalStore(this.db);
     this.actions = new ActionStore(this.db, this.secrets);
     this.devices = new DeviceStore(this.db);
     this.sharedTasks = new SharedTaskStore(this.db);
@@ -962,6 +966,14 @@ export class Store {
       if (version < 28) {
         this.raw.exec(SHARED_TASK_TABLES_SQL);
         this.raw.prepare("UPDATE schema_version SET version = ?").run(28);
+      }
+      if (version < 29) {
+        // Earlier builds of #309 used 27 and 28 for the goal tables, without the project tables
+        // or the shared task tables that main has at those versions.
+        this.raw.exec(PROJECT_TABLES_SQL);
+        this.raw.exec(SHARED_TASK_TABLES_SQL);
+        this.raw.exec(GOAL_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(29);
       }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;

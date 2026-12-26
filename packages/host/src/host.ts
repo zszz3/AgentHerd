@@ -1,7 +1,7 @@
 // The AgentHerd host: owns the config, the Herd, the Herder and the channel, and answers the local
 // API (./api.ts). `agentherd start` and the desktop app both run one host; only one per home.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, posix, win32 } from "node:path";
@@ -12,6 +12,9 @@ import {
   emptyModelSettings,
   FEED_SOURCES,
   type GhRun,
+  type Goal,
+  type GoalChange,
+  type GoalDraft,
   Herd,
   isSubscription,
   type JsonRpcMessage,
@@ -197,7 +200,7 @@ import {
   serviceIdFor,
 } from "./key-finder.ts";
 import { Lark } from "./lark.ts";
-import { mailboxCheck, type ScriptRun } from "./mailbox-sources.ts";
+import { contributionStatus, mailboxCheck, type ScriptRun } from "./mailbox-sources.ts";
 import { mcpServerFor } from "./mcp-socket.ts";
 import { MijiaAccount, type MijiaRuntime } from "./mijia-account.ts";
 import { MijiaControl } from "./mijia-control.ts";
@@ -989,6 +992,24 @@ export class Host implements HostApi {
     return mailboxView(this.herd?.mailbox, this.mailboxDigestHour());
   }
 
+  goals(): Goal[] {
+    return this.herd?.goals.list() ?? [];
+  }
+  async suggestGoal(request: string, links: GoalDraft["links"]): Promise<GoalDraft> {
+    if (!this.herd) throw new Error(this.channelError ?? "The Herd is not running");
+    return this.herd.goals.suggest(request, links);
+  }
+
+  async proposeGoal(draft: GoalDraft): Promise<void> {
+    if (!this.herd) throw new Error(this.channelError ?? "The Herd is not running");
+    await this.herd.goals.propose(draft);
+  }
+
+  async changeGoal(id: string, revision: number, action: GoalChange): Promise<void> {
+    if (!this.herd) throw new Error(this.channelError ?? "The Herd is not running");
+    await this.herd.goals.change(id, revision, action);
+  }
+
   async mailboxAdd(draft: MailboxDraft): Promise<MailboxView> {
     const act = actFrom(draft.kind, draft.act, undefined);
     this.needMailbox().add({
@@ -1363,6 +1384,26 @@ export class Host implements HostApi {
         ...(this.opts.mailboxTickMs === undefined ? {} : { tickMs: this.opts.mailboxTickMs }),
       },
       mailboxChanged: () => this.emit({ topic: "mailbox", data: this.mailbox() }),
+      goalsChanged: () => this.emit({ topic: "goals", data: this.goals() }),
+      appendGoalReport: (id, key, content) => this.docList.appendGoalReport(id, key, content),
+      contributionStatus: (urls, account) =>
+        contributionStatus(this.opts.gh ?? runGh(withSystemProxy()), urls, account),
+      goalDocument: (id, marker) => {
+        if (!this.docList.tree().docs.some((doc) => doc.id === id)) return;
+        const doc = this.docList.doc(id);
+        return {
+          title: doc.title,
+          // The delayed Git commit changes the version count after a card is sent.
+          // Bind the answer to what the owner actually reads.
+          revision: createHash("sha256")
+            .update(JSON.stringify([doc.title, doc.summary, doc.body]))
+            .digest("hex"),
+          problems: doc.problems.length,
+          ...(marker
+            ? { includesReport: doc.body.includes(`<!-- goal-period ${marker} -->`) }
+            : {}),
+        };
+      },
       ...(herder === undefined ? {} : { herder }),
       ...(this.opts.mcpSocket === undefined
         ? {}
@@ -1437,6 +1478,9 @@ export class Host implements HostApi {
       }
       this.herd = herd;
       this.petChannel = channel;
+      this.petFeed.restoreGoalReviews(herd.store.ownerCards(PET_CARDS_MAX), (id, ref) =>
+        herd.goals.canRestore(id, ref),
+      );
       this.writeWaitingProfile();
       this.startMemoryWorker(herd);
       this.startDevices(herd);

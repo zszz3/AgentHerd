@@ -344,7 +344,43 @@ CREATE INDEX IF NOT EXISTS mailbox_reminder_status ON mailbox_deliveries(source_
 export const OPEN_ITEMS_INDEX_SQL = `CREATE INDEX IF NOT EXISTS items_open_created
   ON items(created_at) WHERE state = 'open';`;
 
-export const LATEST_SCHEMA_VERSION = 28;
+/** Schema 29. Existing subscriptions stay independent of goals. */
+export const GOAL_TABLES_SQL = `
+CREATE TABLE IF NOT EXISTS goals(
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  terms_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS goal_checks(
+  goal_id TEXT NOT NULL,
+  id INTEGER NOT NULL,
+  planned_at TEXT NOT NULL,
+  due_at TEXT NOT NULL,
+  evidence_json TEXT,
+  PRIMARY KEY(goal_id, id)
+);
+CREATE INDEX IF NOT EXISTS goal_due ON goal_checks(due_at) WHERE evidence_json IS NULL;
+CREATE TABLE IF NOT EXISTS goal_links(
+  goal_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  subject_id TEXT NOT NULL,
+  PRIMARY KEY(goal_id, kind, subject_id)
+);
+CREATE INDEX IF NOT EXISTS goals_by_subject ON goal_links(kind, subject_id);
+CREATE TABLE IF NOT EXISTS goal_notices(
+  id TEXT PRIMARY KEY,
+  goal_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  channel TEXT NOT NULL,
+  status TEXT NOT NULL,
+  facts_json TEXT NOT NULL,
+  ref_json TEXT,
+  UNIQUE(goal_id, revision)
+);`;
+
+export const LATEST_SCHEMA_VERSION = 29;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -399,6 +435,7 @@ ${OWNER_CARDS_TABLE_SQL}
 ${HERDER_TABLES_SQL}
 ${MAILBOX_TABLES_SQL}
 ${MAILBOX_PROGRESS_SQL}
+${GOAL_TABLES_SQL}
 ${MAILBOX_V19_SQL}
 ${ACTIONS_TABLE_SQL}
 ${CHANGE_LOG_TABLES_SQL}

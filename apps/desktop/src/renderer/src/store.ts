@@ -8,6 +8,7 @@ import type {
   DevicesView,
   DocsTree,
   FeedView,
+  Goal,
   HostApi,
   HostEvent,
   HostStatus,
@@ -44,6 +45,7 @@ export type Mode = HostStatus["mode"];
 export type Page =
   | "pasture"
   | "tasks"
+  | "goals"
   | "herders"
   | "memory"
   | "mailbox"
@@ -64,6 +66,7 @@ interface AppState {
   loaded: boolean;
   status: HostStatus | undefined;
   tasks: TasksView | undefined;
+  goals: Goal[];
   /** Latest pet view (open approval cards & pending actions), synced by "pet" events. */
   pet: PetView | undefined;
   models: ModelsView | undefined;
@@ -114,6 +117,7 @@ interface AppState {
 const PAGES: readonly Page[] = [
   "pasture",
   "tasks",
+  "goals",
   "herders",
   "memory",
   "mailbox",
@@ -148,6 +152,7 @@ export const useApp = create<AppState>()((set, get) => ({
   loaded: false,
   status: undefined,
   tasks: undefined,
+  goals: [],
   pet: undefined,
   models: undefined,
   agents: [],
@@ -275,6 +280,9 @@ function applyEvent(event: HostEvent): void {
     case "mailbox":
       useApp.setState({ mailbox: event.data });
       break;
+    case "goals":
+      useApp.setState({ goals: event.data });
+      break;
     case "docs":
       useApp.setState({ docs: event.data });
       break;
@@ -303,13 +311,14 @@ async function refreshStatus(): Promise<void> {
 export async function loadAll(quiet = false): Promise<boolean> {
   try {
     const h = host();
-    const [status, tasks, models, providers, setup, agents] = await Promise.all([
+    const [status, tasks, models, providers, setup, agents, goals] = await Promise.all([
       h.status(),
       h.tasks(),
       h.models(),
       h.providers(),
       h.setupState(),
       h.agents(),
+      h.goals(),
     ]);
     const first = !useApp.getState().loaded;
     useApp.setState({
@@ -319,6 +328,7 @@ export async function loadAll(quiet = false): Promise<boolean> {
       providers,
       setup,
       agents,
+      goals,
       connected: true,
       loaded: true,
     });

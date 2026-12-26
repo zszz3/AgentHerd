@@ -194,6 +194,8 @@ export interface HerderHost {
   /** The profile id that owns the task, including saved tasks. */
   taskProfileId?(taskId: string): string | undefined;
   openTasks(): Task[];
+  /** Owner-facing requests only. Activation and verification stay in core. */
+  goals?: Pick<import("./goal-tracker.ts").GoalTracker, "list" | "propose" | "change">;
   /** A task's conversation with its agent, oldest first: for reading its replies whole (ADR 0062). */
   transcript?(taskId: string): readonly TranscriptEntry[];
   relayTaskId(): string | undefined;
@@ -463,6 +465,12 @@ export function isHerderAlert(view: View): boolean {
 
 /** Calls return at once; the Herder works through them one at a time. */
 export interface HerderPort {
+  planGoal?(
+    input: import("./goal-plan.ts").GoalPlanRequest,
+  ): Promise<import("./goal-plan.ts").GoalSuggestion>;
+  reviewGoal?(
+    input: import("./goal-plan.ts").GoalReview,
+  ): Promise<{ decision: import("./goal-plan.ts").GoalDecision; tokens: number }>;
   /** `text` may be empty when the owner sent only images. */
   ownerMessage(
     text: string,

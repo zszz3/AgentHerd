@@ -17,6 +17,7 @@ import {
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import { GitHubWatch } from "./github-watch.ts";
+import { GoalTracker } from "./goal-tracker.ts";
 import {
   allTasks,
   type Following,
@@ -91,6 +92,7 @@ export class Herd {
   readonly store: Store;
   readonly registry: Registry;
   readonly board: Board;
+  readonly goals: GoalTracker;
   private readonly ctx: HerdContext;
   private readonly relays: Relay;
   private readonly runner: TaskRunner;
@@ -150,6 +152,7 @@ export class Herd {
         for (const f of this.ctx.following.values()) saveTask(this.ctx, f);
         // Set further down; a task that now waits on the owner starts the look (ADR 0081).
         this.waits?.nudge();
+        this.goals?.wake("task");
         this.sharedTasks.changed();
       },
       ...(opts.boardDebounceMs === undefined ? {} : { debounceMs: opts.boardDebounceMs }),
@@ -204,12 +207,28 @@ export class Herd {
       mode: () => this.mode,
       github: () => this.github,
       mailbox: () => this.mailbox,
+      goals: () => this.goals,
       waits: () => this.waits,
     };
     this.sharedTasks = new SharedTasks(this.ctx);
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
+    this.goals = new GoalTracker(this.ctx, async (work) => {
+      const { turn } = await this.runner.startTask(
+        work.agent,
+        work.cwd,
+        work.title,
+        work.prompt,
+        undefined,
+        [],
+        [],
+        "herder",
+        false,
+        work,
+      );
+      void turn.catch(() => {});
+    });
     this.registry.onChange((row) => {
       watchdog.waiting(row.id, row.state === "waiting-approval");
       const f = this.ctx.following.get(row.id);
@@ -241,7 +260,10 @@ export class Herd {
             ...(opts.mailbox.digestHour === undefined
               ? {}
               : { digestHour: opts.mailbox.digestHour }),
-            ...(opts.mailboxChanged === undefined ? {} : { changed: opts.mailboxChanged }),
+            changed: () => {
+              opts.mailboxChanged?.();
+              this.goals.wake("source");
+            },
           });
     this.waits = new WaitWatch(
       this.ctx,
@@ -317,6 +339,7 @@ export class Herd {
       tasks: () => this.tasks(),
       taskProfileId: (taskId) => this.ctx.following.get(taskId)?.profile.id,
       openTasks: () => this.openTasks(),
+      ...(this.opts.closeStaleTasks !== false && { goals: this.goals }),
       transcript: (taskId) => this.store.transcript(taskId),
       relayTaskId: () => this.relay()?.taskId,
       decisions: (limit) => this.store.recentDecisions(limit),
@@ -510,6 +533,7 @@ export class Herd {
     this.ctx.outbox.start();
     this.github?.start();
     this.mailbox?.start();
+    if (this.opts.closeStaleTasks !== false) this.goals.start();
     // A one-off run beside a host leaves that host's tasks alone.
     if (this.opts.closeStaleTasks !== false) this.waits.start();
     await this.endOldRelay(relay?.taskId);
@@ -818,6 +842,7 @@ export class Herd {
     this.runner.stopDispatch();
     // Release any mailbox permission wait before joining the Herder's current turn.
     this.mailbox?.stop();
+    this.goals.stop();
     await this.herder?.stop();
     this.board.stop();
     this.ctx.watchdog.stop();

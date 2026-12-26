@@ -156,6 +156,16 @@ export interface HerdOptions {
   mailbox?: { check: MailboxCheck; tickMs?: number; digestHour?: number | (() => number) };
   /** Called when mailbox sources or letters changed, for the app. */
   mailboxChanged?: () => void;
+  goalsChanged?: () => void;
+  goalDocument?: (
+    id: string,
+    marker?: string,
+  ) => { title: string; revision: string; problems: number; includesReport?: boolean } | undefined;
+  appendGoalReport?: (id: string, key: string, content: string) => void;
+  contributionStatus?: (
+    links: string[],
+    account?: string,
+  ) => Promise<{ login: string; open: string[] }>;
   /** A watched source failing this long is told to the owner (default 30, ADR 0050). */
   sourceDownMinutes?: number;
   /**
@@ -360,6 +370,7 @@ export interface HerdContext {
   github(): GitHubWatch | undefined;
   /** The owner's mailbox, when the host can look at sources (ADR 0099, 0100). */
   mailbox(): Mailbox | undefined;
+  goals(): import("./goal-tracker.ts").GoalTracker;
   /** Tasks that wait on the owner for long (ADR 0081). */
   waits(): WaitWatch;
   /** The current Herder, if any. It can change at runtime. */

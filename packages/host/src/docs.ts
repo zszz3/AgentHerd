@@ -10,9 +10,11 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   type FSWatcher,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -365,6 +367,30 @@ export class Docs {
       problems: docProblems(text, base),
       versions: this.versionsOf(id),
     };
+  }
+
+  /** One append per confirmed goal and period. A crash after save must not duplicate it. */
+  appendGoalReport(id: string, key: string, content: string): void {
+    const file = this.file(id);
+    if (
+      !realpathSync(file).startsWith(realpathSync(this.root) + sep) ||
+      lstatSync(file).isSymbolicLink() ||
+      statSync(file).nlink !== 1
+    )
+      throw new Error("Cannot append to a linked document");
+    const marker = `<!-- goal-period ${key} -->`;
+    const original = readFileSync(file, "utf8");
+    if (original.includes(marker)) return;
+    if (original.length + content.length + marker.length + 512 > DOC_TEXT_MAX)
+      throw new Error("Report too large for this document");
+    const doc = this.doc(id);
+    const saved = this.save(id, {
+      title: doc.title,
+      summary: doc.summary ?? "",
+      since: doc.updated,
+      body: `${doc.body.trimEnd()}\n\n${marker}\n${content}`,
+    });
+    if (!saved.body.includes(marker)) throw new Error("Missing report after save");
   }
 
   /**

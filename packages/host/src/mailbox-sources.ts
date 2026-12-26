@@ -444,6 +444,17 @@ interface Answered {
 }
 
 /** Whether an item is open with no comment or submitted review by the owner, read from GitHub now. */
+export async function contributionStatus(gh: GhRun, links: string[], account?: string) {
+  const login = await githubLogin(gh);
+  if (account && login !== account) throw new Error("GitHub account changed");
+  const open: string[] = [];
+  for (const link of links) {
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/([1-9]\d*)$/.test(link))
+      throw new Error("Invalid GitHub link");
+    if (await stillWaits(gh, link, login)) open.push(link);
+  }
+  return { login, open };
+}
 async function stillWaits(gh: GhRun, url: string, login: string): Promise<boolean> {
   let before: string | undefined;
   for (;;) {

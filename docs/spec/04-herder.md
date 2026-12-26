@@ -642,6 +642,67 @@ the same 信箱 ([ADR 0099](../adr/0099-a-mailbox-for-the-herder.md),
   uncertain replies can be resent manually with a duplicate warning. Resending a message
   cannot start a second task. Never treat acceptance as proof the owner read it.
 
+### Goals
+
+The owner can ask the Herder to follow an outcome, or start in the desktop Goals page.
+The owner can enter one sentence. The Herder derives the title, proof, schedule and plan.
+When the sentence names a GitHub repository without an existing matching source, the draft
+shows that a GitHub mailbox will be created and linked after owner confirmation. The source
+is never created while the draft is only being planned. Text written right after a repository link
+is not part of its name. A request that only follows a repository gets no agent step, also when it
+describes contributions as submitted or fixed. Steps that waited for such an agent step wait for
+the contributions. A request to fix or build something keeps its agent steps.
+A delivery ends on verification. Ongoing and
+recurring goals schedule the next check at a local calendar-day interval until stopped
+or the last agreed check is verified. For a recurring goal the last scheduled edition
+still runs its approved steps, even when the clock wakes after its scheduled time.
+No new edition follows final verification. Date each report by its planned day on the
+responsible device. While an agent awaits an owner decision, the goal points to that
+task and leaves the permission request in the normal approval pipeline. If a previously
+healthy source is overdue after a restart, wait for the mailbox's scheduled check
+before reporting a coverage gap. A known failure still needs attention.
+
+Only fresh owner turns can propose changes through `goal_propose` and `goal_change`.
+Use `goal_list` to answer the owner from the current record. A successful proposal
+means a confirmation card was sent. The owner must confirm within two minutes. Pause,
+resume, cancellation and an immediate check also require a current owner confirmation.
+The owner can edit or reopen a plan with a new confirmation. All owner decisions go
+through an eligible entry. The desktop can request a draft from the configured Herder.
+The owner sees the steps, their dependencies, named tasks, sources, documents and
+agent instructions before any scheduled work begins.
+
+Check only ready steps. A new artifact invalidates the confirmations that depended
+on its predecessor. Track merged PRs by merge commit and a successful workflow with
+unexpired artifacts on that commit. A task report verifies the task result only.
+A source gap remains explicit even if the owner accepts it for this period.
+For repository follow-up recheck the contribution against the signed-in owner.
+A verified report append has a stable key and a document revision.
+
+Use a separate, serialized model call without tools to select a ready authorized
+task, wait, ask the owner or propose a repair. Include the planned and current
+device time, period, limits, running tasks and today's reservations. Code enforces
+the limits before dispatch. Changing a task instruction requires
+a separate confirmation. Use the task runner with no pre-authorized outbound steps.
+A project can come from a selected task. Otherwise use a new scratch folder.
+An agent requiring a live owner request cannot run unattended.
+Never infer approval from a source, an agent report or a model response.
+
+The per-goal defaults are three proactive reviews and three new tasks per local day,
+one running task and a stop after two consecutive failures. The device-wide proactive
+review ceiling is ten per local day. Record reservations before launching work.
+The owner may lower the daily limits or set concurrency up to three. With a hard
+token ceiling, stop before paid work if the combined review and agent cost cannot
+be bounded. A user-requested planning call is separate from proactive reviews.
+Carry over deferred work, preserve daily counts across restarts and alert the
+owner before a missed deadline.
+
+At the due time, read the latest task reports and source observations. Send one
+owner check with the requirement and facts. Only the owner can verify it or defer it
+until tomorrow. A changed result requires a fresh review. Pause and cancellation
+invalidate earlier cards and leave linked tasks and sources alone. Missed checks
+coalesce on restart. Channel acceptance never counts as verification.
+See [ADR 0135](../adr/0135-goals-keep-owner-verification-separate-from-delivery.md).
+
 ### Source health
 
 A source that stops answering is told once ([ADR 0050](../adr/0050-tell-the-owner-when-a-source-stops.md)).

@@ -5,6 +5,9 @@
 
 import type {
   CustomApi,
+  Goal,
+  GoalChange,
+  GoalDraft,
   HerderContextItem,
   HerderContextParts,
   HerderFoldBy,
@@ -36,6 +39,9 @@ import type {
 } from "@agentherd/protocol";
 
 export type {
+  Goal,
+  GoalChange,
+  GoalDraft,
   HerderContextItem,
   HerderContextPart,
   HerderContextParts,
@@ -1443,6 +1449,10 @@ export interface HostApi {
   mijiaDevices(): Promise<MijiaDevice[]>;
   /** 信箱 (ADR 0099): the sources and the newest letters with what the Herder made of them. */
   mailbox(): MailboxView;
+  goals(): Goal[];
+  suggestGoal(request: string, links: GoalDraft["links"]): Promise<GoalDraft>;
+  proposeGoal(draft: GoalDraft): Promise<void>;
+  changeGoal(id: string, revision: number, action: GoalChange): Promise<void>;
   mailboxAdd(draft: MailboxDraft): Promise<MailboxView>;
   mailboxSet(id: string, patch: MailboxSourcePatch): Promise<MailboxView>;
   mailboxRemove(id: string): Promise<MailboxView>;
@@ -1625,6 +1635,10 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "disconnectMijia",
   "mijiaDevices",
   "mailbox",
+  "goals",
+  "suggestGoal",
+  "proposeGoal",
+  "changeGoal",
   "mailboxAdd",
   "mailboxSet",
   "mailboxRemove",
@@ -1668,6 +1682,7 @@ export type HostEvent =
   | { topic: "pet"; data: PetView }
   | { topic: "plugins"; data: PluginView[] }
   | { topic: "mailbox"; data: MailboxView }
+  | { topic: "goals"; data: Goal[] }
   | { topic: "docs"; data: DocsTree }
   | { topic: "devices"; data: DevicesView };
 

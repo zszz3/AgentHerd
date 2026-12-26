@@ -12,6 +12,7 @@ import {
   Plug,
   Settings,
   SquareTerminal,
+  Target,
   Tent,
   WifiOff,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { Dot, Toasts } from "./components/ui";
 import { FirstRun } from "./firstrun/FirstRun";
 import { AgentsPage } from "./pages/AgentsPage";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
+import { GoalsPage, needsGoalDecision } from "./pages/GoalsPage";
 import { HerdersPage } from "./pages/HerdersPage";
 import { MailboxPage } from "./pages/MailboxPage";
 import { MemoryPage } from "./pages/MemoryPage";
@@ -38,6 +40,7 @@ const DocsPage = lazy(() => import("./pages/DocsPage").then((m) => ({ default: m
 const NAV: { page: Page; label: string; icon: LucideIcon }[] = [
   { page: "pasture", label: "营地", icon: Tent },
   { page: "tasks", label: "任务", icon: ListTodo },
+  { page: "goals", label: "目标", icon: Target },
   { page: "herders", label: "主管", icon: Bot },
   { page: "memory", label: "记忆", icon: Brain },
   { page: "mailbox", label: "信箱", icon: Inbox },
@@ -51,6 +54,7 @@ const NAV: { page: Page; label: string; icon: LucideIcon }[] = [
 const HEADERS: Record<Page, { title: string; hint: string }> = {
   pasture: { title: "营地", hint: "主管和 Agent 都在这里，点一只就能说话" },
   tasks: { title: "任务", hint: "Agent 在做什么，哪些在等你" },
+  goals: { title: "目标", hint: "持续跟进一件事，记录每次核对的结果" },
   herders: {
     title: "主管",
     hint: "主管每一轮因为什么开始、做了哪些事、回了你什么；它不会替你批准任何请求",
@@ -81,6 +85,7 @@ function Sidebar() {
   const page = useApp((s) => s.page);
   const setPage = useApp((s) => s.setPage);
   const waiting = useApp((s) => s.tasks?.items.length ?? 0);
+  const goalCount = useApp((s) => s.goals.filter(needsGoalDecision).length);
   const herderOff = useApp((s) => s.status?.herder.on === false);
   return (
     <aside className="app-drag relative z-10 flex w-(--ah-sidebar-width) shrink-0 flex-col">
@@ -112,9 +117,9 @@ function Sidebar() {
                   strokeWidth={1.75}
                   className={active ? "text-accent-text" : "text-ink-muted"}
                 />
-                {p === "tasks" && waiting > 0 && (
+                {((p === "tasks" && waiting > 0) || (p === "goals" && goalCount > 0)) && (
                   <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 font-semibold text-[10px] text-white leading-none">
-                    {waiting}
+                    {p === "tasks" ? waiting : goalCount}
                   </span>
                 )}
                 {p === "herders" && herderOff && (
@@ -169,6 +174,8 @@ function PageBody({ page }: { page: Page }) {
       return <PasturePage />;
     case "tasks":
       return <TasksPage />;
+    case "goals":
+      return <GoalsPage />;
     case "herders":
       return <HerdersPage />;
     case "memory":

@@ -32,6 +32,16 @@ export {
   turnPermits,
 } from "./github-watch.ts";
 export type {
+  GoalDecision,
+  GoalLimits,
+  GoalPlan,
+  GoalPlanRequest,
+  GoalReview,
+  GoalStep,
+  GoalSuggestion,
+} from "./goal-plan.ts";
+export type { Goal, GoalChange, GoalDraft, GoalLink, GoalStatus } from "./goal-store.ts";
+export type {
   AgentModels,
   HerdOptions,
   ModelLaunch,
