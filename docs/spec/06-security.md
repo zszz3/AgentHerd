@@ -49,6 +49,9 @@ discarded. Already running commands can still have effects. See
   built-in guard list (ADR 0029), so the home's file permissions are what keep other accounts
   out. A home moved with `AGENTHERD_HOME` needs the same permissions (02-architecture §5). 更改 on the
   settings page sets them on the new folder and refuses a disk that cannot keep them (ADR 0134).
+- Another device hears about the tasks on this computer only while the owner's switch for it is on.
+  The switch is off by default and only the local API changes it; no message can. What is sent is
+  redacted first (02 §8).
 - This device's keys and the herd key are in `secrets.json` under `devices` (ADR 0132). The sync
   server's password is typed to make the herd, for each new device and for each removal; no computer
   keeps it and the server keeps only a salted hash. Five wrong tries make it wait, up to an hour. A pairing link holds a secret

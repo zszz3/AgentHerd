@@ -291,6 +291,16 @@ export {
 export { CONTEXT_LABEL, HERDER_LABEL, OWNER_LABEL } from "./result-check.ts";
 export type { Schedule, ScheduleWhen } from "./schedules.ts";
 export { checkWhen, describeWhen, EVERY_HOURS_MAX, EVERY_HOURS_MIN, nextRun } from "./schedules.ts";
+export type { DeviceRights } from "./shared-task-store.ts";
+export {
+  type SendToDevice,
+  type SharedList,
+  type SharedProjects,
+  type SharedTask,
+  type SharedTasks,
+  type SharedWait,
+  TASKS_ABILITY,
+} from "./shared-tasks.ts";
 export type { SocialKind, SocialNotice, SocialPlatform, SocialSource } from "./social-watch.ts";
 export {
   DEFAULT_SOCIAL_WATCH,

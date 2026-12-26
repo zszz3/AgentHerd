@@ -1518,13 +1518,22 @@ export class Host implements HostApi {
     const devices = new Devices({
       storage: herd.store.devices,
       secrets: this.opts.secrets,
-      about: () => ({ name: this.deviceName(), system: systemName(), version: HOST_VERSION }),
+      // It does not say `tasks/1` yet: it tells about tasks but takes no commands (issue #320).
+      about: () => ({
+        name: this.deviceName(),
+        system: systemName(),
+        version: HOST_VERSION,
+        type: "computer",
+      }),
+      message: (m) => herd.sharedTasks.message(m),
+      abilities: (device, said) => herd.sharedTasks.abilities(device, said),
       proxy: () => proxyRoutes({ ...process.env, ...this.opts.env }),
       changed: () => this.devicesChanged(),
       audit: (kind, data) => herd.store.audit(kind, data),
       ...(this.opts.devicesRetryMs === undefined ? {} : { retryMs: this.opts.devicesRetryMs }),
     });
     this.deviceLink = devices;
+    herd.sharedTasks.start((...args) => devices.send(...args));
     void devices.start().catch((error: Error) => {
       this.log(`[devices] could not start: ${error.message}`);
     });
@@ -1544,7 +1553,16 @@ export class Host implements HostApi {
   devices(): DevicesView {
     if (this.deviceLink === undefined)
       return { ready: false, state: "off", self: { name: this.deviceName() }, devices: [] };
-    return { ready: true, ...this.deviceLink.view() };
+    const view = this.deviceLink.view();
+    const shared = this.herd?.store.sharedTasks;
+    return {
+      ready: true,
+      ...view,
+      devices: view.devices.map((d) => {
+        const { type, tasks } = shared?.rights(d.id) ?? { tasks: false };
+        return { ...d, ...(type === undefined ? {} : { type }), tasks };
+      }),
+    };
   }
 
   private async withDevices(run: (devices: Devices) => Promise<void>): Promise<DevicesView> {
@@ -1561,8 +1579,20 @@ export class Host implements HostApi {
     return this.withDevices((d) => d.startPairing(password));
   }
 
-  confirmPairing(same: boolean): Promise<DevicesView> {
-    return this.withDevices((d) => d.confirmPairing(same === true));
+  confirmPairing(same: boolean, tasks = false): Promise<DevicesView> {
+    const { herd } = this;
+    return this.withDevices((d) =>
+      d.confirmPairing(same === true, (device) => {
+        if (tasks === true) herd?.sharedTasks.allow(device, true);
+      }),
+    );
+  }
+
+  allowDeviceTasks(id: string, on: boolean): DevicesView {
+    if (this.herd === undefined) throw new Error("AgentHerd is not running yet");
+    this.herd.sharedTasks.allow(id, on === true);
+    this.devicesChanged();
+    return this.devices();
   }
 
   cancelPairing(): Promise<DevicesView> {

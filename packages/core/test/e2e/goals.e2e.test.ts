@@ -291,21 +291,31 @@ it.each([
   );
 });
 
-it("adds the project tables to a goals preview database at 27 and keeps its goals", async () => {
-  const dir = home();
-  const first = await setup(dir);
-  const goal = await first.create();
-  await first.herd.stop();
-  running.delete(first.herd);
-  const raw = new DatabaseSync(join(dir, "herd.db"));
-  raw.exec(
-    "DROP TABLE projects; DROP TABLE project_folders; UPDATE schema_version SET version = 27",
-  );
-  raw.close();
-  const second = await setup(dir, first.clock);
-  expect(second.herd.goals.list().map((g) => g.id)).toEqual([goal.id]);
-  expect(second.herd.store.projects.folders()).toEqual([]);
-});
+it.each([
+  [27, ["projects", "project_folders", "device_rights", "task_links"]],
+  [28, ["device_rights", "task_links"]],
+])(
+  "adds the tables a goals preview database at %i lacks and keeps its goals",
+  async (version, lacks) => {
+    const dir = home();
+    const first = await setup(dir);
+    const goal = await first.create();
+    await first.herd.stop();
+    running.delete(first.herd);
+    const raw = new DatabaseSync(join(dir, "herd.db"));
+    for (const table of lacks) raw.exec(`DROP TABLE ${table}`);
+    raw.exec(`UPDATE schema_version SET version = ${version}`);
+    raw.close();
+    const second = await setup(dir, first.clock);
+    expect(second.herd.goals.list().map((g) => g.id)).toEqual([goal.id]);
+    await second.herd.stop();
+    running.delete(second.herd);
+    const after = new DatabaseSync(join(dir, "herd.db"));
+    const tables = after.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    after.close();
+    expect(tables.map((t) => t.name)).toEqual(expect.arrayContaining(lacks));
+  },
+);
 
 it("keeps weekly checks on the original weekday after a deferral", async () => {
   const { herd, create, channel, card, advance } = await setup();

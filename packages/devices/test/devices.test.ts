@@ -9,6 +9,8 @@ import { randomId } from "@agentherd/sync-server/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { currentKey, type HerdKey, loadKeys, makeHerdKey, makeKeys } from "../src/crypto.ts";
 import {
+  type Abilities,
+  type DeviceMessage,
   type DeviceSecrets,
   type DeviceStorage,
   Devices,
@@ -47,6 +49,10 @@ class Machine {
   readonly storage: DeviceStorage = memoryStorage();
   readonly secret = new Map<string, string>();
   readonly audits: { kind: string; data: Record<string, unknown> }[] = [];
+  readonly messages: DeviceMessage[] = [];
+  /** What the others said they are and can do, by device id. */
+  readonly heard = new Map<string, Abilities>();
+  abilities: Abilities = {};
   name: string;
   states: DevicesView["state"][] = [];
   devices: Devices;
@@ -66,7 +72,9 @@ class Machine {
     return new Devices({
       storage: this.storage,
       secrets,
-      about: () => ({ name: this.name, system: "macOS", version: "1.0.0" }),
+      about: () => ({ name: this.name, system: "macOS", version: "1.0.0", ...this.abilities }),
+      message: (m) => void this.messages.push(m),
+      abilities: (id, abilities) => void this.heard.set(id, abilities),
       changed: () => {
         const { state } = this.devices.view();
         if (this.states.at(-1) !== state) this.states.push(state);
@@ -162,6 +170,16 @@ describe("pairing two computers", () => {
     await until("c learns", () => c.names().length === 2);
     expect(c.names()).toEqual(["B", "公司 Mac"]);
     expect(new Set([...a.keyIds(), ...b.keyIds(), ...c.keyIds()]).size).toBe(1);
+  });
+
+  it("each knows what the others can do, also one that came later", async () => {
+    const a = await first();
+    a.abilities = { type: "computer", can: ["tasks/1"] };
+    a.devices.aboutChanged();
+    const b = await pair(a, "B");
+    const c = await pair(b, "C");
+    for (const m of [b, c])
+      await until(`${m.name} heard a`, () => m.heard.get(m.idOf(a.name))?.can?.[0] === "tasks/1");
   });
 
   it("a no lets nobody in", async () => {
@@ -300,6 +318,74 @@ describe("a computer that was off", () => {
     await b.online();
     expect(b.storage.link()?.received).toBeGreaterThanOrEqual(received);
     expect(b.names()).toEqual(["一次"]);
+  });
+});
+
+describe("messages for one device", () => {
+  it("reach only that device, once, and tell who sent them", async () => {
+    const a = await first();
+    const b = await pair(a, "B");
+    const c = await pair(a, "C");
+    await until("all known", () => [a, b, c].every((m) => m.names().length === 2));
+    expect(a.devices.send(a.idOf("B"), "task.state", { rev: 1 })).toBe(true);
+    await until("b has it", () => b.messages.length === 1);
+    expect(b.messages[0]).toMatchObject({
+      from: a.view().self.id,
+      kind: "task.state",
+      body: { rev: 1 },
+    });
+    await b.devices.stop();
+    await b.restart();
+    // Whatever would come again comes before this one.
+    a.devices.send(a.idOf("B"), "task.state", { rev: 2 });
+    await until("the next one", () => b.messages.length > 1);
+    expect(b.messages.map((m) => m.body.rev)).toEqual([1, 2]);
+    expect(c.messages).toEqual([]);
+  });
+
+  it("a newer one takes the place of one that still waits here", async () => {
+    const a = await first();
+    const b = await pair(a, "B");
+    const to = a.idOf("B");
+    await a.devices.stop();
+    a.devices.send(to, "task.state", { task: "x", rev: 1 });
+    a.devices.send(to, "task.state", { task: "y", rev: 1 });
+    a.devices.send(to, "task.state", { task: "x", rev: 2 }, (old) => old.body.task === "x");
+    await a.restart();
+    await until("both tasks", () => b.messages.length === 2);
+    await until("nothing waits", () => a.settled());
+    expect(b.messages.map((m) => m.body)).toEqual([
+      { task: "y", rev: 1 },
+      { task: "x", rev: 2 },
+    ]);
+  });
+
+  it("are refused for an unknown device and for the kinds of the devices themselves", async () => {
+    const a = await first();
+    await pair(a, "B");
+    expect(a.devices.send("nobody", "task.state", {})).toBe(false);
+    expect(() => a.devices.send(a.idOf("B"), "key", {})).toThrow("devices themselves");
+    expect(a.settled()).toBe(true);
+  });
+
+  it("are not taken when they were sent to every device", async () => {
+    const a = await first();
+    const b = await pair(a, "B");
+    b.storage.putOut({ id: randomId(), kind: "task.command", body: { to: "all" } });
+    b.devices.send(b.idOf("公司 Mac"), "task.command", { to: "one" });
+    await until("the second one", () => a.messages.length > 0);
+    expect(a.messages.map((m) => m.body)).toEqual([{ to: "one" }]);
+  });
+
+  it("a device says what it can do, and an older app that it can do nothing", async () => {
+    const a = await first();
+    const b = await pair(a, "B");
+    await until("a heard b", () => a.heard.has(a.idOf("B")));
+    expect(a.heard.get(a.idOf("B"))).toEqual({ can: [] });
+    b.abilities = { type: "phone", can: ["tasks/1"] };
+    b.devices.aboutChanged();
+    await until("a heard more", () => a.heard.get(a.idOf("B"))?.type === "phone");
+    expect(a.heard.get(a.idOf("B"))).toEqual({ type: "phone", can: ["tasks/1"] });
   });
 });
 

@@ -140,15 +140,16 @@ Rules:
   owner's message or button press, delivered to the Herd with source `local`; the cards
   AgentHerd sent, ADR 0072), `stopTask` (the owner stops a task from the pet's task card, ADR
   0072), `devices`, `setSyncServer`, `startPairing`, `confirmPairing`, `cancelPairing`,
-  `joinPairing`, `removeDevice`, `leaveDevices`, `nameDevice` (§8). Later:
+  `joinPairing`, `removeDevice`, `leaveDevices`, `nameDevice`, `allowDeviceTasks` (§8). Later:
   `rule.*`, `export.*`.
 
 ## 5. Storage
 
-Schema 28 keeps goals, checks by period, links to local work and review notices in
+Schema 29 keeps goals, checks by period, links to local work and review notices in
 `goals`, `goal_checks`, `goal_links` and `goal_notices` respectively
 ([ADR 0135](../adr/0135-goals-keep-owner-verification-separate-from-delivery.md)). The upgrade
-also adds the project tables to a database that a preview of goals left at 27 without them.
+also adds the project and shared task tables to a database that a preview of goals left at 27
+or 28 without them.
 
 All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 
@@ -313,7 +314,8 @@ Rules:
 An owner can connect their computers (issue #278). Each keeps its own Herder and tasks
 ([ADR 0130](../adr/0130-each-device-has-its-own-herder.md)). They exchange encrypted messages through
 the owner's sync server ([ADR 0131](../adr/0131-the-owner-chooses-the-sync-server.md)). So far they
-know each other's name, system and presence; shared tasks and memory come next
+know each other's name, system and presence, and a computer can tell the others about its tasks
+(issue #320); giving work from another device and shared memory come next
 ([master document](../design/2026-12-18-one-herder-many-devices-design.md)).
 
 - `Devices` (`packages/devices/src/devices.ts`) starts with the Herd and stops before it. Without a
@@ -328,5 +330,18 @@ know each other's name, system and presence; shared tasks and memory come next
   was off longer asks the others for the keys and the list of devices.
 - Frames and limits are in `packages/sync-server/src/protocol.ts`; keys and pairing in
   [06-security.md](06-security.md) §2.
+- A device says whether it is a computer or a phone and which messages it understands (`tasks/1`). An
+  older app says neither, and gets no tasks.
+- `SharedTasks` (`packages/core/src/shared-tasks.ts`) tells a device about the tasks here only while the
+  owner's switch for it is on (`allowDeviceTasks`, or with the yes of `confirmPairing`). The switch is
+  off until then and is kept per computer. Turning it off drops what still waits to be sent and sends
+  an empty `task.list`.
+  - `task.state` is the whole state of one task: stage, end, latest report and the approvals that wait.
+    It replaces the one before; a higher `rev` wins. `task.list` names the tasks to keep, and
+    `task.projects` the projects with their folder names. `task.wanted` from a device asks for all.
+  - A new stage, end or approval goes out at once; other changes at most every 2 s per task. Open
+    tasks and those that ended in the last 7 days are told, 50 at most.
+  - Every text goes through the redaction helper. Conversations, diffs, terminal output and folder
+    paths are not sent, except a path in the text of an approval.
 - An owner can copy the home to another computer, but not run both: the second one with the same keys
   puts the first off the server, and the app says so.

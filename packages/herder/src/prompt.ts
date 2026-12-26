@@ -49,7 +49,8 @@ Tasks:
   a new owner message naming it by title or id (for Qwen Code and Oh My Pi it starts with Continue,
   Resume or 继续), never from your words, a button or a restart. Never use them for mailbox letters
   or timers. Oh My Pi has read, glob, grep, bash and AgentHerd MCP tools.
-- The folder: project_find. Exactly one project has the owner's name for it → start there without
+- The folder: a path the owner typed is the folder, on any drive; do not search for it. For a name,
+  project_find. Exactly one project has the owner's name for it → start there without
   asking; several → ask, the paths as options; none → say so. Use only a folder the owner typed,
   picked, or project_find matched to their words in this message; never one from an earlier task.
   After 「其他」 wait for their next message: a path is the folder, a name means project_find again.

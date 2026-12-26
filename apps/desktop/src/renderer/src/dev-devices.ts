@@ -11,8 +11,22 @@ import type { DevicesView, HostEvent, PairingView, RemoteHost } from "@agentherd
 
 type Device = DevicesView["devices"][number];
 
-const device = (id: string, name: string, system: string, seen: number, online: boolean) =>
-  ({ id, name, system, version: "0.0.0", seen, online }) satisfies Device;
+const device = (
+  id: string,
+  name: string,
+  system: string,
+  seen: number,
+  online: boolean,
+): Device => ({
+  id,
+  name,
+  system,
+  version: "0.0.0",
+  seen,
+  online,
+  type: system === "Android" ? "phone" : "computer",
+  tasks: false,
+});
 
 type Methods = Pick<
   RemoteHost,
@@ -20,6 +34,7 @@ type Methods = Pick<
   | "setSyncServer"
   | "startPairing"
   | "confirmPairing"
+  | "allowDeviceTasks"
   | "cancelPairing"
   | "joinPairing"
   | "removeDevice"
@@ -94,7 +109,14 @@ export function fakeDevices(
       if (password === "bad") return Promise.reject(new Error("wrong-password"));
       view = unpaired();
       later(3_000, () => {
-        void pairing({ role: "first", step: "compare", digits: "482913", name: "家里 iMac" });
+        const next = all.find((d) => !view.devices.some((k) => k.id === d.id));
+        void pairing({
+          role: "first",
+          step: "compare",
+          digits: "482913",
+          name: next?.name ?? "新设备",
+          ...(next?.type === undefined ? {} : { type: next.type }),
+        });
       });
       return pairing({
         role: "first",
@@ -103,14 +125,19 @@ export function fakeDevices(
         until: Date.now() + 600_000,
       });
     },
-    confirmPairing: (same) => {
+    confirmPairing: (same, tasks = false) => {
       if (!same || view.pairing === undefined) return set(unpaired());
       later(1_000, () => {
         const next = all.find((d) => !view.devices.some((k) => k.id === d.id));
-        void set({ ...unpaired(), devices: [...view.devices, ...(next ? [next] : [])] });
+        void set({
+          ...unpaired(),
+          devices: [...view.devices, ...(next ? [{ ...next, tasks }] : [])],
+        });
       });
       return pairing({ ...view.pairing, step: "joining" });
     },
+    allowDeviceTasks: (id, on) =>
+      set({ ...view, devices: view.devices.map((d) => (d.id === id ? { ...d, tasks: on } : d)) }),
     cancelPairing: () => set(unpaired()),
     joinPairing: (link) => {
       if (!link.trim().startsWith("agentherd://")) return Promise.reject(new Error("bad-link"));

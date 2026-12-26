@@ -6,7 +6,7 @@ import type { DevicesView, PairingView, RemoteHost } from "@agentherd/host/api";
 import { Check, Copy, Link2, Loader2, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Modal } from "../components/Modal";
-import { Button, Field, Group, IconTile, inputClass, Row } from "../components/ui";
+import { Button, Field, Group, IconTile, inputClass, Row, Switch } from "../components/ui";
 import { deviceProblem, digitsText, linkText } from "./device-texts";
 import { changeDevices } from "./devices-call";
 
@@ -102,6 +102,9 @@ export function AddDevice({ view, onClose }: { view: DevicesView; onClose: () =>
   /** The device that was just added, or the one this computer joined. */
   const [done, setDone] = useState<string | undefined>();
   const confirmed = useRef(false);
+  /** Undefined until the owner touches the switch: on for a phone, off for anything else. */
+  const [tasks, setTasks] = useState<boolean | undefined>();
+  const shareTasks = tasks ?? pairing?.type === "phone";
 
   const change = async (run: (h: RemoteHost) => Promise<DevicesView>): Promise<boolean> => {
     setBusy(true);
@@ -141,6 +144,7 @@ export function AddDevice({ view, onClose }: { view: DevicesView; onClose: () =>
 
   const again = async () => {
     confirmed.current = false;
+    setTasks(undefined);
     setDone(undefined);
     setProblem(undefined);
     if (pairing !== undefined) await changeDevices((h) => h.cancelPairing());
@@ -148,7 +152,9 @@ export function AddDevice({ view, onClose }: { view: DevicesView; onClose: () =>
 
   const confirm = (same: boolean) => {
     confirmed.current = same;
-    void change((h) => h.confirmPairing(same)).then((ok) => ok && !same && onClose());
+    void change((h) => h.confirmPairing(same, same && shareTasks)).then(
+      (ok) => ok && !same && onClose(),
+    );
   };
 
   const wrap = (body: ReactNode, footer?: ReactNode, description?: ReactNode) => (
@@ -191,7 +197,25 @@ export function AddDevice({ view, onClose }: { view: DevicesView; onClose: () =>
 
   if (pairing?.step === "compare")
     return wrap(
-      <Digits pairing={pairing} />,
+      <>
+        <Digits pairing={pairing} />
+        {pairing.role === "first" && (
+          <Group>
+            <Row
+              title="让它看这台电脑的任务"
+              description="包括任务进度、汇报和等你批的事。以后可以在「设备」里改。"
+              trailing={
+                <Switch
+                  label="让它看这台电脑的任务"
+                  checked={shareTasks}
+                  disabled={busy}
+                  onChange={setTasks}
+                />
+              }
+            />
+          </Group>
+        )}
+      </>,
       pairing.role === "first" ? (
         <>
           <Button disabled={busy} onClick={() => confirm(false)}>
