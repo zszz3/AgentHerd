@@ -208,7 +208,7 @@ export function DevicesDialog({ view, onClose }: { view: DevicesView; onClose: (
                 {view.problem !== "removed" && (
                   <Row
                     className="pl-14"
-                    description="让它看任务、汇报和等你批的事，也能给这台电脑派活、停下任务"
+                    description="让它看任务和等你批的事，也能派活、停任务"
                     trailing={
                       <Switch
                         label={`让「${d.name}」看任务、给这台电脑派活`}
