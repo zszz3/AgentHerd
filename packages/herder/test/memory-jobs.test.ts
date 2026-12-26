@@ -361,6 +361,20 @@ describe("reviews catch up (ADR 0090)", () => {
     expect(store.memory.lastLog("review.done")?.ref).toBe(String(REVIEW_TURNS * 2 + 5));
   });
 
+  it("gets through a long stretch of Chinese", async () => {
+    const { store, worker } = setup({ [REVIEW_SYSTEM]: [NONE] });
+    // One stretch with too many different words for the search failed every later review too:
+    // each starts where the last finished one stopped.
+    store.addHerderTurn(
+      "owner",
+      Array.from({ length: 3000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join(""),
+    );
+    store.memory.enqueueJob(REVIEW_JOB, { afterId: 0 });
+    await worker.drain();
+    expect(store.memory.jobs().map((j) => [j.state, j.error])).toEqual([["done", undefined]]);
+    expect(store.memory.lastLog("review.done")?.ref).toBe("1");
+  });
+
   it("an old job starts after the newest finished review, not before it", async () => {
     const { store, worker, asked } = setup({ [REVIEW_SYSTEM]: [NONE] });
     store.addHerderTurn("owner", "早就读过的");
