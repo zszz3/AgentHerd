@@ -2,6 +2,8 @@
 // from, what kind of message it is, its round and its size, so the 上下文 tab can read it from the
 // database without parsing every message.
 
+import { OWNER_LABEL } from "./result-check.ts";
+
 /** What started a round: the owner, a task's result, things the owner was already told, … */
 export type HerderRoundKind =
   | "owner"
@@ -33,7 +35,6 @@ export interface HerderMessageFacts {
 const TITLE_MAX = 80;
 /** Per piece of a message, as the context engine adds. */
 const PIECE_OVERHEAD = 4;
-const OWNER_LABEL = "[Owner's message]";
 
 /**
  * Tokens of a text, the way the context engine (packages/context-kernel `defaultCountTokens`)

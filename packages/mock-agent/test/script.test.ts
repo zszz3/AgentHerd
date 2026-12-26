@@ -21,6 +21,17 @@ describe("ScriptError", () => {
 });
 
 describe("parseScript", () => {
+  it("keeps the modes returned by new and load separate from mode notifications", () => {
+    const script = parseScript(
+      "new_mode: default\nload_mode: auto\nconfig_mode: plan\nturns: []\n",
+    );
+    expect(script).toMatchObject({ newMode: "default", loadMode: "auto", configMode: "plan" });
+    expect(script.modeReport).toBeUndefined();
+    for (const field of ["new_mode", "load_mode", "config_mode"]) {
+      expect(parseError(`${field}: true\nturns: []`).message).toContain(field);
+    }
+  });
+
   it("defaults the name to mock-agent", () => {
     expect(parseScript("turns: []\n").name).toBe("mock-agent");
   });

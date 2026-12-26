@@ -145,9 +145,10 @@ Rules:
 
 ## 5. Storage
 
-Schema 27 keeps goals, checks by period, links to local work and review notices in
+Schema 28 keeps goals, checks by period, links to local work and review notices in
 `goals`, `goal_checks`, `goal_links` and `goal_notices` respectively
-([ADR 0135](../adr/0135-goals-keep-owner-verification-separate-from-delivery.md)).
+([ADR 0135](../adr/0135-goals-keep-owner-verification-separate-from-delivery.md)). The upgrade
+also adds the project tables to a database that a preview of goals left at 27 without them.
 
 All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 
@@ -156,7 +157,7 @@ All state is under `~/.agentherd/` (overridable by `AGENTHERD_HOME`):
 | `config.json` | Settings and agent profiles, without secrets |
 | `plugins/` | Installed plugins, one folder each, and the official library cache (ADR 0094) |
 | `docs/` | Documents the owner reads: Markdown articles agents write, a Git repository the host commits to (ADR 0108) |
-| `herd.db` | SQLite: sessions, tasks, items, decisions, rules, memory, the Herder's whole conversation (`herder_messages` with `herder_rounds`, ADR 0095), the cards sent to the owner (`owner_cards`, ADR 0072), each Herder request's token use (`herder_requests`), its folds (`herder_folds`), events and system prompts (ADR 0095), the mailbox's sources and letters (`mailbox_sources`, `mailbox_letters`), pending work and channel receipts (`mailbox_actions`, `mailbox_deliveries`, [ADR 0133](../adr/0133-mailbox-checks-and-receipts.md)), the change log of all of it (`change_log`, `change_log_bases`, ADR 0129), and the owner's other devices with the messages that wait for them (`device_link`, `devices`, `device_out`, `device_in`, §8) |
+| `herd.db` | SQLite: sessions, tasks, items, decisions, rules, memory, the Herder's whole conversation (`herder_messages` with `herder_rounds`, ADR 0095), the cards sent to the owner (`owner_cards`, ADR 0072), each Herder request's token use (`herder_requests`), its folds (`herder_folds`), events and system prompts (ADR 0095), the mailbox's sources and letters (`mailbox_sources`, `mailbox_letters`), pending work and channel receipts (`mailbox_actions`, `mailbox_deliveries`, [ADR 0133](../adr/0133-mailbox-checks-and-receipts.md)), the change log of all of it (`change_log`, `change_log_bases`, ADR 0129), and the owner's other devices with the messages that wait for them (`device_link`, `devices`, `device_out`, `device_in`, §8), and projects with their folders on this device (`projects`, `project_folders`, below) |
 | `log/base-<seq>.db` | Base snapshots of `herd.db` for the change log: a page image written for a new home and after each schema upgrade; `<seq>` is the last changeset it holds (ADR 0129) |
 | `run/herd.sock` | Local API socket (not on Windows, see §4) |
 | `logs/` | Rotated logs. Secrets redacted. |
@@ -173,6 +174,18 @@ normal use.
 
 Schema 25 indexes open inbox items by creation time. SQLite uses the row ID to order ties.
 Deciding or expiring an item removes it from the index and keeps the row in history.
+
+Schema 27 gives projects ids of their own (D16 in
+[the design](../design/2026-12-18-one-herder-many-devices-design.md)). A folder gets its project when a
+task starts in it; the folders of saved tasks get theirs at the next start.
+
+- Folders with the same remote address are one project. The ssh and https forms of an address count as
+  the same. The address of `origin` counts, or that of the only remote.
+- When one side has no address, the same first commit makes them one project. The same name never does.
+- A folder keeps its ids when the address changes. Another repository in its place gets new ones.
+- The address is kept only as a hash. Memory is still kept by folder, and nothing is sent to other
+  devices yet.
+- When a project cannot be read, the task starts all the same and `project.error` is in the audit log.
 
 Schema 26 adds the mailbox action and delivery tables. It also keeps the open items index
 when upgrading a database created by the mailbox preview.

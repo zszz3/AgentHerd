@@ -5,6 +5,7 @@ import type { SourceState } from "./source-health.ts";
 
 import type { Locale, ReportResult, View } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
+import type { PromptFrom } from "./herd-context.ts";
 import type {
   Letter,
   LetterDelivery,
@@ -97,11 +98,66 @@ export interface VoiceRequest {
   title: string;
   /** How the turn ended (report), or the herd_report state (notice). */
   result: ReportResult | "waiting" | "blocked" | "failed";
+  /** Who asked for the turn that ended. */
+  from?: PromptFrom;
   /** The agent's last reply, verbatim. Untrusted. */
   reply: string;
   /** The agent's own herd_report of this turn, if any. Untrusted. */
   report?: HerdReport;
+  /** What to compare the result with before telling it (ADR 0136); unset: nothing to check. */
+  check?: ResultCheck;
+  /** Times this result went back to the task already. */
+  sentBack?: number;
+  /** The owner has not heard of the task's replies before this one yet. */
+  untold?: true;
+  /** Pushes AgentHerd made for the task since the owner's last words to it (ADR 0139). */
+  published?: string[];
+  /** The task tried to push to a branch only the owner pushes to: main, or their current one. */
+  ownerPushes?: true;
 }
+
+/** Words a task got from the owner, or from the Herder for the owner. */
+export interface AskedWords {
+  by: "owner" | "herder";
+  text: string;
+}
+
+/** Something a task ran, as its agent reported it. Untrusted. */
+export interface RanStep {
+  what: string;
+  status?: string;
+}
+
+/** What the Herder checks a delegated task's result against (ADR 0136). */
+export interface ResultCheck {
+  asked: AskedWords[];
+  ran: RanStep[];
+  /** Earlier steps left out of `ran`. */
+  ranCut: number;
+  /** Steps the owner refused or left unanswered since their last words to the task. */
+  refused: string[];
+  /** False: only tell what is missing (sent back twice, ended, or the owner's own account). */
+  canSendBack: boolean;
+}
+
+/** The Herder sends the result back to its task instead of telling it (ADR 0136). */
+export interface SendBack {
+  /** What is missing, for the board. */
+  missing: string;
+  /** The prompt the task gets, labeled as the Herder's. */
+  prompt: string;
+}
+
+/** The owner's own words for the timer behind the task say not to tell this result (ADR 0102). */
+export interface HeldBack {
+  heldBack: true;
+}
+
+/**
+ * The Herder's words for a result; "" when it chose to say nothing, undefined when it could not
+ * speak, or a {@link SendBack} or {@link HeldBack}.
+ */
+export type VoiceAnswer = string | SendBack | HeldBack | undefined;
 
 /** Everything the Herder can do. There is deliberately nothing here that answers an item. */
 /** Where the Herder's guess at the owner's next message goes (ADR 0084). */
@@ -442,7 +498,7 @@ export interface HerderPort {
    * Tells the owner a task's result in the Herder's words. Resolves with the message to send ("" to
    * send nothing: the owner already heard it), or undefined when the Herder could not speak.
    */
-  voice?(request: VoiceRequest): Promise<string | undefined>;
+  voice?(request: VoiceRequest): Promise<VoiceAnswer>;
   /** Runs a message held after every model failed (the owner tapped 「重试」). */
   retry?(): void;
   /**

@@ -69,12 +69,19 @@ export interface TurnContext {
   pickedDirs: string[];
   /** New work from a watch on its trial run: session_start starts nothing (ADR 0064). */
   trial?: boolean;
+  /**
+   * The turn tells this task's result and may send it back once for what is missing (ADR 0136).
+   * `text` is what it sent; AgentHerd passes it on when the turn ends.
+   */
+  sendBack?: { taskId: string; text?: string };
   /** Letters this turn filed (ADR 0099). */
   filed?: Set<number>;
   letterClaim?: string;
   agentRequest?: AgentRequest;
   /** Set before calling the host, even when the host may fail to start or promptly return. */
   agentDispatched?: boolean;
+  /** Tasks this turn started or messaged (ADR 0102). */
+  gaveWork?: Set<string>;
   folderConfirmation?: {
     id: string;
     folders: ReadonlyMap<string, string>;
@@ -849,6 +856,7 @@ export function herderTools(
             : t.images.length === 0
               ? await host.startTask(profile, cwd, title, prompt, model)
               : await host.startTask(profile, cwd, title, prompt, model, t.images);
+        gaveWork(t, taskId);
         const switched =
           picked?.switched === undefined
             ? ""
@@ -874,6 +882,7 @@ export function herderTools(
       parameters: promptSchema,
       execute: async (_id: string, args: { task: string; text: string; name?: string }) => {
         const t = turn();
+        if (t.sendBack !== undefined) return ok(sendResultBack(host, t.sendBack, args));
         if (t.kind === "event" || t.kind === "letters")
           throw new Error("only the owner can message tasks; use notify");
         const task = anyTask(host, args.task);
@@ -911,6 +920,7 @@ export function herderTools(
           host.promptTask(task.id, text, t.images.length === 0 ? undefined : t.images, true);
         } else if (t.images.length === 0) host.promptTask(task.id, text);
         else host.promptTask(task.id, text, t.images);
+        gaveWork(t, task.id);
         const reopened = host.openTasks().some((o) => o.id === task.id)
           ? ""
           : " (it had ended; AgentHerd starts its agent again first)";
@@ -1236,6 +1246,27 @@ export function herderTools(
     all.push(...goalTools.map((t) => t as unknown as AgentTool));
   }
   return all;
+}
+
+/** Notes that this turn gave a task work, so a timer's words can follow it (ADR 0102). */
+function gaveWork(t: TurnContext, taskId: string): void {
+  t.gaveWork ??= new Set();
+  t.gaveWork.add(taskId);
+}
+
+/** Keeps what the task must make up for; AgentHerd counts and sends it (ADR 0136). */
+function sendResultBack(
+  host: HerderHost,
+  back: NonNullable<TurnContext["sendBack"]>,
+  args: { task: string; text: string },
+): string {
+  if (anyTask(host, args.task).id !== back.taskId)
+    throw new Error("only the task whose result this is can get it back");
+  if (back.text !== undefined) throw new Error("already sent back; end your turn");
+  const text = args.text.trim();
+  if (text === "") throw new Error("say what is missing");
+  back.text = text;
+  return "goes to the task when you end this turn, labeled as from you; the owner is not told now, and the new result comes to you. End with the one word: sent";
 }
 
 /** A task result is told in the Herder's reply, never in a separate message (ADR 0053). */

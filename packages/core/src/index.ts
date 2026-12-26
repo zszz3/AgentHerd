@@ -64,6 +64,7 @@ export type {
   FeedItem,
   FeedQuery,
   FeedSource,
+  HeldBack,
   HerderContextItem,
   HerderContextPart,
   HerderContextParts,
@@ -83,6 +84,9 @@ export type {
   HerderTurnRole,
   LiveOwnerTurn,
   OwnerImage,
+  ResultCheck,
+  SendBack,
+  VoiceAnswer,
   VoiceRequest,
 } from "./herder-port.ts";
 export {
@@ -270,6 +274,7 @@ export {
 } from "./owner-text.ts";
 export type { ActionChoice, PipelineContext, PipelineResult } from "./pipeline.ts";
 export { decide, LEAVES_MAC, OWNER_ASKS, OWNER_LETS, PR_TURN } from "./pipeline.ts";
+export type { Project, ProjectFolder, ProjectStore } from "./projects.ts";
 export type { SessionListener } from "./registry.ts";
 export { Registry } from "./registry.ts";
 export type { ReportBody, ReportBodyOptions, ReportFile, SummaryAnswer } from "./report.ts";
@@ -283,6 +288,7 @@ export {
   summaryPrompt,
   withFiles,
 } from "./report.ts";
+export { CONTEXT_LABEL, HERDER_LABEL, OWNER_LABEL } from "./result-check.ts";
 export type { Schedule, ScheduleWhen } from "./schedules.ts";
 export { checkWhen, describeWhen, EVERY_HOURS_MAX, EVERY_HOURS_MIN, nextRun } from "./schedules.ts";
 export type { SocialKind, SocialNotice, SocialPlatform, SocialSource } from "./social-watch.ts";

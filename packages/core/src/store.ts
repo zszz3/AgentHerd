@@ -31,6 +31,7 @@ import {
   MemoryStore,
 } from "./memory-store.ts";
 import { ACTIONS_TABLE_SQL, ActionStore } from "./outside-actions.ts";
+import { PROJECT_TABLES_SQL, ProjectStore } from "./projects.ts";
 import {
   type AuditRow,
   type DecisionRow,
@@ -123,6 +124,8 @@ export class Store {
   readonly actions: ActionStore;
   /** The owner's other devices (ADR 0130). */
   readonly devices: DeviceStore;
+  /** Projects and their folders on this device (D16). */
+  readonly projects: ProjectStore;
 
   private readonly stmtUpsertSession: HerdStatement;
   private readonly stmtGetSession: HerdStatement;
@@ -181,6 +184,7 @@ export class Store {
     this.goals = new GoalStore(this.db);
     this.actions = new ActionStore(this.db, this.secrets);
     this.devices = new DeviceStore(this.db);
+    this.projects = new ProjectStore(this.db);
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     );
@@ -426,6 +430,29 @@ export class Store {
   transcriptKey(taskId: string): string {
     const version = this.db.prepare("PRAGMA data_version").get()?.data_version;
     return `${this.transcriptEpoch}:${version}:${this.toolRevisions.get(taskId) ?? 0}:${taskId}`;
+  }
+
+  /** Every prompt a task got, oldest first, however long its conversation is. */
+  prompts(taskId: string): { at: string; text: string }[] {
+    return this.db
+      .prepare("SELECT at, text FROM transcript WHERE task_id = ? AND role = 'prompt' ORDER BY id")
+      .all(taskId)
+      .map((r) => ({ at: String(r.at), text: String(r.text) }));
+  }
+
+  /**
+   * Steps of a task that were last answered with a no since `after`, or not answered in time:
+   * by the owner, or by a rule or the Reviewer for them.
+   */
+  refusedSteps(taskId: string, after = ""): string[] {
+    const last = new Map<string, boolean>();
+    const rows = this.db
+      .prepare(
+        "SELECT i.title, d.action FROM decisions d JOIN items i ON i.id = d.item_id WHERE i.session_id = ? AND d.created_at >= ? ORDER BY d.rowid",
+      )
+      .all(taskId, after);
+    for (const r of rows) last.set(String(r.title), r.action === "deny");
+    return [...last].filter(([, refused]) => refused).map(([title]) => title);
   }
 
   /** Up to the last {@link TRANSCRIPT_MAX_ENTRIES} lines after an entry, oldest first. */
@@ -930,8 +957,14 @@ export class Store {
         this.raw.prepare("UPDATE schema_version SET version = ?").run(26);
       }
       if (version < 27) {
-        this.raw.exec(GOAL_TABLES_SQL);
+        this.raw.exec(PROJECT_TABLES_SQL);
         this.raw.prepare("UPDATE schema_version SET version = ?").run(27);
+      }
+      if (version < 28) {
+        // An earlier build of #309 used 27 for the goal tables without the project tables.
+        if (version === 27) this.raw.exec(PROJECT_TABLES_SQL);
+        this.raw.exec(GOAL_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(28);
       }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;

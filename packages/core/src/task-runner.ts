@@ -1,8 +1,13 @@
 // Task lifecycle: start an agent, run prompts one turn at a time, end the task.
 
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { type AgentConnection, type StdioMcpServer, startAgent } from "@agentherd/acp-client";
+import { existsSync, realpathSync } from "node:fs";
+import {
+  type AgentConnection,
+  InitialModeError,
+  type StdioMcpServer,
+  startAgent,
+} from "@agentherd/acp-client";
 import type { AgentProfile, MessageRef, ToolCallInfo } from "@agentherd/protocol";
 import { bridgeVersionError } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
@@ -29,12 +34,21 @@ import { onPermission } from "./permission.ts";
 import type { Relay } from "./relay.ts";
 import { REPLY_HINT_CHARS, replyHint } from "./report.ts";
 import type { TranscriptEntry } from "./store.ts";
-import { askSummary, flushReply, notice, sendReport, setReport } from "./task-report.ts";
+import {
+  askSummary,
+  flushReply,
+  notice,
+  sendReport,
+  setReport,
+  withUntold,
+} from "./task-report.ts";
 import { projectName, taskTitle } from "./tasks.ts";
 import type { CoreTexts } from "./texts.ts";
 import type { TaskWorkspace } from "./workspace.ts";
 
 export const SESSION_IDLE_MINUTES = 60;
+/** Files named to a task as changed by others; the rest are only counted. */
+const MOVED_SHOWN = 30;
 /** Minutes between checks on work an agent left running in the background. */
 export const BACKGROUND_CHECK_MINUTES = 5;
 /** Checks before the task is reported anyway (about half an hour). */
@@ -60,14 +74,14 @@ function mcpServers(ctx: HerdContext, f: Following, connection: AgentConnection)
   const profile = connection.profile;
   if (make === undefined || profile.mcp === false) return [];
   const ready =
-    profile.mode === undefined
+    profile.mode === undefined && profile.initialMode === undefined
       ? undefined
       : () =>
           !f.ended &&
           f.modeConfirmed === true &&
           f.connection === connection &&
           f.agentSessionId !== undefined &&
-          connection.sessionMode(f.agentSessionId) === profile.mode;
+          (profile.mode === undefined || connection.sessionMode(f.agentSessionId) === profile.mode);
   return [make(ctx.mcp.register(f.task.id, ready))];
 }
 
@@ -162,11 +176,12 @@ export class TaskRunner {
     if (goal && !goal.current()) throw new Error("Goal changed before dispatch");
     signal.throwIfAborted();
     const workspace = await this.workspaceFor(sessionId, cwd);
+    const now = ctx.clock.now().toISOString();
+    if (workspace.project !== undefined) await this.noteProject(workspace.project, now);
     if (signal.aborted) {
       await ctx.workspaces.remove(workspace);
       signal.throwIfAborted();
     }
-    const now = ctx.clock.now().toISOString();
     const f: Following = {
       task: {
         id: sessionId,
@@ -323,6 +338,30 @@ export class TaskRunner {
     }
   }
 
+  /** Gives the folder's project its id (D16). A task never fails over it. */
+  private async noteProject(dir: string, at: string): Promise<void> {
+    try {
+      await this.ctx.store.projects.use(dir, at);
+    } catch (error) {
+      this.ctx.store.audit("project.error", { message: (error as Error).message });
+    }
+  }
+
+  /** The folders of tasks saved before projects had ids get theirs. */
+  async noteSavedProjects(): Promise<void> {
+    const { store } = this.ctx;
+    const known = new Set(store.projects.folders().map((f) => f.path));
+    for (const t of store.tasks(TASKS_RESTORED)) {
+      if (this.stopping) return;
+      const dir = t.workspace?.project;
+      if (dir === undefined || !existsSync(dir)) continue;
+      const path = realpathSync.native(dir);
+      if (known.has(path)) continue;
+      known.add(path);
+      await this.noteProject(path, t.task.updatedAt);
+    }
+  }
+
   /** Before a turn: the owner's newer changes go into the task's copy. */
   private async syncIn(f: Following): Promise<void> {
     const ws = f.workspace;
@@ -337,6 +376,16 @@ export class TaskRunner {
         message: (error as Error).message,
       });
     }
+  }
+
+  /** Names the files others changed since the agent last looked; nothing before its first turn. */
+  private movedNote(f: Following, goesOn: boolean): string | undefined {
+    if (f.workspace === undefined) return undefined;
+    const moved = this.ctx.workspaces.takeMoved(f.workspace);
+    if (moved.length === 0 || !goesOn) return undefined;
+    this.ctx.store.audit("task.files-moved", { taskId: f.task.id, count: moved.length });
+    const shown = moved.slice(0, MOVED_SHOWN);
+    return this.ctx.texts.filesMoved(shown, moved.length - shown.length);
   }
 
   /**
@@ -763,7 +812,8 @@ export class TaskRunner {
           } catch (error) {
             signal.throwIfAborted();
             ctx.store.audit("task.load-failed", { taskId, message: (error as Error).message });
-            if (loadedOk) throw error;
+            // A rejected initial mode means load succeeded. Never replay in a fresh session.
+            if (loadedOk || error instanceof InitialModeError) throw error;
           }
         }
         const loaded = sessionId !== undefined;
@@ -909,6 +959,7 @@ export class TaskRunner {
     if (this.relay.stored()?.taskId === taskId) {
       await this.relay.end("the task ended");
     }
+    await this.tellUntold(f);
     await this.handBack(f, unread, why);
     await ctx.board.flush();
   }
@@ -945,7 +996,7 @@ export class TaskRunner {
     const stopping = why === ctx.texts.agentherdStopped;
     for (const queued of unread) {
       const from = queued.from ?? "owner";
-      if (queued.wake === true || from === "pull-request") continue;
+      if (queued.wake === true || queued.sendBack === true || from === "pull-request") continue;
       const text = from === "herder" ? promptWords(queued.text) : queued.text.trim();
       const herder = ctx.herder();
       const event = {
@@ -1164,7 +1215,11 @@ export class TaskRunner {
     f.busy = true;
     f.idleTimer?.cancel();
     // AgentHerd's own prompts (background checks, pull request activity) are not the owner's asks.
-    if (next.wake !== true && next.from !== "pull-request") f.ownerTurns = (f.ownerTurns ?? 0) + 1;
+    if (next.wake !== true && next.sendBack !== true) {
+      if (next.from !== "pull-request") f.ownerTurns = (f.ownerTurns ?? 0) + 1;
+      // A new request: its result may go back to the task again (ADR 0136).
+      delete f.sentBack;
+    }
     f.steered = [];
     const turn = this.runTurn(
       f,
@@ -1189,7 +1244,10 @@ export class TaskRunner {
       f.busy = false;
       this.ctx.goals().wake("task", f.task.id);
     }
-    if (f.ended) return;
+    if (f.ended) {
+      await this.tellUntold(f);
+      return;
+    }
     if (f.queue.length > 0) {
       void this.pump(f);
       return;
@@ -1198,6 +1256,11 @@ export class TaskRunner {
     f.idleTimer = this.ctx.clock.after(minutes * 60_000, () => {
       this.endLater(f.task.id, `no prompt for ${minutes} minutes`);
     });
+  }
+
+  /** A task that ended before it made up for what was missing: what it had done still goes out. */
+  private async tellUntold(f: Following): Promise<void> {
+    if (f.untold !== undefined && !f.busy) await sendReport(this.ctx, f, "", null);
   }
 
   /**
@@ -1379,6 +1442,20 @@ export class TaskRunner {
     void this.pump(f);
   }
 
+  /** The result goes back to the task as its next prompt, before pull request news (ADR 0136). */
+  private queueSendBack(f: Following, prompt: string): void {
+    if (f.ended) return;
+    f.queue.unshift({
+      text: prompt,
+      images: [],
+      // A turn its pull request woke keeps its limits (ADR 0064).
+      from: f.turnFrom === "pull-request" ? "pull-request" : "herder",
+      sendBack: true,
+      resolve: () => {},
+      reject: () => {},
+    });
+  }
+
   private stopBackground(f: Following): void {
     f.background?.timer?.cancel();
     delete f.background;
@@ -1437,6 +1514,7 @@ export class TaskRunner {
     else f.trigger = trigger;
     f.turn = { text: "", toolCalls: 0 };
     f.pending = "";
+    const goesOn = ctx.store.prompts(sessionId).length > 0;
     // Read before this prompt is added, so the history holds only the earlier conversation.
     const history = f.needsHistory === true ? historyText(ctx.store.transcript(sessionId)) : "";
     f.needsHistory = false;
@@ -1445,6 +1523,8 @@ export class TaskRunner {
     f.alarm = false;
     // An agent that takes no images gets where they are saved instead.
     let prompt = connection.acceptsImages ? text : withImagePaths(text, images, ctx.texts);
+    const moved = this.movedNote(f, goesOn);
+    if (moved !== undefined) prompt = `${moved}\n\n${prompt}`;
     // What a stop cut off may be half done, pushed or commented on already (ADR 0062).
     if (f.cutOff === true) {
       prompt = `${ctx.texts.cutOffCheck}\n\n${prompt}`;
@@ -1489,13 +1569,14 @@ export class TaskRunner {
       await ctx.inbox.expireSession(sessionId, ctx.texts.turnEnded);
       const reply = f.turn.text;
       if (this.relay.current()?.taskId === sessionId) {
+        const whole = withUntold(f, reply);
         setReport(ctx, f, ctx.texts.relayed(firstLine(reply)));
-        await say(ctx, reply.trim() === "" ? ctx.texts.noReply : reply, f.task.title);
+        await say(ctx, whole.trim() === "" ? ctx.texts.noReply : whole, f.task.title);
         ctx.store.audit("relay.reply", { taskId: sessionId, stopReason });
       } else if (!this.stillRunning(f, wake)) {
         // The owner already got the agent's own report of this turn when it came.
         const told = f.report !== undefined && f.notified === f.report;
-        await sendReport(
+        const back = await sendReport(
           ctx,
           f,
           reply,
@@ -1511,6 +1592,7 @@ export class TaskRunner {
             ),
           !told,
         );
+        if (back !== undefined) this.queueSendBack(f, back.prompt);
       }
       await this.tellConflicts(f, conflicts);
       // Pull requests the agent opened or wrote on are looked at (ADR 0047).

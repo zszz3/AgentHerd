@@ -51,6 +51,8 @@ export interface TaskWorkspace {
   conflicts?: string[];
   /** The commit holding the task's version of `conflicts`. */
   conflictFrom?: string;
+  /** `copy`: files others changed or deleted since the agent last looked, not told to it yet. */
+  moved?: string[];
 }
 
 export function insideTaskCopy(dir: string, ws: TaskWorkspace): boolean {
@@ -60,6 +62,11 @@ export function insideTaskCopy(dir: string, ws: TaskWorkspace): boolean {
   } catch {
     return false;
   }
+}
+
+function noteMoved(ws: TaskWorkspace, changes: readonly Change[]): void {
+  if (changes.length === 0) return;
+  ws.moved = [...new Set([...(ws.moved ?? []), ...changes.map((c) => c.path)])].sort();
 }
 
 /** What the end of a turn copied back. */
@@ -282,13 +289,9 @@ export class Workspaces {
         baseline: previous?.baseline ?? start,
       };
       if (previous?.start !== undefined && previous.base !== undefined) {
-        await this.extendBaseline(
-          ws,
-          top,
-          taskId,
-          base,
-          await this.changes(top, previous.base, base),
-        );
+        const changes = await this.changes(top, previous.base, base);
+        await this.extendBaseline(ws, top, taskId, base, changes);
+        noteMoved(ws, changes);
       }
       await this.git(["update-ref", baselineRef(taskId), ws.baseline ?? start], { cwd: top });
       return ws;
@@ -299,6 +302,16 @@ export class Workspaces {
   rootFor(top: string, taskId: string): string {
     const hash = createHash("sha1").update(top.toLowerCase()).digest("hex").slice(0, 6);
     return join(this.home, "worktrees", `${safe(basename(top))}-${hash}`, taskId.slice(0, 8));
+  }
+
+  /**
+   * Files others changed since the agent last looked, to tell it once before it goes on (#316):
+   * an agent that remembers an old version writes it back over the newer one.
+   */
+  takeMoved(ws: TaskWorkspace): string[] {
+    const moved = ws.moved ?? [];
+    delete ws.moved;
+    return moved;
   }
 
   /** Before a turn: what the owner changed since the last sync goes into the copy. */
@@ -315,6 +328,7 @@ export class Workspaces {
       const apply = theirs.filter((c) => !ours.has(c.path));
       await this.extendBaseline(ws, top, taskId, project, apply);
       await this.write(root, project, apply);
+      noteMoved(ws, apply);
       if (ours.size === 0) ws.base = project;
     });
   }
@@ -349,6 +363,7 @@ export class Workspaces {
       for (const change of copiedBack) injected.set(change.path, change);
       await this.extendBaseline(ws, top, taskId, after, [...injected.values()]);
       await this.write(root, after, copiedBack);
+      noteMoved(ws, copiedBack);
       ws.base = after;
       if (conflicts.length > 0) {
         ws.conflicts = conflicts;
@@ -373,6 +388,12 @@ export class Workspaces {
     if (remote === undefined || branch === undefined) return undefined;
     const pushUrl = await this.pushUrl(dir, remote);
     if (pushUrl !== undefined) return { dir, remote, branch, pushUrl };
+  }
+
+  /** A branch no task may push to: a default branch, or the one the owner has checked out. */
+  async isOwnerBranch(ws: TaskWorkspace, branch: string): Promise<boolean> {
+    if (branch === "main" || branch === "master") return true;
+    return ws.top !== undefined && branch === (await this.currentBranch(ws.top));
   }
 
   async publish(
@@ -426,8 +447,7 @@ export class Workspaces {
           allowExitOne: true,
         });
         if (validRef.trim() !== ref) return held("unsupported-form");
-        if (branch === "main" || branch === "master" || branch === (await this.currentBranch(top)))
-          return held("owner-branch");
+        if (await this.isOwnerBranch(ws, branch)) return held("owner-branch");
         const previous =
           ws.published?.remote === remote && ws.published.branch === branch
             ? ws.published

@@ -20,6 +20,8 @@ import {
   type StopReason,
 } from "@agentclientprotocol/sdk";
 import {
+  NOTE_CAPABILITY,
+  permissionNote,
   STEER_CAPABILITY,
   STEER_METHOD,
   type SteerParams,
@@ -176,7 +178,9 @@ export function createPiBridge(opts: BridgeOptions): AgentApp & { closeAll(): Pr
       const chosen = answer.outcome.outcome === "selected" ? answer.outcome.optionId : undefined;
       if (chosen === "allow-once") s.pi.send({ type: "extension_ui_response", id, value: ALLOW });
       else if (chosen === "reject-once") {
-        s.pi.send({ type: "extension_ui_response", id, value: DENY });
+        const note = permissionNote(answer);
+        const value = note === undefined ? DENY : `${DENY}\n${note}`;
+        s.pi.send({ type: "extension_ui_response", id, value });
       } else cancel();
     } catch {
       cancel();
@@ -386,7 +390,7 @@ export function createPiBridge(opts: BridgeOptions): AgentApp & { closeAll(): Pr
       agentCapabilities: {
         loadSession: savesSessions(),
         promptCapabilities: { image: true },
-        _meta: STEER_CAPABILITY,
+        _meta: { agentherd: { ...STEER_CAPABILITY, ...NOTE_CAPABILITY } },
       },
       agentInfo: { name: BRIDGE_NAME, version: "0.0.0" },
       authMethods: [],

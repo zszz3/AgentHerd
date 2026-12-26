@@ -16,6 +16,8 @@
   [022](../../plans/022-the-host-has-a-herder-part-and-a-workstation-part.md) (on hold),
   [023](../../plans/023-one-sync-server-runs-on-node-and-on-cloudflare.md),
   [024](../../plans/024-two-computers-pair-and-exchange-encrypted-messages.md).
+- Detail: [Tasks from the phone](2026-12-24-tasks-from-the-phone.md) (proposed): P1-c and P1-d for a
+  phone and one computer, with the part of P1-b they need.
 
 ## How to use this document
 
@@ -371,9 +373,9 @@ and open pull requests before assigning an ADR number.
 | Q2 | Phone app stack. P2-b wants the TypeScript Herder on the phone: React Native / Expo, or an embedded JS engine or Node (dsh-go embeds Node), versus Kotlin native reusing LendHand's `android/core` and a second Herder implementation. SQLite's session extension is no longer needed there (D14). | P2-a, P2-b |
 | Q3 | Does the owner set up the Herder's model on each device, or is the key shared between devices, encrypted? | P2-b |
 | Q4 | Before P2-b, may the phone start a task on a chosen computer directly, without a Herder (Happy's model)? | P2-a |
-| Q5 | Confirm D13 for a project on several computers. | P1-c |
+| Q5 | Confirm D13 for a project on several computers. Proposed 2026-12-24: from a phone, one match is used and several are asked about ([Tasks from the phone](2026-12-24-tasks-from-the-phone.md) §7). | P1-c |
 | Q6 | The change log has no reader now and grows fast (3.3 MB in 30 minutes). Turn it off (`Store` has the option `changeLog: false`), or keep it for something else, such as backup? | — |
-| Q7 | Does opening the chat panel count as input for D11? | P1-d |
+| Q7 | Does opening the chat panel count as input for D11? Proposed 2026-12-24: no (same page, §6). | P1-d |
 | Q8 | Answered 2026-12-22 (D17): the Feishu connection belongs to the computer where it was bound. | — |
 | Q9 | Answered 2026-12-23 ([ADR 0132](../adr/0132-devices-pair-by-link-and-compared-digits.md)). A second reviewer of the code is still wanted. | a release |
 | Q10 | Two devices change the same memory entry while apart: which one counts, and is the other kept? | P1-e |
@@ -502,3 +504,7 @@ Add to `docs/spec/glossary.md` with the first ADR of this work. **Relay** and "w
   the owner sets on the server (ADR 0132, accepted). Baseline 0.4.0. Not done: an installer for Cloudflare,
   changing the server, a run between two real computers.
 - 2026-12-23: The owner renamed the 牧场 page to 营地 (camp). The picture and the code names stay.
+- 2026-12-24: [Tasks from the phone](2026-12-24-tasks-from-the-phone.md) and
+  [ADR 0137](../adr/0137-a-computer-takes-commands-only-from-devices-it-allows.md) proposed for issue
+  #320: a phone and one computer before two computers. They would change D11 (the home's Herder tells
+  the result) and add a switch per device to D3. No decision above changes until they are accepted.

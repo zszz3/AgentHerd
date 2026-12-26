@@ -268,6 +268,19 @@ describe("pi-acp bridge", () => {
     expect(statuses(updates)).toEqual(["failed"]);
   });
 
+  it("a refusal's note reaches Pi as the reason (ADR 0139)", async () => {
+    const { conn, cwd, updates } = await start({
+      calls: [{ toolName: "bash", input: { command: "git push origin x" } }],
+      reply: "{results}",
+    });
+    expect(conn.takesNotes).toBe(true);
+    conn.on("permission", (p) => p.respond({ kind: "deny", note: "pushed\nfor you" }));
+    const sid = await conn.newSession(cwd);
+    await conn.prompt(sid, "go");
+    expect(statuses(updates)).toEqual(["failed"]);
+    expect(text(updates)).toBe("blocked: pushed\nfor you");
+  });
+
   it("lets reads inside the folder run without asking, but asks for reads outside", async () => {
     const { conn, cwd, updates, asked } = await start({
       calls: [

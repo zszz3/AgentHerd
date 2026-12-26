@@ -8,10 +8,10 @@ import {
   type SecretStore,
 } from "@agentherd/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { workingWindow } from "../src/context.ts";
 import { validateDreamReply } from "../src/memory-jobs.ts";
 import {
   builtinProviders,
-  CUSTOM_CONTEXT_WINDOW,
   dreamModels,
   herderFallbacks,
   herderFromSettings,
@@ -111,8 +111,9 @@ describe("resolveModel", () => {
     expect(m).toMatchObject({
       baseUrl: "https://r.example/v1",
       provider: "relay",
-      contextWindow: CUSTOM_CONTEXT_WINDOW,
+      contextWindow: 0,
     });
+    expect(workingWindow(m.contextWindow, 256_000)).toBe(256_000);
   });
 });
 

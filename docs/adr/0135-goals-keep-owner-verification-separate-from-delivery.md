@@ -17,7 +17,7 @@ The desktop and Herder can request a change. Neither has a method to approve one
 Use the existing owner-only action path and a separate target for each request. An
 unconfirmed proposal expires and cannot survive a restart.
 
-Schema 27 adds four keyed tables to herd.db. The goal stores redacted terms and a
+Schema 28 adds four keyed tables to herd.db. The goal stores redacted terms and a
 revision. A check records a period, planned time, actual next check and the owner's
 evidence. Links refer to existing local tasks or mailbox sources. Each notice binds a
 review to a revision, the facts displayed and the destination. Store that notice with

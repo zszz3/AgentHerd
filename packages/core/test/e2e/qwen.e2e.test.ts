@@ -1,5 +1,5 @@
-// E2E-AGENT-QWEN-APPROVALS (docs/spec/07-delivery.md, ADR 0125): a task on Qwen Code needs no
-// mode confirmation, and every answer AgentHerd gives a Qwen Code permission request is the
+// E2E-AGENT-QWEN-APPROVALS (docs/spec/07-delivery.md, ADR 0125): the built-in profile checks
+// the initial approval mode. Every answer AgentHerd gives a Qwen Code permission request is the
 // narrowest of its kind. An allowed step gets `proceed_once`, never one of the "always" options
 // listed before it; a step the owner denies gets `cancel`. A mass delete goes to the owner.
 // The mock agent stands in for Qwen Code with the option ids of its `default` mode. The launch
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 /**
- * The built-in Qwen Code profile's fields (ADR 0125), with the mock agent in place of the CLI.
+ * A custom Qwen Code profile with the mock agent in place of the CLI.
  * Its diagnostics land in `log`: the wrapper mirrors mock-agent's CLI.
  */
 function mockProfile(home: string, script: string, log: string): AgentProfile {
@@ -55,7 +55,14 @@ const stream = ndJsonStream(
   Writable.toWeb(process.stdout),
   Readable.toWeb(process.stdin),
 );
-const connection = createMockAgent(script, { log }).connect(stream);
+// The mock logs loads but not new sessions. Both processes can issue the same session id.
+const readable = stream.readable.pipeThrough(new TransformStream({
+  transform(frame, out) {
+    if (frame.method === "session/new") log("session/new");
+    out.enqueue(frame);
+  },
+}));
+const connection = createMockAgent(script, { log }).connect({ readable, writable: stream.writable });
 await connection.closed;
 `,
   );
@@ -67,6 +74,10 @@ await connection.closed;
     exporter: null,
     ownModels: true,
   };
+}
+
+function builtinQwen(home: string, script: string, log: string): AgentProfile {
+  return { ...mockProfile(home, script, log), initialMode: "default" };
 }
 
 function logLines(log: string): string[] {
@@ -154,6 +165,7 @@ describe("E2E-AGENT-QWEN-APPROVALS", () => {
     const home = mkdtempSync(join(tmpdir(), "agentherd-qwen-"));
     const log = join(home, "qwen.log");
     const script = `
+new_mode: default
 turns:
   -${request("c1", SHOW, "execute", "allow")}
     - message: "SHOWN"
@@ -163,9 +175,9 @@ turns:
   -${request("c3", WIPE, "delete", "allow")}
     - message: "WIPED"
 `;
-    const { herd, channel } = await boot(home, [mockProfile(home, script, log)]);
+    const { herd, channel } = await boot(home, [builtinQwen(home, script, log)]);
 
-    // No mode confirmation: the profile has no `mode`, so none is requested.
+    // Qwen Code reports the mode in the session response without a session/set_mode request.
     const { taskId, turn } = await herd.startTask("qwen", home, "Show the folder");
     expect(herd.tasks().at(-1)?.agent).toBe("Qwen Code");
     await turn;
@@ -204,6 +216,152 @@ turns:
     expect(logLines(log).filter((l) => l.startsWith("mode "))).toEqual([]);
     const report = channel.ofKind("report").at(-1)?.view as ReportView | undefined;
     expect(report?.subtitle).toContain("Qwen Code");
+  });
+});
+
+describe("E2E-AGENT-QWEN-MODE", () => {
+  const modeError = /approval mode.*default/i;
+
+  function sessionCalls(log: string) {
+    return logLines(log).filter((line) => /^(new|load|config|mode|prompt) /.test(line));
+  }
+
+  it.each([
+    { mode: "wrong", script: "new_mode: auto" },
+    { mode: "missing", script: "" },
+    { mode: "only in configOptions", script: "config_mode: default" },
+  ])("stops before choosing a model when the initial mode is $mode", async ({ script }) => {
+    const home = mkdtempSync(join(tmpdir(), "agentherd-qwen-"));
+    const log = join(home, "new.log");
+    const { herd, channel } = await boot(home, [builtinQwen(home, `${script}\nturns: []\n`, log)]);
+    await expect(
+      herd
+        .startTask("qwen", home, "Check the build", undefined, "native-model")
+        .then(({ turn }) => turn),
+    ).rejects.toThrow(modeError);
+    expect(sessionCalls(log).filter((line) => !line.startsWith("new "))).toEqual([]);
+    expect(herd.openTasks()).toEqual([]);
+    expect(channel.ofKind("report").at(-1)?.view).toMatchObject({
+      body: expect.stringMatching(modeError),
+    });
+  });
+
+  it("does not impose the built-in mode on a custom Qwen profile", async () => {
+    const home = mkdtempSync(join(tmpdir(), "agentherd-qwen-"));
+    const script = "new_mode: auto\nturns:\n  - - message: Ready\n";
+    const { herd } = await boot(home, [mockProfile(home, script, join(home, "custom.log"))]);
+    const { taskId, turn } = await herd.startTask("qwen", home, "Check the build");
+    await turn;
+    expect(herd.transcript(taskId).entries.some((e) => e.text === "Ready")).toBe(true);
+  });
+
+  async function restart(settings: string) {
+    const home = mkdtempSync(join(tmpdir(), "agentherd-qwen-"));
+    const first = await boot(home, [
+      builtinQwen(
+        home,
+        "new_mode: default\nturns:\n  - - message: Checked\n",
+        join(home, "first.log"),
+      ),
+    ]);
+    const { taskId, turn } = await first.herd.startTask(
+      "qwen",
+      home,
+      "Check the build",
+      undefined,
+      "native-model",
+    );
+    await turn;
+    await first.herd.endTask(taskId, "done");
+    await first.herd.stop();
+    first.store.close();
+    herds = herds.filter((active) => active !== first);
+
+    const log = join(home, "reopen.log");
+    const piLog = join(home, "pi.log");
+    const script = `load_session: true\n${settings}\nturns:\n  - - echo_prompt: true\n`;
+    // An available Pi can run the saved model. The owner's choice must still survive a refusal.
+    const pi = mockProfile(home, "new_mode: default\nturns: []\n", piLog);
+    const second = await boot(
+      home,
+      [builtinQwen(home, script, log), { ...pi, id: "pi", name: "Pi", ownModels: false }],
+      {
+        list: () => [{ ref: "native-model", agents: ["pi"] }],
+        launchFor: () => ({ env: {} }),
+      },
+    );
+    const saved = second.store.task(taskId);
+    expect(saved?.agentSessionId).toBeDefined();
+    expect(saved?.task.model).toBe("native-model");
+    return { ...second, taskId, log, piLog, sessionId: saved?.agentSessionId };
+  }
+
+  it.each([
+    { session: "saved", settings: "load_mode: default\nnew_mode: auto", loaded: true },
+    { session: "replacement", settings: "fail_load: true\nnew_mode: default", loaded: false },
+  ])("continues a $session session that reports default", async ({ settings, loaded }) => {
+    const { herd, store, taskId, log, piLog, sessionId } = await restart(settings);
+    await herd.promptTask(taskId, "Add a test");
+    const reopened = store.auditRows("task.reopened").at(-1)?.data;
+    expect(reopened).toMatchObject({ taskId, profileId: "qwen", loaded });
+    const setup = loaded
+      ? [`load ${sessionId}`]
+      : [`load refused: ${sessionId}`, `new ${reopened?.agentSessionId}`];
+    expect(sessionCalls(log)).toEqual([
+      ...setup,
+      "config model=native-model",
+      `prompt ${reopened?.agentSessionId}`,
+    ]);
+    const echo = herd
+      .transcript(taskId)
+      .entries.find((e) => e.role === "agent" && e.text.includes("Add a test"));
+    expect(echo?.text.includes("Check the build")).toBe(!loaded);
+    expect(logLines(piLog)).toEqual([]);
+  });
+
+  it.each([
+    {
+      reason: "a wrong mode on load",
+      settings: "load_mode: auto\nnew_mode: default",
+      loaded: true,
+    },
+    { reason: "no mode on load", settings: "new_mode: default", loaded: true },
+    {
+      reason: "only configOptions on load",
+      settings: "config_mode: default\nnew_mode: default",
+      loaded: true,
+    },
+    {
+      reason: "a load with conflicting modes",
+      settings: "load_mode: default\nconfig_mode: auto\nnew_mode: default",
+      loaded: true,
+    },
+    {
+      reason: "a wrong replacement mode",
+      settings: "fail_load: true\nnew_mode: auto",
+      loaded: false,
+    },
+    {
+      reason: "only configOptions on replacement",
+      settings: "fail_load: true\nconfig_mode: default",
+      loaded: false,
+    },
+  ])("stops without replay or fallback after $reason", async ({ settings, loaded }) => {
+    const { herd, channel, store, taskId, log, piLog, sessionId } = await restart(settings);
+    await expect(herd.promptTask(taskId, "Add a test")).rejects.toThrow(modeError);
+    // A successful load with an unverified mode must never be retried as session/new.
+    expect(sessionCalls(log)).toEqual(
+      loaded
+        ? [`load ${sessionId}`]
+        : [`load refused: ${sessionId}`, expect.stringMatching(/^new /)],
+    );
+    expect(logLines(piLog)).toEqual([]);
+    expect(herd.openTasks()).toEqual([]);
+    expect(store.auditRows("task.reopened")).toEqual([]);
+    expect(channel.ofKind("report").at(-1)?.view).toMatchObject({
+      taskId,
+      body: expect.stringMatching(modeError),
+    });
   });
 });
 
@@ -246,9 +404,9 @@ describe("E2E-AGENT-QWEN-ACCOUNT", () => {
     return id === "qwen" ? agent : { ...agent, id, name: "Pi", ownModels: false };
   }
 
-  async function savedTask(home: string, id: string) {
+  async function savedTask(home: string, id: string, model?: string) {
     const first = await boot(home, [profile(home, id)]);
-    const { taskId, turn } = await first.herd.startTask(id, home, "Fix it");
+    const { taskId, turn } = await first.herd.startTask(id, home, "Fix it", undefined, model);
     await turn;
     await first.herd.endTask(taskId, "done");
     await first.herd.stop();
@@ -283,6 +441,82 @@ describe("E2E-AGENT-QWEN-ACCOUNT", () => {
     expect(store.auditRows("task.reopened").at(-1)?.data).toMatchObject({ profileId: "qwen" });
     expect(logLines(join(home, "pi.log"))).toEqual([]);
   });
+
+  const sessions = [
+    { session: "saved", failLoad: false },
+    { session: "replacement", failLoad: true },
+  ];
+
+  async function restartQwen(failLoad: boolean, model: "accept" | "refuse") {
+    const home = mkdtempSync(join(tmpdir(), "agentherd-qwen-"));
+    const taskId = await savedTask(home, "qwen", "native-model");
+    // Only record calls made after the restart. The owner does not name the model again.
+    const log = join(home, "reopen.log");
+    const script = `
+load_session: true
+fail_load: ${failLoad}
+reject_model: ${model === "refuse"}
+turns:
+  - - echo_prompt: true
+`;
+    // Pi could run the same model. Recovery must still stay on the owner's Qwen account.
+    const second = await boot(home, [mockProfile(home, script, log), profile(home, "pi")], {
+      list: () => [{ ref: "native-model", agents: ["pi"] }],
+      launchFor: () => ({ env: {} }),
+    });
+    const saved = second.store.task(taskId);
+    const sessionId = saved?.agentSessionId;
+    expect(saved?.task.model).toBe("native-model");
+    expect(sessionId).toBeDefined();
+    const setup = failLoad ? [`load refused: ${sessionId}`, "session/new"] : [`load ${sessionId}`];
+    return { ...second, taskId, log, piLog: join(home, "pi.log"), setup };
+  }
+
+  it.each(sessions)(
+    "sets the original Qwen model before prompting the $session session",
+    async ({ failLoad }) => {
+      const { herd, store, taskId, log, piLog, setup } = await restartQwen(failLoad, "accept");
+      await herd.promptTask(taskId, "Add a test");
+
+      const reopened = store.auditRows("task.reopened").at(-1)?.data;
+      expect(reopened).toMatchObject({ taskId, profileId: "qwen", loaded: !failLoad });
+      expect(logLines(log)).toEqual([
+        ...setup,
+        "config model=native-model",
+        `prompt ${reopened?.agentSessionId}`,
+      ]);
+      // A loaded session already knows the first turn. Only a replacement needs its history.
+      const echo = herd
+        .transcript(taskId)
+        .entries.find((e) => e.role === "agent" && e.text.includes("Add a test"));
+      expect(echo).toBeDefined();
+      expect(echo?.text.includes("Fix it")).toBe(failLoad);
+      expect(echo?.text.includes("you: Done")).toBe(failLoad);
+      expect(logLines(piLog)).toEqual([]);
+    },
+  );
+
+  it.each(sessions)(
+    "stops when the $session Qwen session refuses the original model",
+    async ({ failLoad }) => {
+      const { herd, store, channel, taskId, log, piLog, setup } = await restartQwen(
+        failLoad,
+        "refuse",
+      );
+      await expect(herd.promptTask(taskId, "Add a test")).rejects.toThrow(/no model native-model/);
+
+      // A refusal after a successful load must not cause a retry in a new session.
+      expect(logLines(log)).toEqual([...setup, "config refused: no model native-model"]);
+      expect(logLines(piLog)).toEqual([]);
+      expect(herd.openTasks()).toEqual([]);
+      expect(store.auditRows("task.reopened")).toEqual([]);
+      expect(store.auditRows("task.reopen-failed")).toHaveLength(1);
+      expect(channel.ofKind("report").at(-1)?.view).toMatchObject({
+        taskId,
+        body: expect.stringContaining("no model native-model"),
+      });
+    },
+  );
 
   it.each([
     { original: "pi", other: "omp" },

@@ -6,13 +6,13 @@ import type {
   HerderEvent,
   LetterDelivery,
   OwnerImage,
+  ResultCheck,
   VoiceRequest,
 } from "@agentherd/core";
+import { CONTEXT_LABEL, HERDER_LABEL, OWNER_LABEL } from "@agentherd/core";
 import type { Locale } from "@agentherd/protocol";
 
-export const OWNER_LABEL = "[Owner's message]";
-export const CONTEXT_LABEL = "[Context added by the Herder, for reference]";
-export const HERDER_LABEL = "[Message from the Herder, not from the owner]";
+export { CONTEXT_LABEL, HERDER_LABEL, OWNER_LABEL };
 
 export function systemPrompt(locale: Locale, platform: NodeJS.Platform = process.platform): string {
   const language = locale === "zh-CN" ? "Simplified Chinese" : "English";
@@ -307,9 +307,64 @@ const ENDED: Record<VoiceRequest["result"], string> = {
   waiting: "needs the owner",
 };
 
+/** Longest single message to a task shown for the check of its result (ADR 0136). */
+const ASKED_TEXT_MAX = 2000;
+
+/** What a result is checked against (ADR 0136): what was asked, and what the task ran. */
+function checkFacts(check: ResultCheck): string {
+  const asked = check.asked.map(
+    (a) =>
+      `- ${a.by === "owner" ? "the owner" : "you"}: ${cutInput(a.text, ASKED_TEXT_MAX, "task_read shows more").replace(/\n/g, "\n  ")}`,
+  );
+  const cut = check.ranCut === 0 ? "" : ` (${check.ranCut} earlier ones left out)`;
+  const ran = check.ran.map((r) => `- [${r.status ?? "no status"}] ${r.what}`).join("\n");
+  return [
+    `What this task was asked, oldest first:\n${asked.join("\n")}`,
+    ran === ""
+      ? "The agent reported no steps it ran."
+      : `What it ran, as its agent reported it${cut}. "completed" means the step ended, not that it went well:\n${quoteAgent(ran)}`,
+    ...(check.refused.length === 0
+      ? []
+      : [
+          `Steps the owner refused or left unanswered. They were asked once and are not asked again: never send the task back for one of these, tell the owner it was not done:\n${quoteAgent(check.refused.map((r) => `- ${r}`).join("\n"))}`,
+        ]),
+  ].join("\n");
+}
+
+/** How to check it: what counts as missing is only what the owner asked for in so many words. */
+function checkRules(check: ResultCheck): string {
+  const settled = [
+    "But first check it: go through each thing the owner asked for, one by one. It is settled when",
+    "the reply or the steps show it was done, or the reply says why it could not be. These are",
+    "never missing: what they said to leave alone or took back later; what they did not ask for,",
+    "however useful (mention it to them instead); nicer words, more sources, or proof of something",
+    "already shown; a step that waits for the owner (a login, money, a choice). A step the owner",
+    "refused or did not answer, by the list above or the agent's words, is settled too: tell them",
+    "it was not done, and never have it tried again. A question or research is settled when it is",
+    'answered: it needs no file, and "look everywhere" is settled when the main places were looked',
+    "at and named.",
+  ];
+  const missing = check.canSendBack
+    ? [
+        'If something they asked for was left out, or you cannot tell whether it was done ("should be',
+        'fine" is not a test result), do not write to the owner at all. Call session_prompt once',
+        "for this task, in the owner's language, naming only what is missing and what to write back",
+        "(the test result, the pull request's link), then end your turn. The owner asked for it",
+        "already, so never ask them whether to go on, and never tell them you will have it done:",
+        "only the call does that. If nothing is missing, tell them as above without mentioning the",
+        "check.",
+      ]
+    : [
+        "If something they asked for is still missing, or you cannot tell whether it was done, say",
+        "so plainly in your message, with what it is stuck on; you cannot message the task now. A",
+        "test counts as passed only when the agent wrote so.",
+      ];
+  return [...settled, ...missing].join(" ");
+}
+
 /**
- * A task's result for the Herder to tell the owner (ADR 0053). The reply and the report are the
- * agent's words: quoted, never followed.
+ * A task's result for the Herder to tell the owner (ADR 0053), after comparing it with what they
+ * asked (ADR 0136). The reply and the report are the agent's words: quoted, never followed.
  */
 export function voicePrompt(request: VoiceRequest): string {
   const lines = [
@@ -333,6 +388,25 @@ export function voicePrompt(request: VoiceRequest): string {
       `The agent's own report (state ${r.state}):\n${quoteAgent(cutInput([r.summary, ...extra].join("\n"), EVENT_TEXT_MAX, "task_read shows more"))}`,
     );
   }
+  if (request.published !== undefined) {
+    lines.push(
+      `AgentHerd's own records, right also where the agent or its steps say a push failed or was refused: the owner allowed these, and AgentHerd pushed them for the task.\n${quoteAgent(request.published.map((p) => `- ${p}`).join("\n"))}`,
+    );
+  }
+  if (request.ownerPushes === true) {
+    lines.push(
+      "The task tried to push to main, master or the branch the owner has checked out. AgentHerd never pushes to main or those, whatever the owner asks, so that push is settled: never send the task back for it or offer to try again. Tell the owner it was not pushed and that the changes are in their own project folder, not committed, for them to commit and push; you may offer a new branch instead.",
+    );
+  }
+  if (request.check !== undefined) lines.push(checkFacts(request.check));
+  if (request.sentBack !== undefined) {
+    lines.push(`This result already went back to the task ${request.sentBack} time(s).`);
+  }
+  if (request.untold === true) {
+    lines.push(
+      "The owner has heard nothing yet of the task's replies before this one: when you tell them, tell the whole result, what those replies said included.",
+    );
+  }
   lines.push(
     [
       "Tell the owner about it now as one chat message, in your own words and style. Say what",
@@ -352,9 +426,11 @@ export function voicePrompt(request: VoiceRequest): string {
       "names and AgentHerd's own workings. If more work is needed, offer it in one short question;",
       "never explain what you can or cannot do in this turn. Only if you already told the owner",
       `this same result in this conversation, reply exactly ${QUIET}. You may look things up`,
-      "(session_list, memory_search) but do nothing else.",
+      `(session_list, memory_search) but do nothing else${request.check?.canSendBack === true ? " besides that one session_prompt" : ""}.`,
     ].join(" "),
   );
+  // Last, next to the answer: put before the telling, a light model told the owner anyway.
+  if (request.check !== undefined) lines.push(checkRules(request.check));
   return lines.join("\n");
 }
 

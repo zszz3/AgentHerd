@@ -25,6 +25,30 @@ const PUBLISH_HOLD_EN: Record<PublishHold, string> = {
   "nothing-to-publish": "There are no new task changes to publish.",
 };
 
+/** Reasons a push can never go out as it is written, known before the owner is asked. */
+export type PushNeverRuns = Extract<
+  PublishHold,
+  "unsupported-form" | "outside-copy" | "owner-branch"
+>;
+
+const PUSH_NEVER_EN: Record<PushNeverRuns, string> = {
+  "unsupported-form":
+    "A push must be a command of its own that names a configured remote and one branch and nothing else: `git push origin <branch>`, without options, `HEAD:`, pipes or other commands around it. First run the other steps (tests, commit) by themselves, then push like that; AgentHerd asks the owner then. It pushes what is in your working folder, so no branch has to be merged for it. If you were not pushing, write the text with your file tool instead of the shell.",
+  "outside-copy":
+    "AgentHerd pushes only from your own working folder. Run `git push origin <branch>` there, without `cd` or `-C`.",
+  "owner-branch":
+    "AgentHerd never pushes to main, master or the branch the owner has checked out; trying again will not help. Push to a new branch if that serves the request. If the owner asked for exactly this branch, skip the push. After this turn your changes appear in the owner's project folder by themselves, not committed: say in your reply that they can look at them, commit and push there. Do not touch the owner's repository for this: do not switch, merge or move their branches, and do not tell them to push your commits, which may hold files they have not committed.",
+};
+
+const PUSH_NEVER_ZH: Record<PushNeverRuns, string> = {
+  "unsupported-form":
+    "推送要单独写成一条命令，只写已配置的远端和一个分支：`git push origin <分支>`。不带参数，不写 `HEAD:`，不接管道，也不和别的命令连在一起。先把其他步骤（测试、提交）单独跑完，再这样推，到时 AgentHerd 会问负责人。它推的是你工作文件夹里的改动，不用为此合并分支。如果你不是要推送，就用写文件的工具写这段文字，不要用命令行。",
+  "outside-copy":
+    "AgentHerd 只从你自己的工作文件夹推送。在那里直接执行 `git push origin <分支>`，不要用 `cd` 或 `-C`。",
+  "owner-branch":
+    "AgentHerd 从不推送到 main、master 或负责人当前所在的分支，再试也一样。如果推到新分支也能满足要求，就推到新分支。如果负责人要的就是这个分支，就跳过推送。这一轮结束后，你的改动会自动出现在负责人的项目文件夹里，是未提交的状态：在回复里告诉他检查后自己提交、推送。不要为此去动他的仓库：不要切换、合并或移动他的分支，也不要让他推送你的提交，那里面可能带着他还没提交的文件。",
+};
+
 const PUBLISH_HOLD_ZH: Record<PublishHold, string> = {
   "unresolved-conflict": "请先处理任务的文件冲突。",
   "owner-wip-at-start": "任务修改了你在任务开始前已编辑的文件。",
@@ -229,6 +253,16 @@ export interface CoreTexts {
   taskPublished(remote: string, branch: string, files: number): string;
   taskPublishHeld(reason: PublishHold, paths?: string[]): string;
   taskPublishFailed(reason: "identity" | "git"): string;
+  // What a task is told about its push (ADR 0139); each starts with AgentHerd's label.
+  /** Nobody was asked: AgentHerd could never make this push. */
+  pushNotRun(reason: PushNeverRuns): string;
+  /** The owner allowed it and AgentHerd pushed. */
+  pushDone(remote: string, branch: string, files: number, commit: string): string;
+  /** The owner allowed it, and it could not go out. */
+  pushHeld(reason: PublishHold, paths?: string[]): string;
+  pushFailed(reason: "identity" | "git"): string;
+  /** Board line while a task is asked to push the right way. */
+  pushAgain: string;
   /** A card with several approvals. */
   manyWaiting(n: number): string;
   requestCount(n: number): string;
@@ -276,6 +310,8 @@ export interface CoreTexts {
   priorConversation(history: string): string;
   /** Put before the first prompt to a task AgentHerd cut off in the middle of its work (ADR 0062). */
   cutOffCheck: string;
+  /** Before a task's next prompt: files others changed after its last turn (#316). */
+  filesMoved(paths: readonly string[], more: number): string;
   agentCouldNotStart: string;
   agentExited: string;
   turnFailed: string;
@@ -284,6 +320,10 @@ export interface CoreTexts {
   replyHint(chars: number): string;
   /** The hint when the Herder tells the owner about each turn (ADR 0053). */
   voicedReplyHint: string;
+  /** Asks a task that ended its turn without a word what came out of it (ADR 0136). */
+  askResult: string;
+  /** Board line while a task makes up for what the Herder found missing (ADR 0136). */
+  sentBack(missing: string): string;
   /** Report body when the Herder could not speak; the agent's reply is one tap below. */
   herderUnvoiced: string;
   /** Asks for the report body in at most `words` words (ADR 0049). */
@@ -472,6 +512,15 @@ const zh: CoreTexts = {
     reason === "identity"
       ? "发布失败。请在仓库中配置 Git 的 user.name 和 user.email。"
       : "发布失败。请检查 Git 配置和远端连接。",
+  pushNotRun: (reason) =>
+    `（AgentHerd）这条命令整条都没有执行，也没有去问负责人，不是负责人拒绝。${PUSH_NEVER_ZH[reason]}`,
+  pushDone: (remote, branch, files, commit) =>
+    `（AgentHerd）负责人同意了，AgentHerd 已经替你推到 ${remote}/${branch}（${files} 个文件，提交 ${commit}）。推送已经成功，不要再推一次。你自己的命令没有执行，所以它显示失败。远端的提交由 AgentHerd 生成，和你本地的提交号不同，汇报时用这个。`,
+  pushHeld: (reason, paths) =>
+    `（AgentHerd）负责人同意了，但没有推上去。写给负责人的原因是：「${PUBLISH_HOLD_ZH[reason]}」${publishPaths(paths)}\n你能解决就解决后再推一次，不能就在回复里说明。`,
+  pushFailed: (reason) =>
+    `（AgentHerd）负责人同意了，但推送失败：${reason === "identity" ? "仓库没有配置 Git 的 user.name 和 user.email" : "Git 出错，可能是配置或远端连接的问题"}。在回复里说明。`,
+  pushAgain: "把推送单独写成一条命令",
   manyWaiting: (n) => `${n} 个请求等你批`,
   requestCount: (n) => `${n} 个请求`,
   localConfirmation: "这项操作需要额外确认，无法在这里批准。你可以拒绝或选择「先不管」。",
@@ -514,6 +563,8 @@ const zh: CoreTexts = {
       : `接着做：重新启动了 ${agent}，之前的会话没能恢复，下一条消息会带上之前的对话记录`,
   priorConversation: (history) =>
     `[这是接着之前的任务。你之前的会话没能恢复，下面是之前的对话记录，仅供参考：]\n${history}\n[之前的对话到此为止。下面是新的要求：]`,
+  filesMoved: (paths, more) =>
+    `（AgentHerd）你上一轮之后，下面这些文件被别人改过或删掉了，你记得的内容已经过时。要改它们，先重新读一遍，别把这些新改动覆盖掉：\n${paths.map((p) => `- ${p}`).join("\n")}${more === 0 ? "" : `\n- 还有 ${more} 个，用到哪个先读哪个`}`,
   cutOffCheck:
     "（AgentHerd）这个任务上次做到一半，AgentHerd 停了（重启或者崩溃）。接着做之前，先看看项目文件、git status、分支和 PR 现在是什么样；已经做过的事（提交、推送、开 PR、评论）不要再做一遍。",
   agentCouldNotStart: "Agent 启动失败",
@@ -521,7 +572,10 @@ const zh: CoreTexts = {
   turnFailed: "这一轮执行失败",
   modelSwitched: (from, to, why) => `${from} 出错（${why}），还没动手，换成 ${to} 重跑`,
   voicedReplyHint:
-    "[AgentHerd] 你的回复由 AgentHerd 的主管读，再由它用自己的话告诉负责人。每一轮结束时写清楚：做了什么或发现了什么、结果在哪（文件、提交、PR 链接）、还剩什么或需要负责人做什么。不要贴长代码或日志。推送、开或合并 PR、评论、发布、部署、给别人发消息都要等负责人点头；被拒或没人回就跳过那一步、接着做别的，最后说明。下面是任务原文。",
+    "[AgentHerd] 你的回复由 AgentHerd 的主管读，再由它用自己的话告诉负责人。每一轮结束时写清楚：做了什么或发现了什么、结果在哪（文件、提交、PR 链接）、还剩什么或需要负责人做什么。不要贴长代码或日志。任务要求推送、开或合并 PR、评论、发布、部署、给别人发消息时，直接执行那条命令，不要停下来在回复里请求同意：执行时 AgentHerd 会先问负责人，他点头才会真的做。推送单独写成 `git push <远端> <分支>`，AgentHerd 从你的工作文件夹推；不要为此合并或改动负责人仓库里的分支。任务没要求的这类事不要做。被拒或没人回就跳过那一步、接着做别的，最后说明。下面是任务原文。",
+  askResult:
+    "（AgentHerd）你上一轮结束时没有写任何回复。请用几句话说明结果：做了什么或发现了什么、结果在哪、还剩什么。不用重做已经做完的事。",
+  sentBack: (m) => `主管让它补：${m}`,
   herderUnvoiced: "主管暂时说不了话，agent 的原话在下面。",
   replyHint: (n) =>
     `[AgentHerd] 你的回复会在手机上阅读。每条回复不超过 ${n} 字，先写结论；细节写进文件或提交说明，不要贴长代码或日志。下面是任务原文。`,
@@ -716,6 +770,15 @@ const en: CoreTexts = {
     reason === "identity"
       ? "Publish failed. Set Git user.name and user.email in your repository."
       : "Publish failed. Check Git configuration and the remote connection.",
+  pushNotRun: (reason) =>
+    `(AgentHerd) No part of this command ran, and the owner was not asked: they did not refuse it. ${PUSH_NEVER_EN[reason]}`,
+  pushDone: (remote, branch, files, commit) =>
+    `(AgentHerd) The owner allowed it, and AgentHerd pushed your work to ${remote}/${branch} for you (${files} ${files === 1 ? "file" : "files"}, commit ${commit}). The push succeeded; do not push again. Your own command did not run, which is why it shows as failed. AgentHerd made the commit on the remote, so its id differs from your local one; use this id when you report.`,
+  pushHeld: (reason, paths) =>
+    `(AgentHerd) The owner allowed it, but it was not pushed. The reason as the owner reads it: "${PUBLISH_HOLD_EN[reason]}"${publishPaths(paths)}\nIf you can fix that, do so and push again; otherwise say so in your reply.`,
+  pushFailed: (reason) =>
+    `(AgentHerd) The owner allowed it, but the push failed: ${reason === "identity" ? "Git user.name and user.email are not set in the repository" : "a Git error, perhaps its configuration or the connection to the remote"}. Say so in your reply.`,
+  pushAgain: "push with a command of its own",
   manyWaiting: (n) => `${n} requests waiting for you`,
   requestCount: (n) => `${n} requests`,
   localConfirmation:
@@ -761,6 +824,8 @@ const en: CoreTexts = {
       : `Continuing: restarted ${agent}; its earlier session could not be opened, so the next prompt carries the earlier conversation`,
   priorConversation: (history) =>
     `[This continues an earlier task. Your earlier session could not be opened; the conversation so far, for reference:]\n${history}\n[End of the earlier conversation. The new request follows:]`,
+  filesMoved: (paths, more) =>
+    `(AgentHerd) After your last turn, others changed or deleted the files below, so what you remember of them is out of date. Read them again before you change them, and do not overwrite the newer changes:\n${paths.map((p) => `- ${p}`).join("\n")}${more === 0 ? "" : `\n- and ${more} more; read any file again before you change it`}`,
   cutOffCheck:
     "(AgentHerd) AgentHerd stopped (a restart or a crash) while this task was in the middle of its work. Before going on, look at the project files, git status, the branch and any pull request as they are now; do not do again what is already done (commits, pushes, pull requests, comments).",
   agentCouldNotStart: "the agent could not start",
@@ -769,7 +834,10 @@ const en: CoreTexts = {
   modelSwitched: (from, to, why) =>
     `${from} failed (${why}) before doing anything; running again with ${to}`,
   voicedReplyHint:
-    "[AgentHerd] AgentHerd's Herder reads your reply and tells the owner about it in its own words. End each turn with a complete, plain account: what you did or found, where the results are (files, commits, pull request links), and what is left or needs the owner. Do not paste long code or logs. Pushing, opening or merging pull requests, comments, publishing, deploying and messages to people wait for the owner's OK; if one is refused or not answered, skip that step, go on with the rest, and say so at the end. The owner's task follows.",
+    "[AgentHerd] AgentHerd's Herder reads your reply and tells the owner about it in its own words. End each turn with a complete, plain account: what you did or found, where the results are (files, commits, pull request links), and what is left or needs the owner. Do not paste long code or logs. When the task asks to push, open or merge a pull request, comment, publish, deploy or message people, run that command; do not stop to ask for permission in your reply. AgentHerd asks the owner when it runs, and it happens only once they agree. Push with a command of its own, `git push <remote> <branch>`; AgentHerd pushes from your working folder, so do not merge into or change branches in the owner's repository for it. Do none of these when the task does not ask for it. If one is refused or not answered, skip that step, go on with the rest, and say so at the end. The owner's task follows.",
+  askResult:
+    "(AgentHerd) Your last turn ended without a reply. Say in a few sentences what came out of it: what you did or found, where the results are, and what is left. Do not redo what is already done.",
+  sentBack: (m) => `Sent back for: ${m}`,
   herderUnvoiced: "The Herder cannot speak right now; the agent's own words are below.",
   replyHint: (n) =>
     [

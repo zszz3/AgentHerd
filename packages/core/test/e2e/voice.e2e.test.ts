@@ -11,7 +11,7 @@ import type { AgentProfile, ReportView, TextView } from "@agentherd/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeClock } from "../../src/clock.ts";
 import { Herd } from "../../src/herd.ts";
-import type { HerderEvent, VoiceRequest } from "../../src/herder-port.ts";
+import type { HerderEvent, VoiceAnswer, VoiceRequest } from "../../src/herder-port.ts";
 import { Store } from "../../src/store.ts";
 import { VOICE_TIMEOUT_MS } from "../../src/task-report.ts";
 
@@ -38,7 +38,7 @@ function profile(script: string): AgentProfile {
 
 async function setup(
   script: string,
-  voice: (request: VoiceRequest) => Promise<string | undefined>,
+  voice: (request: VoiceRequest) => Promise<VoiceAnswer>,
   clock?: FakeClock,
 ) {
   const channel = new FakeChannel("owner");
@@ -122,6 +122,26 @@ describe("E2E-HERDER-VOICE (ADR 0053)", () => {
     await turn;
     await until(() => store.auditRows("report.silent").length === 1);
     expect(reports(channel)).toEqual([]);
+  });
+
+  it("a result the owner's own words hold back stays on the board (ADR 0102)", async () => {
+    const { channel, herd, store, asked } = await setup(DONE, async () => ({ heldBack: true }));
+    const { taskId, turn } = await herd.startTask(
+      "mock",
+      dir,
+      "早查",
+      "早查",
+      undefined,
+      undefined,
+      undefined,
+      "herder",
+    );
+    await turn;
+    await until(() => store.auditRows("report.silent").length === 1);
+    expect(asked.map((r) => r.from)).toEqual(["herder"]);
+    expect(reports(channel)).toEqual([]);
+    expect(texts(channel)).toEqual([]);
+    expect(herd.tasks().find((t) => t.id === taskId)?.lastReport).toContain("3 处残留仍存在");
   });
 
   it("when the Herder cannot speak, the result goes out with the agent's reply", async () => {

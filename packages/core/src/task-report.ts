@@ -4,7 +4,7 @@ import type { MessageRef, TextTone } from "@agentherd/protocol";
 import type { Timer } from "./clock.ts";
 import { headTail } from "./cut-text.ts";
 import { type Following, firstLine, type HerdContext, say } from "./herd-context.ts";
-import type { VoiceRequest } from "./herder-port.ts";
+import type { SendBack, VoiceAnswer, VoiceRequest } from "./herder-port.ts";
 import type { HerdReport } from "./mcp-gateway.ts";
 import { type NoticeKind, type NoticeLevel, noticeLevel } from "./notices.ts";
 import { shortTitle, UNSURE_SHOWN } from "./outside-actions.ts";
@@ -19,6 +19,7 @@ import {
   summaryPrompt,
   withFiles,
 } from "./report.ts";
+import { canSendBack, checkOf, pushFacts } from "./result-check.ts";
 import { stageOf } from "./tasks.ts";
 import type { Alarm } from "./watchdog.ts";
 
@@ -88,13 +89,17 @@ export function applyReport(ctx: HerdContext, f: Following, report: HerdReport):
       taskId: f.task.id,
       title: f.task.title,
       result: state,
+      ...(f.turnFrom === undefined ? {} : { from: f.turnFrom }),
       reply: f.turn.text,
       report,
+      ...(f.sentBack === undefined ? {} : { sentBack: f.sentBack }),
+      ...(joined(f.untold ?? []) === "" ? {} : { untold: true }),
+      ...pushFacts(ctx, f.task.id),
     });
     if (words === "") return;
     await say(
       ctx,
-      words ?? ctx.texts.reportNotice(state, report.summary),
+      typeof words === "string" ? words : ctx.texts.reportNotice(state, report.summary),
       f.task.title,
       state === "waiting" ? undefined : "alarm",
       f.task.id,
@@ -113,9 +118,10 @@ export const EVENT_REPLY_MAX = 1000;
 
 /**
  * The Herder's words for a task's result (ADR 0053): "" when it chose to say nothing, undefined
- * when there is no speaking Herder or it failed or took longer than {@link VOICE_TIMEOUT_MS}.
+ * when there is no speaking Herder or it failed or took longer than {@link VOICE_TIMEOUT_MS}. A
+ * request with a check may come back as a {@link SendBack} instead (ADR 0136).
  */
-export async function voice(ctx: HerdContext, request: VoiceRequest): Promise<string | undefined> {
+export async function voice(ctx: HerdContext, request: VoiceRequest): Promise<VoiceAnswer> {
   const herder = ctx.herder();
   if (herder?.voice === undefined) return undefined;
   let timer: Timer | undefined;
@@ -172,6 +178,8 @@ export async function askSummary(
  * agent's own report of this turn: the board and the Herder still learn it. With a Herder that
  * speaks (ADR 0053) the body is its words and the agent's reply is one tap below; otherwise the
  * agent's own short text (ADR 0049).
+ * @returns the prompt the task must get first (ADR 0136); then nothing was sent, and the replies
+ *   so far wait in `f.untold` for the next report.
  */
 export async function sendReport(
   ctx: HerdContext,
@@ -179,12 +187,12 @@ export async function sendReport(
   reply: string,
   ask: (() => Promise<SummaryAnswer>) | null,
   toOwner = true,
-): Promise<void> {
+): Promise<SendBack | undefined> {
   // Marked while it runs: the stage may already say done, and the host holds the documents the
   // task wrote for this report until it is sent (ADR 0108).
   f.reporting = true;
   try {
-    await writeReport(ctx, f, reply, ask, toOwner);
+    return await writeReport(ctx, f, reply, ask, toOwner);
   } finally {
     f.reporting = false;
   }
@@ -196,8 +204,15 @@ async function writeReport(
   reply: string,
   ask: (() => Promise<SummaryAnswer>) | null,
   toOwner: boolean,
-): Promise<void> {
+): Promise<SendBack | undefined> {
   restage(ctx, f);
+  // A push that could not run, and an agent that was not told why during its turn (ADR 0139).
+  const pushNote = f.pushNote;
+  delete f.pushNote;
+  if (pushNote !== undefined && f.finished && canSendBack(f)) {
+    f.untold = [...(f.untold ?? []), reply];
+    return sendBack(ctx, f, { missing: ctx.texts.pushAgain, prompt: pushNote });
+  }
   // The agent's own report of a turn that ended normally speaks first (ADR 0049).
   const own = ask !== null && f.report !== undefined && f.report.state !== "progress";
   // A turn its pull request woke that the task handled on its own goes on the board, not to the
@@ -217,35 +232,73 @@ async function writeReport(
         text: summary ?? headTail(reply.trim(), EVENT_REPLY_MAX, "task_read gives the whole reply"),
         shown: level === "board" ? "board" : "none",
       });
-      return;
+      return undefined;
     }
   }
+  // What the agent wrote before its result went back to it (ADR 0136): the owner has not seen it.
+  // Taken now, so a task that ends meanwhile does not report it a second time.
+  const before = f.untold ?? [];
+  delete f.untold;
+  const full = joined([...before, reply]);
   // Its turn was cut because the owner ended the task: stopped, not failed (ADR 0072).
   const stopped = f.ended && f.endedWhy === ctx.texts.endedByOwner && !f.finished;
   const speaks = toOwner && ctx.herder()?.voice !== undefined;
   let body: ReportBody;
   if (speaks) {
-    const words = await voice(ctx, {
+    const result = stopped ? "stopped" : reportResult(f.task.stage);
+    const check = result === "done" ? checkOf(ctx, f) : undefined;
+    // Nothing to check in an empty reply: the task is asked for its result once (ADR 0136).
+    if (check?.canSendBack === true && f.sentBack === undefined && !own && reply.trim() === "") {
+      f.untold = before;
+      return sendBack(ctx, f, { missing: ctx.texts.noReply, prompt: ctx.texts.askResult });
+    }
+    const request: VoiceRequest = {
       kind: "report",
       taskId: f.task.id,
       title: f.task.title,
-      result: stopped ? "stopped" : reportResult(f.task.stage),
-      reply,
+      result,
+      ...(f.turnFrom === undefined ? {} : { from: f.turnFrom }),
+      reply: reply.trim() === "" ? (before.at(-1) ?? "") : reply,
       ...(own && f.report !== undefined ? { report: f.report } : {}),
-    });
-    if (words === "") {
+      ...(check === undefined ? {} : { check }),
+      ...(f.sentBack === undefined ? {} : { sentBack: f.sentBack }),
+      ...(joined(before) === "" ? {} : { untold: true }),
+      ...pushFacts(ctx, f.task.id),
+    };
+    let words = await voice(ctx, request);
+    if (typeof words === "object" && "prompt" in words && check !== undefined) {
+      // Newer words of the owner wait for the task: they may change what is missing, so they go
+      // first and the next result is checked against all of them.
+      if (!f.ended && f.queue.some((q) => q.wake !== true && q.from !== "pull-request")) {
+        f.untold = [...before, reply];
+        ctx.store.audit("report.held", { taskId: f.task.id });
+        return undefined;
+      }
+      if (canSendBack(f)) {
+        f.untold = [...before, reply];
+        return sendBack(ctx, f, words);
+      }
+      // It ended meanwhile, or went back often enough: the Herder tells the owner after all.
+      if (check.canSendBack) {
+        words = await voice(ctx, { ...request, check: { ...check, canSendBack: false } });
+      }
+    }
+    // Silence means the owner knows it already, which cannot be so for a result that went back.
+    // Their own words for a timer hold also then (ADR 0102).
+    const heldBack = typeof words === "object" && "heldBack" in words;
+    if (heldBack || (words === "" && f.sentBack === undefined && before.length === 0)) {
       ctx.store.audit("report.silent", { taskId: f.task.id });
       setReport(ctx, f, ctx.texts.reported(firstLine(reply)));
-      return;
+      return undefined;
     }
-    const full = reply.trim();
+    const said = typeof words === "string" && words !== "" ? words : undefined;
     body = {
-      body: words ?? (full === "" ? ctx.texts.noReply : ctx.texts.herderUnvoiced),
+      body: said ?? (full === "" ? ctx.texts.noReply : ctx.texts.herderUnvoiced),
       summarized: full !== "",
       ...(full === "" ? {} : { fullReply: full }),
     };
   } else {
-    body = await reportBody(reply, ask ?? (() => Promise.reject(new Error("no summary turn"))), {
+    body = await reportBody(full, ask ?? (() => Promise.reject(new Error("no summary turn"))), {
       maxWords: ctx.opts.reportMaxWords ?? REPORT_MAX_WORDS,
       noReply: ctx.texts.noReply,
       ...(own && f.report !== undefined ? { summary: f.report.summary } : {}),
@@ -268,13 +321,40 @@ async function writeReport(
   }
   setReport(ctx, f, ctx.texts.reported(firstLine(body.body)), local);
   // A Herder that spoke has the report in its conversation already.
-  if (speaks) return;
+  if (speaks) return undefined;
   ctx.herder()?.event({
     kind: "task-reported",
     taskId: f.task.id,
     title: f.task.title,
     text: body.body,
   });
+  return undefined;
+}
+
+const joined = (replies: readonly string[]): string =>
+  replies
+    .map((r) => r.trim())
+    .filter((r) => r !== "")
+    .join("\n\n");
+
+/** A reply for the owner, after the ones they were not told yet (ADR 0136), which are told now. */
+export function withUntold(f: Following, reply: string): string {
+  if (f.untold === undefined) return reply;
+  const full = joined([...f.untold, reply]);
+  delete f.untold;
+  return full;
+}
+
+/** The result goes back to the task (ADR 0136): the board says for what, the phone stays quiet. */
+function sendBack(ctx: HerdContext, f: Following, back: SendBack): SendBack {
+  f.sentBack = (f.sentBack ?? 0) + 1;
+  ctx.store.audit("report.sent-back", {
+    taskId: f.task.id,
+    times: f.sentBack,
+    missing: back.missing,
+  });
+  setReport(ctx, f, ctx.texts.sentBack(firstLine(back.missing)));
+  return back;
 }
 
 /**

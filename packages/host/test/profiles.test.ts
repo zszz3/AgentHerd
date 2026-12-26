@@ -111,6 +111,44 @@ describe("availableProfiles", () => {
   });
 });
 
+it("keeps a configured Qwen profile unchanged even with the built-in command", () => {
+  const find = (id: string) => (id === "qwen" ? "/bin/qwen" : undefined);
+  const builtin = resolveProfile("qwen", { configured: [], find });
+  expect(builtin.initialMode).toBe("default");
+  const custom = {
+    id: "qwen",
+    name: "Qwen Code",
+    command: builtin.command,
+    env: {},
+    exporter: null,
+    ownModels: true,
+  };
+  const opts = { configured: [{ ...custom }], find };
+  expect(resolveProfile("qwen", opts)).toStrictEqual(custom);
+  expect(availableProfiles(opts)).toStrictEqual([custom]);
+});
+
+it.each(["qwen", "custom", "zcode"])(
+  "ignores initialMode in a configured %s profile in both resolvers",
+  (id) => {
+    const profile = {
+      id,
+      name: "Configured agent",
+      command: ["my-agent", "--acp"],
+      env: {},
+      exporter: null,
+      mode: "plan",
+      ownModels: false,
+    };
+    const configured = Object.freeze({ ...profile, initialMode: "auto" });
+    const opts = { configured: [configured], find: () => undefined };
+    const expected = id === "zcode" ? { ...profile, mode: "build", ownModels: true } : profile;
+    expect(resolveProfile(id, opts)).toStrictEqual(expected);
+    expect(availableProfiles(opts)).toStrictEqual([expected]);
+    expect(configured.initialMode).toBe("auto");
+  },
+);
+
 describe("configured ZCode profiles", () => {
   it.each([{}, { mode: "yolo", ownModels: false }])(
     "keeps the launch config but enforces ZCode's mode and native account in both resolvers (%j)",

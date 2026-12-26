@@ -46,6 +46,54 @@ afterEach(() => {
 });
 
 describe("Workspaces", () => {
+  describe("files others changed since the task's last turn", () => {
+    const id = "task-0099-moved";
+    const setup = async () => {
+      const spaces = new Workspaces(home);
+      const ws = await spaces.create(id, project);
+      await spaces.beforeTurn(ws, id);
+      return { spaces, ws };
+    };
+
+    it("names what changed between two turns, once", async () => {
+      const { spaces, ws } = await setup();
+      writeFileSync(join(ws.cwd, "a.txt"), "task\n");
+      await spaces.afterTurn(ws, id);
+      expect(ws.moved).toBeUndefined();
+      writeFileSync(join(project, "b.txt"), "owner\n");
+      await spaces.beforeTurn(ws, id);
+      // Its own change to a.txt is no news to it.
+      expect(spaces.takeMoved(ws)).toEqual(["b.txt"]);
+      expect(spaces.takeMoved(ws)).toEqual([]);
+    });
+
+    it("names what changed while the task's turn ran", async () => {
+      const { spaces, ws } = await setup();
+      writeFileSync(join(ws.cwd, "a.txt"), "task\n");
+      writeFileSync(join(project, "a.txt"), "owner\n");
+      writeFileSync(join(project, "b.txt"), "owner\n");
+      await spaces.afterTurn(ws, id);
+      await spaces.beforeTurn(ws, id);
+      // a.txt: both changed it and the owner's version was kept, also in the copy.
+      expect(read(join(ws.cwd, "a.txt"))).toBe("owner\n");
+      expect(spaces.takeMoved(ws)).toEqual(["a.txt", "b.txt"]);
+    });
+
+    it("names what changed while the task was ended, and a file that was deleted", async () => {
+      const { spaces, ws } = await setup();
+      await spaces.afterTurn(ws, id);
+      await spaces.remove(ws);
+      writeFileSync(join(project, "a.txt"), "owner\n");
+      rmSync(join(project, "b.txt"));
+      // As it comes back from herd.db.
+      const again = await spaces.create(id, undefined, {
+        previous: JSON.parse(JSON.stringify(ws)),
+      });
+      await spaces.beforeTurn(again, id);
+      expect(spaces.takeMoved(again)).toEqual(["a.txt", "b.txt"]);
+    });
+  });
+
   it("removes the copy without touching linked dependencies", async () => {
     mkdirSync(join(project, "node_modules", "x"), { recursive: true });
     writeFileSync(join(project, "node_modules", "x", "index.js"), "dep\n");

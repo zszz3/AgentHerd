@@ -42,7 +42,12 @@ function profile(script: string, extra: Partial<AgentProfile> = {}): AgentProfil
   };
 }
 
-async function setup(p: AgentProfile, apps?: AppTools, mode: Mode = "assist") {
+async function setup(
+  p: AgentProfile,
+  apps?: AppTools,
+  mode: Mode = "assist",
+  onRegister?: (herd: Herd, token: string) => void,
+) {
   const tokens: string[] = [];
   const channel = new FakeChannel("owner");
   const herd = new Herd({
@@ -58,6 +63,7 @@ async function setup(p: AgentProfile, apps?: AppTools, mode: Mode = "assist") {
     boardDebounceMs: 10,
     mcpServer: (token): StdioMcpServer => {
       tokens.push(token);
+      onRegister?.(herd, token);
       return { name: "agentherd", command: "relay", args: [], env: [{ name: "T", value: token }] };
     },
   });
@@ -78,6 +84,26 @@ const report = (state: string, summary: string) => ({
 });
 
 describe("E2E-MCP-HERD-REPORT", () => {
+  it("keeps Qwen tools unavailable until the initial approval mode is confirmed", async () => {
+    const qwen = profile(`new_mode: default\n${SLOW}`, {
+      id: "qwen",
+      ownModels: true,
+      initialMode: "default",
+    });
+    let early: ReturnType<Herd["mcp"]> | undefined;
+    const { herd, tokens } = await setup(qwen, undefined, "assist", (host, token) => {
+      early = host.mcp(token, report("blocked", "Too early"));
+    });
+    const { turn } = await herd.startTask("qwen", dir, "Check the build");
+    expect((await early)?.result).toMatchObject({
+      isError: true,
+      content: [{ text: "the task session is not ready" }],
+    });
+    const reply = await herd.mcp(tokens[0] as string, report("blocked", "Need input"));
+    expect(reply?.result).toEqual({ content: [{ type: "text", text: "reported" }] });
+    await turn;
+  });
+
   it.each([
     { id: "mock", name: "Mock" },
     { id: "omp", name: "Oh My Pi", ownModels: true },

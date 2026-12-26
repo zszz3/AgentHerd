@@ -38,6 +38,7 @@ new type, table, IPC channel or product string.
 | **Task** | One piece of work the Herder started for the owner, with its session(s) | job, ticket |
 | **Tool catalog** | The one list of every tool AgentHerd can run, from every source, reachable through `tool_search`, `tool_show` and `tool_call` ([ADR 0110](../adr/0110-one-tool-catalog-and-three-entry-tools.md)) | router, registry, tool list |
 | **Connection** | One app, account or source the owner turned on in 应用连接 (Composio toolkit, 小红书, 知乎, news, 自选股, 雪球基金, plugins, 企业微信, 钉钉, 飞书) | integration, provider, source (for one connection) |
+| **Project id** | The random id of a project, the same for every folder that holds it. Which folders those are is kept per device | project path, repo id |
 | **Sync server** | The server that passes messages between paired devices and keeps them, encrypted, for one that is off. The owner runs it ([ADR 0131](../adr/0131-the-owner-chooses-the-sync-server.md)) | relay, hub, cloud |
 | **Paired device** | Another device of the owner that this one trusts, by its key ([ADR 0132](../adr/0132-devices-pair-by-link-and-compared-digits.md)) | peer, node |
 | **Herd key** | The key all paired devices share and the sync server never has | group key, password |

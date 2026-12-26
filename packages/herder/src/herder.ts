@@ -14,6 +14,7 @@ import type {
   LiveOwnerTurn,
   OwnerImage,
   Schedule,
+  VoiceAnswer,
   VoiceRequest,
 } from "@agentherd/core";
 import { countTokens, dataHomes, REVIEW_JOB } from "@agentherd/core";
@@ -42,6 +43,7 @@ import type { TierPlacement } from "./model-guide.ts";
 import {
   accountsPrompt,
   eventsPrompt,
+  HERDER_LABEL,
   intakePrompt,
   lettersLine,
   lettersPrompt,
@@ -111,7 +113,7 @@ type Job = (
   | { kind: "intake"; text: string; auto: boolean; trial?: boolean }
   | { kind: "scheduled"; schedule: Schedule }
   | { kind: "letters"; delivery: LetterDelivery }
-  | { kind: "voice"; request: VoiceRequest; done: (words: string | undefined) => void }
+  | { kind: "voice"; request: VoiceRequest; done: (words: VoiceAnswer) => void }
 ) & {
   recorded?: boolean;
   /** The owner's message or answer kept in herd.db until its turn ran (ADR 0062). */
@@ -192,6 +194,11 @@ export class Herder implements HerderPort {
   private readonly sleep: (ms: number) => Promise<void>;
   /** A message every model failed on; it runs before anything else (ADR 0037). */
   private held: Job | undefined;
+  /**
+   * Tasks that work for a timer, with the owner's words for it: 「没有就不用说」 holds for their
+   * result too (ADR 0102). Kept in memory only; when it is lost the result is told.
+   */
+  private readonly timerTasks = new Map<string, { id: string; words: string }>();
   private heldTimer: ReturnType<typeof setTimeout> | undefined;
   /** A 「重试」 card is out for the held message; it is closed once that ran (ADR 0037). */
   private alerted = false;
@@ -420,9 +427,10 @@ export class Herder implements HerderPort {
 
   /**
    * Tells the owner a task's result in the Herder's words (ADR 0053), after the turns queued
-   * before it. "" when it chose to say nothing; undefined when it could not speak.
+   * before it. "" when it chose to say nothing; undefined when it could not speak. A result that
+   * misses something the owner asked for goes back to the task instead (ADR 0136).
    */
-  voice(request: VoiceRequest): Promise<string | undefined> {
+  voice(request: VoiceRequest): Promise<VoiceAnswer> {
     if (this.stopped) return Promise.resolve(undefined);
     return new Promise((done) => this.enqueue({ kind: "voice", request, done }));
   }
@@ -590,7 +598,11 @@ export class Herder implements HerderPort {
       if (!job.recorded) this.host.recordTurn("owner", job.text);
       prompt = ownerMessagePrompt(job.text, images, this.host.texts);
     } else if (job.kind === "voice") {
-      // Nothing the owner said: the turn may look things up but change nothing.
+      // Nothing the owner said: the turn may look things up but change nothing, except send the
+      // result back to its own task (ADR 0136).
+      const { check, taskId } = job.request;
+      // The owner wrote to the task themselves: from here on its results are theirs to hear.
+      if (job.request.from === "owner") this.timerTasks.delete(taskId);
       this.turn = {
         kind: "event",
         ownerText: "",
@@ -599,6 +611,7 @@ export class Herder implements HerderPort {
         asked: false,
         notified: false,
         pickedDirs: [],
+        ...(check?.canSendBack === true ? { sendBack: { taskId } } : {}),
       };
       prompt = voicePrompt(job.request);
     } else if (job.kind === "scheduled") {
@@ -703,10 +716,17 @@ export class Herder implements HerderPort {
       done = await this.runWithRetries(job, prompt, images);
     } finally {
       this.activeTurnMemory = "";
+      this.noteTimerTasks(job);
     }
     this.countForReview(prompt, done ? this.lastReply() : "");
     if (!done) {
       if (job.kind === "voice") job.done(undefined);
+      return;
+    }
+    const missing = this.turn.sendBack?.text;
+    if (job.kind === "voice" && missing !== undefined) {
+      this.save();
+      job.done({ missing, prompt: `${HERDER_LABEL}\n${missing}` });
       return;
     }
     const raw = this.turn.asked ? "" : this.lastReply();
@@ -762,7 +782,10 @@ export class Herder implements HerderPort {
       return;
     }
     // The owner said when to keep quiet; code checks the reply against that once more (ADR 0102).
-    if (job.kind === "scheduled" && (await this.heldBack(job.schedule.prompt, text))) {
+    if (
+      job.kind === "scheduled" &&
+      (await this.heldBack(job.schedule.prompt, text, this.turn.gaveWork !== undefined))
+    ) {
       this.host.audit("schedule.quiet", { id: job.schedule.id, by: "check" });
       this.save();
       return;
@@ -776,6 +799,11 @@ export class Herder implements HerderPort {
     if (job.kind === "voice" && quietReply(text)) {
       this.save();
       job.done("");
+      return;
+    }
+    if (job.kind === "voice" && (await this.timerHolds(job.request, text))) {
+      this.save();
+      job.done({ heldBack: true });
       return;
     }
     if (job.kind === "voice") {
@@ -819,11 +847,32 @@ export class Herder implements HerderPort {
     this.suggestAbort = undefined;
   }
 
+  /** Remembers which tasks a timer's turn gave work to; other work on a task is no timer's. */
+  private noteTimerTasks(job: Job): void {
+    for (const taskId of this.turn.gaveWork ?? []) {
+      if (job.kind !== "scheduled") this.timerTasks.delete(taskId);
+      else this.timerTasks.set(taskId, { id: job.schedule.id, words: job.schedule.prompt });
+    }
+  }
+
+  /**
+   * Whether the owner's words for a timer say not to tell this result of its task (ADR 0102). Only
+   * work that ended well: a failure or a question is always told.
+   */
+  private async timerHolds(request: VoiceRequest, text: string): Promise<boolean> {
+    const { taskId } = request;
+    const timer = this.timerTasks.get(taskId);
+    if (timer === undefined || request.kind !== "report" || request.result !== "done") return false;
+    if (request.from === "pull-request" || !(await this.heldBack(timer.words, text))) return false;
+    this.host.audit("schedule.quiet", { id: timer.id, by: "check", taskId });
+    return true;
+  }
+
   /**
    * Whether a timer's reply goes against the owner's own words for it (「没有就不用说」): one small
    * request with no tools (ADR 0102). Only when those words say when to keep quiet.
    */
-  private async heldBack(words: string, reply: string): Promise<boolean> {
+  private async heldBack(words: string, reply: string, handedOn = false): Promise<boolean> {
     if (reply === "" || !asksForQuiet(words)) return false;
     const model = this.current.model;
     const apiKey = this.current.apiKey ?? (await this.ownKey?.(model.provider));
@@ -833,6 +882,7 @@ export class Herder implements HerderPort {
       ...(apiKey === undefined ? {} : { apiKey }),
       words,
       reply,
+      handedOn,
     });
   }
 

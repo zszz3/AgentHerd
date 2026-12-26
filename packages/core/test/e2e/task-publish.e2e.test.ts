@@ -2,9 +2,13 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { FakeChannel } from "@agentherd/channel-fake";
 import type { ItemView } from "@agentherd/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../../src/clock.ts";
+import type { VoiceRequest } from "../../src/herder-port.ts";
+import type { Store } from "../../src/store.ts";
+import { CORE_TEXTS } from "../../src/texts.ts";
 import { Workspaces } from "../../src/workspace.ts";
 import { isOpenItem, ONE_PERMISSION, setup } from "./approval-fixture.ts";
 
@@ -78,8 +82,153 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
     20_000,
   );
 
+  /** One turn that asks for each command in order; the agent goes on after a refusal. */
+  const turn = (...commands: string[]) =>
+    `  -${commands
+      .map(
+        (c, i) =>
+          `${i === 0 ? "" : "   "} - request_permission:\n        toolCall: { id: t${i}, title: "Run", kind: execute, command: ${JSON.stringify(c)} }\n        expect: deny\n        on_reject: continue\n`,
+      )
+      .join("")}    - message: "over"\n    - end_turn: end_turn\n`;
+  const replies = (store: Store, taskId: string) =>
+    store
+      .transcript(taskId)
+      .filter((e) => e.role === "agent")
+      .map((e) => e.text)
+      .join("\n");
+  const T = CORE_TEXTS.en;
+  const cards = (c: FakeChannel) => c.ofKind("item");
+
+  // Every form is tested with taskPushPlan (packages/rules); a run takes 8 s on Windows CI.
+  it.each([
+    ["git add -A && git commit -m x && git push origin task", "unsupported-form"],
+    ["git push origin main", "owner-branch"],
+    // Told only about the form, a task put its commits on the owner's main to push that.
+    ["git push origin HEAD:main", "owner-branch"],
+    ["npm test && git commit -am x && git push -u origin main", "owner-branch"],
+  ] as const)(
+    "a push it could never make asks nobody and tells the task what to do: %s (#317)",
+    async (command, reason) => {
+      const { project, remoteRefs } = publishFixture();
+      const { channel, herd, store } = await setup(`notes: true\nturns:\n${turn(command)}`);
+      const { taskId, turn: done } = await herd.startTask("mock", project, "fix it and push");
+      await done;
+      expect(cards(channel)).toHaveLength(0);
+      expect(replies(store, taskId)).toContain(`Note: ${T.pushNotRun(reason)}`);
+      expect(store.auditRows("publish.held").map((r) => r.data)).toEqual([
+        { taskId, reason, asked: false },
+      ]);
+      // Nobody said no: the Herder must not take it for a step the owner refused (ADR 0136).
+      expect(store.refusedSteps(taskId)).toEqual([]);
+      expect(remoteRefs()).toBe("");
+    },
+    60_000,
+  );
+
+  it("the task then pushes the right way, and learns that it went out (#317, #318)", {
+    timeout: 60_000,
+  }, async () => {
+    const { project, git, remoteRefs } = publishFixture();
+    const voiced: VoiceRequest[] = [];
+    const { channel, herd, store } = await setup(
+      `notes: true\nturns:\n${turn("git commit -am x && git push -u origin task", "git push origin task")}`,
+      { voiced },
+    );
+    const { taskId, turn: done } = await herd.startTask("mock", project, "fix it and push");
+    const card = await channel.waitFor(isOpenItem);
+    writeFileSync(join(store.task(taskId)?.workspace?.root as string, "task.txt"), "change\n");
+    await channel.tap((card.view as ItemView).itemId, "allow");
+    await done;
+    expect(cards(channel)).toHaveLength(1);
+    expect(remoteRefs()).toContain("refs/heads/task");
+    const commit = git("ls-remote", "origin", "refs/heads/task").slice(0, 7);
+    expect(replies(store, taskId)).toContain(`Note: ${T.pushDone("origin", "task", 1, commit)}`);
+    // The Herder has it from AgentHerd's records too, whatever the agent makes of it.
+    expect(voiced.at(-1)?.published).toEqual(["git push origin task"]);
+  });
+
+  it("the Herder learns that a push to main is the owner's to make, until they ask anew", {
+    timeout: 60_000,
+  }, async () => {
+    const { project } = publishFixture();
+    const voiced: VoiceRequest[] = [];
+    const { herd } = await setup(
+      `notes: true\nturns:\n${turn("git push origin HEAD:main")}${turn("git push -u origin x")}`,
+      { voiced },
+    );
+    const { taskId, turn: done } = await herd.startTask("mock", project, "push it to main");
+    await done;
+    await herd.promptTask(taskId, "then to a new branch");
+    expect(voiced.map((v) => v.ownerPushes)).toEqual([true, undefined]);
+  });
+
+  it("a push the owner allowed that cannot go out says why (#318)", {
+    timeout: 20_000,
+  }, async () => {
+    const { project } = publishFixture();
+    const { channel, herd, store } = await setup(
+      `notes: true\nturns:\n${turn("git push origin task")}`,
+    );
+    const { taskId, turn: done } = await herd.startTask("mock", project, "push it");
+    const card = await channel.waitFor(isOpenItem);
+    await channel.tap((card.view as ItemView).itemId, "allow");
+    await done;
+    expect(replies(store, taskId)).toContain(`Note: ${T.pushHeld("nothing-to-publish")}`);
+  });
+
+  it("a push the owner refused says no more than that", { timeout: 20_000 }, async () => {
+    const { project } = publishFixture();
+    const { channel, herd, store } = await setup(
+      `notes: true\nturns:\n${turn("git push origin task")}`,
+    );
+    const { taskId, turn: done } = await herd.startTask("mock", project, "push it");
+    const card = await channel.waitFor(isOpenItem);
+    await channel.tap((card.view as ItemView).itemId, "deny");
+    await done;
+    expect(replies(store, taskId)).not.toContain("Note:");
+  });
+
+  it("an agent that cannot read the note gets it as its next prompt; the owner hears once", {
+    timeout: 60_000,
+  }, async () => {
+    const { project, remoteRefs } = publishFixture();
+    const voiced: VoiceRequest[] = [];
+    const { channel, herd, store } = await setup(
+      `turns:\n${turn("git push -u origin task")}${turn("git push origin task")}`,
+      { voiced },
+    );
+    const { taskId } = await herd.startTask("mock", project, "push it");
+    const card = await channel.waitFor(isOpenItem);
+    expect(store.prompts(taskId).map((p) => p.text)).toEqual([
+      "push it",
+      T.pushNotRun("unsupported-form"),
+    ]);
+    expect(channel.ofKind("report")).toHaveLength(0);
+    writeFileSync(join(store.task(taskId)?.workspace?.root as string, "task.txt"), "change\n");
+    await channel.tap((card.view as ItemView).itemId, "allow");
+    // Publishing runs many git commands, slow on Windows CI.
+    await vi.waitFor(() => expect(channel.ofKind("report")).toHaveLength(1), { timeout: 30_000 });
+    expect(cards(channel)).toHaveLength(1);
+    expect(remoteRefs()).toContain("refs/heads/task");
+    // It still thinks the push was refused; the Herder knows better.
+    expect(voiced.map((v) => v.published)).toEqual([["git push origin task"]]);
+  });
+
+  it("an agent that cannot be told keeps the card", { timeout: 20_000 }, async () => {
+    const { project } = publishFixture();
+    // A task on the owner's own account goes on only from the owner's message (ADR 0112).
+    const { channel, herd } = await setup(`turns:\n${turn("git push -u origin task")}`, {
+      profileId: "qwen",
+    });
+    const { turn: done } = await herd.startTask("qwen", project, "push it");
+    const card = await channel.waitFor(isOpenItem);
+    expect((card.view as ItemView).body).toContain("Specify a configured remote");
+    await channel.tap((card.view as ItemView).itemId, "deny");
+    await done;
+  });
+
   it.each(["git -C", "cd"] as const)(
-    "holds a push pointed at the owner repository through %s",
+    "never pushes from the owner repository through %s",
     async (form) => {
       const { project, git, remoteRefs } = publishFixture();
       writeFileSync(join(project, "owner-wip.txt"), "local edit\n");
@@ -88,8 +237,9 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
       const push = `push origin ${snapshotRef}:refs/heads/leak`;
       const command =
         form === "git -C" ? `git -C ${dirArg} ${push}` : `cd ${dirArg} && git ${push}`;
-      const { channel, herd, store } = await setup(ONE_PERMISSION("deny", command));
-      const { taskId, turn } = await herd.startTask(
+      git("update-ref", snapshotRef, "HEAD");
+      const { channel, herd, store } = await setup(`notes: true\nturns:\n${turn(command)}`);
+      const { taskId, turn: done } = await herd.startTask(
         "mock",
         project,
         "fix it and push",
@@ -98,12 +248,9 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
         undefined,
         ["push"],
       );
-      const card = await channel.waitFor(isOpenItem);
-      const view = card.view as ItemView;
-      git("update-ref", snapshotRef, git("rev-parse", `refs/agentherd/tasks/${taskId}`));
-      await channel.tap(view.itemId, "allow");
-      expect((await turn).stopReason).toBe("end_turn");
-      expect((card.view as ItemView).final).toContain("outside the task copy");
+      await done;
+      expect(cards(channel)).toHaveLength(0);
+      expect(replies(store, taskId)).toContain(`Note: ${T.pushNotRun("outside-copy")}`);
       expect(store.auditRows("publish.held")).toHaveLength(1);
       expect(remoteRefs()).toBe("");
     },
@@ -178,7 +325,7 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
     expect(remoteRefs()).toBe("");
   });
 
-  it.each(["implicit", "changed", "worktree"] as const)(
+  it.each(["changed", "worktree"] as const)(
     "holds a push with an %s destination",
     async (kind) => {
       const { project, git, remoteRefs } = publishFixture();
@@ -187,9 +334,7 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
       git("remote", "add", "fork", other);
       git("config", "remote.pushDefault", "fork");
       if (kind === "worktree") git("config", "extensions.worktreeConfig", "true");
-      const { channel, herd, store } = await setup(
-        ONE_PERMISSION("deny", kind === "implicit" ? "git push" : "git push origin task"),
-      );
+      const { channel, herd, store } = await setup(ONE_PERMISSION("deny", "git push origin task"));
       const { taskId, turn } = await herd.startTask("mock", project, "fix it");
       const card = await channel.waitFor(isOpenItem);
       const view = card.view as ItemView;
@@ -204,11 +349,7 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
       }
       await channel.tap(view.itemId, "allow");
       await turn;
-      expect((card.view as ItemView).final).toContain(
-        kind === "implicit"
-          ? "Specify a configured remote and a branch explicitly"
-          : "The push destination changed",
-      );
+      expect((card.view as ItemView).final).toContain("The push destination changed");
       expect(remoteRefs()).toBe("");
       expect(git("--git-dir", other, "for-each-ref", "refs/heads")).toBe("");
     },

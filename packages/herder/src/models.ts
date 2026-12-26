@@ -57,8 +57,8 @@ export function builtinBaseUrls(): Record<string, string> {
   return out;
 }
 
-/** Values for a model id pi-ai does not know (pi-desktop uses the same, ADR 0114). */
-export const CUSTOM_CONTEXT_WINDOW = 128_000;
+/** Unknown model window. Zero lets the owner's working-window choice take effect (ADR 0097). */
+export const CUSTOM_CONTEXT_WINDOW = 0;
 export const CUSTOM_MAX_TOKENS = 8_192;
 
 export function resolveModel(service: ModelService, modelId: string): Model<Api> {
