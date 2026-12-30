@@ -1,0 +1,20 @@
+{
+  "request": {
+    "herd": "hhhhhhhhhhhhhhhhhhhhhh",
+    "computer": "ccccccccccccccccccccccccccccccccccccccccccc",
+    "phone": "ppppppppppppppppppppppppppppppppppppppppppp",
+    "item": "6ac2f944-338b-4faf-bcc2-358fdf2bef9a",
+    "request": "rrrrrrrrrrrrrrrrrrrrrr",
+    "until": 1798700000000
+  },
+  "text": "任务：整理周报\n操作：发消息\n发给：张三\n内容：\"周报好了\" \\ 100% 😀",
+  "signed": "agentherd-approval/1\nhhhhhhhhhhhhhhhhhhhhhh ccccccccccccccccccccccccccccccccccccccccccc ppppppppppppppppppppppppppppppppppppppppppp 6ac2f944-338b-4faf-bcc2-358fdf2bef9a rrrrrrrrrrrrrrrrrrrrrr 1798700000000\nallow\nrIxpGUTtgClY9Hnp8OjktkB7cJync5FAQYyrL051t4Q",
+  "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6b9STfYeBI4Pe2Gn_c4PYONMGYIPQGv4bcC1a0mH4duIu5TldGn9J0-08E2_LQEo9ImzX4_U3mMHHjF8jV8cDA",
+  "signature": "MEQCIE8mEg9EG666kiIZrEj3aPLJqLsAavVT5Pj6CWG4IBtlAiB7rbWqP5wzUKmlSTG9gChPvgtJtq2HDzNGmRR-Pj_ZVw",
+  "digits": {
+    "computerRandom": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "phoneRandom": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "commit": "5EtiT5gbF9Euoupg6OSCppJgfxeTYbjFbdhGdMg0IJk",
+    "shown": "199303"
+  }
+}
