@@ -59,6 +59,7 @@ import { ownerAgentName, requiresOwnerRequest } from "./owner-request.ts";
 import { Registry } from "./registry.ts";
 import { Relay, type RelayState } from "./relay.ts";
 import { SharedTasks } from "./shared-tasks.ts";
+import { SignedApprovals } from "./signed-approvals.ts";
 import type { SocialPlatform } from "./social-watch.ts";
 import { SourceHealth, type SourceState } from "./source-health.ts";
 import { OWNER_CARDS_KEEP, Store, type TranscriptEntry } from "./store.ts";
@@ -105,6 +106,8 @@ export class Herd {
   readonly sharedTasks: SharedTasks;
   /** Takes work from them; the host connects it too. */
   readonly deviceCommands: DeviceCommands;
+  /** Sensitive approvals signed on the phone (ADR 0138). */
+  readonly signedApprovals: SignedApprovals;
   private herder: HerderPort | undefined;
   private readonly github: GitHubWatch | undefined;
   /**
@@ -213,6 +216,7 @@ export class Herd {
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
     this.deviceCommands = new DeviceCommands(this.ctx, this.runner);
+    this.signedApprovals = new SignedApprovals(this.ctx);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
     this.registry.onChange((row) => {
       watchdog.waiting(row.id, row.state === "waiting-approval");
@@ -822,6 +826,7 @@ export class Herd {
   }
 
   async stop(): Promise<void> {
+    this.signedApprovals.stop();
     const commands = this.deviceCommands.stop();
     this.runner.stopDispatch();
     // Release any mailbox permission wait before joining the Herder's current turn.

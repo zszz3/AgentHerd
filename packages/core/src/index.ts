@@ -298,6 +298,7 @@ export {
   type SharedWait,
   TASKS_ABILITY,
 } from "./shared-tasks.ts";
+export type { SignedHelp, SignedRequest, SignedResult } from "./signed-approvals.ts";
 export type { SocialKind, SocialNotice, SocialPlatform, SocialSource } from "./social-watch.ts";
 export {
   DEFAULT_SOCIAL_WATCH,

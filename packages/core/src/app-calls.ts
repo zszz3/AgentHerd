@@ -8,7 +8,8 @@ import { matchRules } from "@agentherd/rules";
 import { readActionChoices } from "./action-choices.ts";
 import { turnPermits } from "./github-watch.ts";
 import type { HerdContext } from "./herd-context.ts";
-import type { ExactApprovalPreview } from "./mcp-gateway.ts";
+import type { Signable } from "./inbox.ts";
+import type { ExactApprovalPreview, SignableCall } from "./mcp-gateway.ts";
 import type { OutsideActionEnd } from "./outside-actions.ts";
 import {
   type ActionChoice,
@@ -28,6 +29,23 @@ export interface AppCall {
   toolkit: string;
   hints?: AppHints;
   arguments: unknown;
+  signable?: SignableCall;
+}
+
+/** One office call the phone may allow with a signature; a batch never is (ADR 0138). */
+function signableOf(ctx: HerdContext, item: Item, calls: readonly AppCall[]): Signable | undefined {
+  const [call] = calls;
+  const signable = call?.signable;
+  if (call === undefined || signable === undefined || calls.length !== 1) return undefined;
+  return {
+    title: call.title,
+    account: signable.account,
+    parameters: signable.parameters,
+    current: () => signable.current(),
+    denied: () =>
+      matchRules(ctx.store.listRules(), itemForCall(item, call), ctx.opts.userHome)?.action ===
+      "deny",
+  };
 }
 
 function rank(r: PipelineResult): number {
@@ -262,6 +280,8 @@ export async function approveAppCalls(
       officeCalls.some((call) => call.toolkit === "builtin:dingtalk")
         ? "separate-card"
         : officeCalls.length > 0,
+      undefined,
+      officeCalls.length === 0 ? undefined : signableOf(ctx, item, calls),
     );
   });
   if (!allowed) return false;

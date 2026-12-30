@@ -157,13 +157,24 @@ export interface ExactApprovalPreview {
   readonly source: readonly string[];
 }
 
+/** What a sensitive approval on the phone needs of a call (ADR 0138). Kept in memory only. */
+export interface SignableCall {
+  /** Every parameter as it will run, neither cut nor blanked. */
+  readonly parameters: unknown;
+  /** The account it runs with, as the owner knows it. */
+  readonly account: string;
+  /** Whether that login is still the one the call was prepared for. */
+  current(): boolean | Promise<boolean>;
+}
+
 export type AppToolPreflight = {
   /** Runs with the exact arguments validated during preflight. */
   execute: (beforeDispatch?: () => void) => Promise<unknown>;
 } & (
-  | { approvalArguments: unknown; exactApproval?: never }
+  | { approvalArguments: unknown; signable?: SignableCall; exactApproval?: never }
   | {
       approvalArguments?: never;
+      signable?: never;
       exactApproval: {
         preview: ExactApprovalPreview;
         expiresAt: number;
@@ -622,6 +633,7 @@ export class McpGateway {
             ...(info?.hints === undefined ? {} : { hints: info.hints }),
             arguments:
               prepared === undefined ? argumentsOf(name, args, i) : prepared.approvalArguments,
+            ...(prepared?.signable === undefined ? {} : { signable: prepared.signable }),
           };
         });
         if (prepared === undefined) {
