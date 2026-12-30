@@ -1,3 +1,4 @@
+import { APPROVAL_KEY_TABLES_SQL } from "./approval-key-store.ts";
 import { CHANGE_LOG_TABLES_SQL } from "./change-log.ts";
 import { DEVICE_COMMAND_TABLES_SQL } from "./device-command-store.ts";
 import { DEVICE_TABLES_SQL } from "./device-store.ts";
@@ -348,7 +349,7 @@ CREATE INDEX IF NOT EXISTS mailbox_reminder_status ON mailbox_deliveries(source_
 export const OPEN_ITEMS_INDEX_SQL = `CREATE INDEX IF NOT EXISTS items_open_created
   ON items(created_at) WHERE state = 'open';`;
 
-export const LATEST_SCHEMA_VERSION = 31;
+export const LATEST_SCHEMA_VERSION = 32;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -411,4 +412,5 @@ ${DEVICE_TABLES_SQL}
 ${PROJECT_TABLES_SQL}
 ${SHARED_TASK_TABLES_SQL}
 ${DEVICE_COMMAND_TABLES_SQL}
+${APPROVAL_KEY_TABLES_SQL}
 `;

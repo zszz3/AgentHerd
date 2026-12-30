@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Decision, Item, MessageRef, Rule, View } from "@agentherd/protocol";
 import { redact } from "@agentherd/rules";
+import { APPROVAL_KEY_TABLES_SQL, ApprovalKeyStore } from "./approval-key-store.ts";
 import {
   CHANGE_LOG_TABLES_SQL,
   ChangeLog,
@@ -127,6 +128,8 @@ export class Store {
   readonly sharedTasks: SharedTaskStore;
   /** Work given from other devices. */
   readonly deviceCommands: DeviceCommandStore;
+  /** The keys that sign sensitive approvals on the owner's phones (ADR 0138). */
+  readonly approvalKeys: ApprovalKeyStore;
   /** Projects and their folders on this device (D16). */
   readonly projects: ProjectStore;
 
@@ -188,6 +191,7 @@ export class Store {
     this.devices = new DeviceStore(this.db);
     this.sharedTasks = new SharedTaskStore(this.db);
     this.deviceCommands = new DeviceCommandStore(this.db);
+    this.approvalKeys = new ApprovalKeyStore(this.db);
     this.projects = new ProjectStore(this.db);
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -984,6 +988,10 @@ export class Store {
         const columns = this.raw.prepare("PRAGMA table_info(tasks)").all();
         if (!columns.some((c) => c.name === "refused")) this.raw.exec(TASK_REFUSED_SQL);
         this.raw.prepare("UPDATE schema_version SET version = ?").run(31);
+      }
+      if (version < 32) {
+        this.raw.exec(APPROVAL_KEY_TABLES_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(32);
       }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;
