@@ -59,6 +59,15 @@ discarded. Already running commands can still have effects. See
   channel cannot be allowed from a device, only refused. Who holds such a device unlocked can have
   code run here, also what the guard list stopped, until the owner removes it or turns the switch
   off. Each upgrade that let the switch do more turned every switch off, so the owner decides again.
+- One exception is being built and is not in a release before a security review by someone other than its
+  author ([ADR 0138](../adr/0138-sensitive-approvals-are-signed-on-the-phones-screen.md), proposed): a
+  phone may allow one write to 企业微信 or 钉钉 with a signature. The key is not the device key. It is in
+  the phone's secure hardware, needs a fingerprint or the screen lock each time, and is saved here only
+  after the owner compared six digits. The signature covers the whole text shown, this computer, the
+  phone, the approval and a request that is good for 5 minutes and one try. Before anything runs,
+  AgentHerd looks again at both switches, the time, the signature, the login and the deny rules, and
+  saves the decision. Anything that does not fit means that nothing runs. Three bad signatures in 10
+  minutes, removing the phone or turning a switch off delete the key.
 - This device's keys and the herd key are in `secrets.json` under `devices` (ADR 0132). The sync
   server's password is typed to make the herd, for each new device and for each removal; no computer
   keeps it and the server keeps only a salted hash. Five wrong tries make it wait, up to an hour. A pairing link holds a secret

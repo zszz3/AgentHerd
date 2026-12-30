@@ -163,6 +163,14 @@ async function setup(parameters: unknown = { to: "张三", content: "周报好�
 
 it("E2E-SIGNED-ALLOW: one signed yes runs the write once, with the parameters shown", async () => {
   const t = await setup();
+  const told: Record<string, unknown>[] = [];
+  t.store.sharedTasks.noteAbilities("phone", { type: "phone", can: ["tasks/1"] });
+  t.herd.sharedTasks.start((_to, kind, body) => {
+    if (kind === "task.state") told.push(body);
+    return true;
+  });
+  t.clock.advance(100);
+  expect(told.at(-1)).toMatchObject({ waits: [{ itemId: t.item, where: "channel", sign: true }] });
   const r = await t.open();
   for (const part of ["我的电脑", "企业微信：发消息", "企业微信 · 当前登录", "张三", "周报好了"])
     expect(r.text).toContain(part);

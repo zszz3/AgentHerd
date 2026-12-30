@@ -73,6 +73,8 @@ export interface WaitingItem {
   until: number;
   /** The only place it can be allowed: the owner's chat channel, or this computer. */
   where?: "channel" | "computer";
+  /** With `where`: a phone whose approval key is saved here can also allow it, signed (ADR 0138). */
+  sign?: true;
   /** Hash of what is shown: an answer to an older text does not count. */
   shown: string;
 }
@@ -307,6 +309,7 @@ export class Inbox {
           reason: redact(reasonText(head.reason, this.texts), secrets),
           until: head.until ?? 0,
           ...(head.channelApproval ? { where: "channel" as const } : {}),
+          ...(head.signable === undefined ? {} : { sign: true as const }),
         }),
       );
     }

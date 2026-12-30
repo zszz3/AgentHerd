@@ -354,5 +354,18 @@ know each other's name, system and presence, and a computer can tell the others 
     allowed (`elsewhere`): one that needs the chat channel, or whose text was over 8,000 characters
     and so was cut. The first answer counts, and the card closes everywhere. The audit log names the
     device.
+- One office write can also be allowed on a phone with a signature
+  ([ADR 0138](../adr/0138-sensitive-approvals-are-signed-on-the-phones-screen.md), proposed). The switch
+  for it is shown in development builds only, until someone other than its author reviewed its security.
+  - Such an approval has `sign` next to its `where` in `task.state`. The phone says that it can sign
+    with `approvals/1`.
+  - `ApprovalSetup` (`packages/core/src/approval-setup.ts`) gets the phone's approval key:
+    `approval.key-wanted`, `approval.key` with the hash of a random number, `approval.key-random`,
+    `approval.key-reveal`, `approval.key-done`. The key is saved after the owner compared six digits here.
+    A setup ends after 5 minutes.
+  - `SignedApprovals` (`packages/core/src/signed-approvals.ts`) answers `approval.open` with
+    `approval.request`: the whole text, good for 5 minutes and one try. It answers `approval.signed`
+    with `approval.done`. Requests are in memory, so a restart ends them.
+  - A text over 8,000 characters, or one that redaction would change, is not offered (`elsewhere`).
 - An owner can copy the home to another computer, but not run both: the second one with the same keys
   puts the first off the server, and the app says so.
