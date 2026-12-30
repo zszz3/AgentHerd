@@ -105,6 +105,7 @@ async function setup(parameters: unknown = { to: "张三", content: "周报好�
       self: () => ({ herd: "herd", id: "computer", name: "我的电脑" }),
       visible: visibleText,
       check: checkApproval,
+      changed: () => {},
     },
   );
   const { turn } = await herd.startTask("mock", home, "整理周报");

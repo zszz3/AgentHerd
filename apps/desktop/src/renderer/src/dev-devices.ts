@@ -26,6 +26,8 @@ const device = (
   online,
   type: system === "Android" ? "phone" : "computer",
   tasks: false,
+  canSign: system === "Android",
+  signs: false,
 });
 
 type Methods = Pick<
@@ -35,6 +37,10 @@ type Methods = Pick<
   | "startPairing"
   | "confirmPairing"
   | "allowDeviceTasks"
+  | "startApprovalSetup"
+  | "confirmApprovalSetup"
+  | "cancelApprovalSetup"
+  | "removeApprovalKey"
   | "cancelPairing"
   | "joinPairing"
   | "removeDevice"
@@ -138,6 +144,32 @@ export function fakeDevices(
     },
     allowDeviceTasks: (id, on) =>
       set({ ...view, devices: view.devices.map((d) => (d.id === id ? { ...d, tasks: on } : d)) }),
+    startApprovalSetup: (id) => {
+      const approvalSetup = { device: id, until: Date.now() + 300_000 };
+      later(1_500, () => {
+        if (view.approvalSetup !== undefined)
+          void set({ ...view, approvalSetup: { ...approvalSetup, digits: "730158" } });
+      });
+      return set({ ...view, approvalSetup });
+    },
+    confirmApprovalSetup: (same) => {
+      const { approvalSetup, ...rest } = view;
+      return set({
+        ...rest,
+        devices: view.devices.map((d) =>
+          d.id === approvalSetup?.device ? { ...d, signs: same } : d,
+        ),
+      });
+    },
+    cancelApprovalSetup: () => {
+      const { approvalSetup: _, ...rest } = view;
+      return set(rest);
+    },
+    removeApprovalKey: (id) =>
+      set({
+        ...view,
+        devices: view.devices.map((d) => (d.id === id ? { ...d, signs: false } : d)),
+      }),
     cancelPairing: () => set(unpaired()),
     joinPairing: (link) => {
       if (!link.trim().startsWith("agentherd://")) return Promise.reject(new Error("bad-link"));

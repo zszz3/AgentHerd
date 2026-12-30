@@ -1,7 +1,7 @@
 import type { AppTools } from "@agentherd/core";
 import type { WecomView } from "./api.ts";
 import { WecomDisconnectPendingError } from "./wecom-cli.ts";
-import { discoverWecomCliTools } from "./wecom-cli-tools.ts";
+import { discoverWecomCliTools, type WecomCliCatalog } from "./wecom-cli-tools.ts";
 
 export interface WecomCliPort {
   run(args: readonly string[], signal?: AbortSignal): Promise<unknown>;
@@ -10,8 +10,9 @@ export interface WecomCliPort {
   logout(): Promise<void>;
 }
 
-interface Catalog extends AppTools {
+interface Catalog extends Omit<AppTools, "preflight"> {
   capabilities: WecomView["capabilities"];
+  preflight?: WecomCliCatalog["preflight"];
 }
 
 type Discover = (run: WecomCliPort["run"], signal?: AbortSignal) => Promise<Catalog>;
@@ -186,10 +187,20 @@ export class WecomAccount {
           if (name.startsWith("WECOM_")) throw new Error(UNAVAILABLE);
           return undefined;
         }
-        const plan = await catalog.preflight?.(name, args);
+        const plan = catalog.preflight?.(name, args);
         if (!plan) return undefined;
         return {
           approvalArguments: plan.approvalArguments,
+          ...(plan.parameters === undefined
+            ? {}
+            : {
+                signable: {
+                  parameters: plan.parameters,
+                  // The official CLI tells no name.
+                  account: "企业微信 · 当前登录",
+                  current: () => active(catalog),
+                },
+              }),
           execute: async () => {
             if (!active(catalog)) throw new Error(UNAVAILABLE);
             return plan.execute();

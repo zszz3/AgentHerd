@@ -31,6 +31,8 @@ export interface SignedHelp {
   /** Writes characters the owner could not see as codes. */
   visible(text: string): string;
   check(key: string, signature: string, request: SignedRequest, text: string): Promise<boolean>;
+  /** A phone lost its key. */
+  changed(): void;
 }
 
 export type SignedResult =
@@ -200,5 +202,6 @@ export class SignedApprovals {
     this.failures.delete(phone);
     this.ctx.store.approvalKeys.drop(phone);
     this.ctx.store.audit("devices.approval-off", { device: phone, reason: "bad-signatures" });
+    this.link?.help.changed();
   }
 }

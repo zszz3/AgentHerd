@@ -326,11 +326,13 @@ export function dingtalkCapabilities(): DingTalkView["capabilities"] {
   }));
 }
 
-export function dingtalkTools(account: Pick<DingTalkAccount, "bind" | "view">): AppTools {
+export function dingtalkTools(account: Pick<DingTalkAccount, "bind" | "login" | "view">): AppTools {
   const prepare = async (name: string, value: unknown) => {
     const tool = catalog.get(name);
     if (tool === undefined) throw new Error(UNAVAILABLE);
     const args = validate(value, tool);
+    // Before `bind`: when the login changes in between, the bound run refuses.
+    const login = tool.write ? await account.login() : undefined;
     const run = await account.bind();
     const { args: argv, stdin, decode, approval } = await tool.build(args, run);
     const command = Object.freeze({
@@ -340,6 +342,9 @@ export function dingtalkTools(account: Pick<DingTalkAccount, "bind" | "view">): 
     let used = false;
     return {
       approvalArguments: approval ?? {},
+      ...(login === undefined
+        ? {}
+        : { signable: { ...login, parameters: { target: approval?.target, ...args } } }),
       execute: async (beforeDispatch?: () => void) => {
         if (used) throw new Error("此钉钉操作已提交，请勿重试。");
         used = true;

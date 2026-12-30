@@ -4,6 +4,7 @@
 // These types have no runtime imports, so the renderer can import them too.
 
 import type {
+  ApprovalSetupView,
   CustomApi,
   HerderContextItem,
   HerderContextParts,
@@ -1262,7 +1263,13 @@ export interface DevicesView extends DeviceLinkView {
     type?: "computer" | "phone";
     /** The owner's switch: it is told about the tasks here (issue #320). */
     tasks: boolean;
+    /** It says it can sign sensitive approvals (ADR 0138). */
+    canSign: boolean;
+    /** This computer has its approval key. */
+    signs: boolean;
   })[];
+  /** A phone's approval key on its way here: the owner compares the digits. */
+  approvalSetup?: ApprovalSetupView;
 }
 
 /** Longest name of a device. */
@@ -1479,6 +1486,13 @@ export interface HostApi {
   confirmPairing(same: boolean, tasks?: boolean): Promise<DevicesView>;
   /** Whether a device is told about the tasks here. Off until the owner turns it on. */
   allowDeviceTasks(id: string, on: boolean): DevicesView;
+  /** Asks a phone for the key it signs sensitive approvals with (ADR 0138). */
+  startApprovalSetup(id: string): DevicesView;
+  /** The owner compared the digits; the key is saved only when they are the same. */
+  confirmApprovalSetup(same: boolean): DevicesView;
+  cancelApprovalSetup(): DevicesView;
+  /** Forgets a phone's approval key. */
+  removeApprovalKey(id: string): DevicesView;
   cancelPairing(): Promise<DevicesView>;
   /** Joins the devices of the one that made this link. */
   joinPairing(link: string): Promise<DevicesView>;
@@ -1645,6 +1659,10 @@ export const HOST_METHODS: readonly HostMethod[] = [
   "startPairing",
   "confirmPairing",
   "allowDeviceTasks",
+  "startApprovalSetup",
+  "confirmApprovalSetup",
+  "cancelApprovalSetup",
+  "removeApprovalKey",
   "cancelPairing",
   "joinPairing",
   "removeDevice",

@@ -1,6 +1,8 @@
 export { ACTION_CHOICES_KEY, readActionChoices, writeActionChoice } from "./action-choices.ts";
 export type { AppCall } from "./app-calls.ts";
 export { approveAppCalls, standardChoice } from "./app-calls.ts";
+export type { ApprovalSetupView, SetupHelp } from "./approval-setup.ts";
+export { APPROVALS_ABILITY } from "./approval-setup.ts";
 export type { BoardOptions } from "./board.ts";
 export {
   BOARD_DEBOUNCE_MS,

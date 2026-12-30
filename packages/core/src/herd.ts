@@ -14,6 +14,7 @@ import {
   blockDeniedOfficePreflight,
   recordAppCalls,
 } from "./app-calls.ts";
+import { ApprovalSetup } from "./approval-setup.ts";
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import { DeviceCommands } from "./device-commands.ts";
@@ -108,6 +109,7 @@ export class Herd {
   readonly deviceCommands: DeviceCommands;
   /** Sensitive approvals signed on the phone (ADR 0138). */
   readonly signedApprovals: SignedApprovals;
+  readonly approvalSetup: ApprovalSetup;
   private herder: HerderPort | undefined;
   private readonly github: GitHubWatch | undefined;
   /**
@@ -217,6 +219,7 @@ export class Herd {
     this.runner = new TaskRunner(this.ctx, this.relays, this);
     this.deviceCommands = new DeviceCommands(this.ctx, this.runner);
     this.signedApprovals = new SignedApprovals(this.ctx);
+    this.approvalSetup = new ApprovalSetup(this.ctx);
     this.owner = new OwnerCommands(this.ctx, this.relays, this);
     this.registry.onChange((row) => {
       watchdog.waiting(row.id, row.state === "waiting-approval");
@@ -827,6 +830,7 @@ export class Herd {
 
   async stop(): Promise<void> {
     this.signedApprovals.stop();
+    this.approvalSetup.stop();
     const commands = this.deviceCommands.stop();
     this.runner.stopDispatch();
     // Release any mailbox permission wait before joining the Herder's current turn.
