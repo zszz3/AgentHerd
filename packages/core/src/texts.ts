@@ -135,6 +135,8 @@ export interface CoreTexts {
   tookTaskVersion(files: string[]): string;
   /** The task's changes could not be copied into the project folder. */
   workspaceSyncFailed(message: string): string;
+  /** A conflict choice no longer matches the files and folders in the project. */
+  workspacePathsChanged: string;
   /** Board line: the turn ended but work the agent started still runs in the background. */
   backgroundRunning(summary: string): string;
   /** Prompt that wakes an agent to check on its background work. */
@@ -394,6 +396,7 @@ const zh: CoreTexts = {
   useTaskVersion: "用任务的版本",
   tookTaskVersion: (f) => `已换成任务的版本：\n${f.map((x) => `· ${x}`).join("\n")}`,
   workspaceSyncFailed: (m) => `任务的改动没能放进项目文件夹：${m}`,
+  workspacePathsChanged: "文件或文件夹的类型已改变，或无法核实。本次没有改动任何文件。",
   backgroundRunning: (s) => `后台还在运行：${s}`,
   backgroundCheck: (m) =>
     `（AgentHerd）上一轮结束时你还有工作在后台运行，已经过去 ${m} 分钟。请查看它现在怎样了：如果还在运行，先调用 herd_report（state 为 progress）再结束这一轮；如果已经结束，照常回复结果。`,
@@ -643,6 +646,8 @@ const en: CoreTexts = {
   useTaskVersion: "Use the task's version",
   tookTaskVersion: (f) => `Now the task's version:\n${f.map((x) => `- ${x}`).join("\n")}`,
   workspaceSyncFailed: (m) => `The task's changes could not be put into the project folder: ${m}`,
+  workspacePathsChanged:
+    "A file or folder changed type or could not be checked. No files were changed.",
   backgroundRunning: (s) => `Still running in the background: ${s}`,
   backgroundCheck: (m) =>
     `(AgentHerd) When your last turn ended, work you started was still running in the background. ${m} minutes have passed. Check on it: if it is still running, call herd_report with state progress, then end the turn; if it has finished, reply with the result as usual.`,

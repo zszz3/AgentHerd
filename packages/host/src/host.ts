@@ -1309,6 +1309,7 @@ export class Host implements HostApi {
       userHome: this.opts.userHome ?? homedir(),
       channel,
       sendLocal: (view, id) => channel.sendLocal(view, id),
+      restoreConflict: (ref, view) => this.petFeed.updated(ref, view),
       binding: binding ?? { channelId: "app", ownerId: "app-owner", data: {} },
       exactApprovalEnv: this.toolEnv(),
       mode: config.mode ?? "assist",

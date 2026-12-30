@@ -65,7 +65,7 @@ import type { SocialPlatform } from "./social-watch.ts";
 import { SourceHealth, type SourceState } from "./source-health.ts";
 import { OWNER_CARDS_KEEP, Store, type TranscriptEntry } from "./store.ts";
 import { applyReport, onAlarm, restage } from "./task-report.ts";
-import { TaskRunner, unfinished } from "./task-runner.ts";
+import { TaskRunner, unfinished, WORKSPACE_TARGET } from "./task-runner.ts";
 import type { Task } from "./tasks.ts";
 import { type CoreTexts, coreTexts } from "./texts.ts";
 import { WaitWatch } from "./waiting.ts";
@@ -203,6 +203,9 @@ export class Herd {
         this.clock,
         (view, ref) => {
           if (isHerderAlert(view)) this.store.putOwnerCard(`${ref.channelId}:${ref.id}`, view);
+          if (view.kind === "text" && view.target?.startsWith(WORKSPACE_TARGET)) {
+            this.runner.rememberConflict(view, ref);
+          }
         },
         opts.sendLocal,
       ),
@@ -516,6 +519,7 @@ export class Herd {
       (inbound, source: OwnerInputSource = "channel") => this.owner.handle(inbound, source),
     );
     this.store.audit("herd.started", { mode: this.mode, channel: this.opts.channel.id });
+    this.runner.restoreConflicts();
     // A 「重试」 card from the last run waits on nothing: what it held is taken up again below.
     void this.closeHerderAlerts("stale");
     // What the last run could not send goes out now.
@@ -802,9 +806,9 @@ export class Herd {
     }));
   }
 
-  /** Puts the task's version of the files both it and the owner changed into the project. */
-  takeTaskVersion(taskId: string): Promise<void> {
-    return this.runner.takeTaskVersion(taskId);
+  /** Takes only the draft offered by this message. Older messages had no choice id. */
+  takeTaskVersion(taskId: string, choiceId: string | null = null): Promise<void> {
+    return this.runner.takeTaskVersion(taskId, choiceId);
   }
 
   /** Tells the Herder how an approval card was answered, so it can offer to keep it (ADR 0057). */

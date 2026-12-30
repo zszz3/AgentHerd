@@ -5,13 +5,14 @@
 // the copy, its folder or any branch: its commits live under refs/agentherd/, not refs/heads/.
 
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmdirSync,
   rmSync,
@@ -20,6 +21,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import type { MessageRef } from "@agentherd/protocol";
 import { isInside } from "@agentherd/rules";
 
 /**
@@ -28,6 +30,16 @@ import { isInside } from "@agentherd/rules";
  * - `scratch`: no project; an empty folder of the task's own.
  */
 export type WorkspaceKind = "copy" | "inplace" | "scratch";
+
+/** The files still offered by one conflict message, from that turn's snapshot. */
+interface ConflictChoice {
+  id: string;
+  from: string;
+  files: string[];
+  ref?: MessageRef;
+  /** Only a message from before choices had ids may select this draft by task id alone. */
+  legacy?: true;
+}
 
 export interface TaskWorkspace {
   kind: WorkspaceKind;
@@ -47,10 +59,11 @@ export interface TaskWorkspace {
   published?: { remote: string; branch: string; commit: string; base: string };
   /** `copy`: dependency folders linked from the project, relative to the top, `/`-separated. */
   links?: string[];
-  /** Files the task changed that the owner had changed too; the project kept the owner's. */
+  /** All unresolved files, including earlier turns, for the publish check. */
   conflicts?: string[];
-  /** The commit holding the task's version of `conflicts`. */
+  /** Single-snapshot format for older tasks. Set only when one draft remains. */
   conflictFrom?: string;
+  conflictChoices?: ConflictChoice[];
   /** `copy`: files others changed or deleted since the agent last looked, not told to it yet. */
   moved?: string[];
 }
@@ -62,6 +75,25 @@ export function insideTaskCopy(dir: string, ws: TaskWorkspace): boolean {
   } catch {
     return false;
   }
+}
+
+/** A retry at docs/guide replaces a draft for docs or docs/guide, but leaves docs.txt alone. */
+function stillPendingAfter(changes: readonly Change[]) {
+  const files = new Set(changes.map((change) => change.path));
+  const folders = new Set<string>();
+  function* parents(path: string) {
+    for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+      yield path.slice(0, i);
+    }
+  }
+  for (const file of files) {
+    for (const parent of parents(file)) folders.add(parent);
+  }
+  return (path: string) => {
+    if (files.has(path) || folders.has(path)) return false;
+    for (const parent of parents(path)) if (files.has(parent)) return false;
+    return true;
+  };
 }
 
 function noteMoved(ws: TaskWorkspace, changes: readonly Change[]): void {
@@ -176,6 +208,50 @@ function sameEntry(a: TreeEntry | undefined, b: TreeEntry | undefined): boolean 
   return a?.mode === b?.mode && a?.object === b?.object;
 }
 
+function ancestors(path: string): string[] {
+  const parts = path.split("/");
+  parts.pop();
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+export class WorkspacePathError extends Error {
+  constructor() {
+    super("Could not verify the files and folders in the conflict notice");
+  }
+}
+
+/** A choice for one file must not remove a new folder, even through Git checkout. */
+function canTakeTaskFiles(top: string, paths: string[], present: ReadonlySet<string>): boolean {
+  const removed = new Set(paths.filter((path) => !present.has(path)));
+  const folders = new Set([...removed].flatMap(ancestors));
+
+  // A folder can give way to a file only if the choice deletes all its contents, including
+  // files Git ignores. A folder with no listed children is never covered, even if empty.
+  function canReplaceFolder(dir: string): boolean {
+    if (!folders.has(dir)) return false;
+    return readdirSync(join(top, dir), { withFileTypes: true }).every((entry) => {
+      const child = `${dir}/${entry.name}`;
+      return entry.isDirectory() ? canReplaceFolder(child) : entry.isFile() && removed.has(child);
+    });
+  }
+
+  for (const path of paths) {
+    // Check from the top down. Never follow a directory link into another folder.
+    for (const part of [...ancestors(path), path]) {
+      const stat = lstatSync(join(top, part), { throwIfNoEntry: false });
+      if (!stat) break;
+      if (stat.isFile()) {
+        // To create a folder in place of a file, the same choice must delete that file.
+        if (part !== path && !removed.has(part)) return false;
+        break;
+      }
+      if (!stat.isDirectory()) return false;
+      if (part === path && (!present.has(path) || !canReplaceFolder(path))) return false;
+    }
+  }
+  return true;
+}
+
 /** Check for committed files that would occupy the same path as a task file or directory. */
 function pathConflict(
   committed: ReadonlyMap<string, TreeEntry>,
@@ -183,11 +259,6 @@ function pathConflict(
 ): string[] | undefined {
   const removed = new Set(changes.filter(({ deleted }) => deleted).map(({ path }) => path));
   const writes = new Set(changes.filter(({ deleted }) => !deleted).map(({ path }) => path));
-  const ancestors = (path: string) => {
-    const parts = path.split("/");
-    parts.pop();
-    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
-  };
   for (const path of writes) {
     const blocked = ancestors(path).find((parent) => committed.has(parent) && !removed.has(parent));
     if (blocked !== undefined) return [path, blocked];
@@ -248,6 +319,7 @@ export class Workspaces {
     const root = this.rootFor(top, taskId);
     const cwd = join(root, rel);
     return this.locked(top, async () => {
+      if (previous) await this.pinLegacyDraft(top, previous);
       if (existsSync(join(root, ".git")) && previous?.base !== undefined) {
         const links = await this.linkDeps(top, root);
         const start = previous.start ?? previous.base;
@@ -337,13 +409,14 @@ export class Workspaces {
    * After a turn: the task's changes go into the project folder. A file the owner changed too
    * keeps the owner's version and is listed in `conflicts`. The copy then matches the project.
    */
-  async afterTurn(ws: TaskWorkspace, taskId: string): Promise<SyncResult> {
+  async afterTurn(ws: TaskWorkspace, taskId: string, choiceId = randomUUID()): Promise<SyncResult> {
     const { top, root } = ws;
     if (ws.kind !== "copy" || top === undefined || root === undefined) {
       return { applied: [], conflicts: [] };
     }
     return this.locked(top, async () => {
       const copy = await this.commitCopy(root, ws.links ?? []);
+      await this.pinLegacyDraft(top, ws);
       await this.git(["update-ref", refOf(taskId), copy], { cwd: top });
       const project = await this.snapshot(top);
       const base = ws.base ?? project;
@@ -365,9 +438,20 @@ export class Workspaces {
       await this.write(root, after, copiedBack);
       noteMoved(ws, copiedBack);
       ws.base = after;
-      if (conflicts.length > 0) {
-        ws.conflicts = conflicts;
-        ws.conflictFrom = copy;
+      if (ours.length && (ws.conflictChoices || conflicts.length)) {
+        if (conflicts.length) {
+          await this.git(["update-ref", conflictRef(choiceId), copy], { cwd: top });
+        }
+        // A retry supersedes the older draft for just those files, even if it conflicts again.
+        const stillPending = stillPendingAfter(ours);
+        const choices: ConflictChoice[] = [];
+        for (const choice of ws.conflictChoices ?? []) {
+          const files = choice.files.filter(stillPending);
+          if (files.length === choice.files.length) choices.push(choice);
+          else if (files.length) choices.push({ ...choice, files });
+        }
+        if (conflicts.length) choices.push({ id: choiceId, from: copy, files: conflicts });
+        await this.replaceConflictChoices(top, ws, choices);
       }
       return { applied: apply.map((c) => c.path), conflicts };
     });
@@ -608,23 +692,70 @@ export class Workspaces {
     }
   }
 
-  /** Puts the task's version of its conflicting files into the project folder. */
-  async takeTask(ws: TaskWorkspace): Promise<string[]> {
-    const files = ws.conflicts ?? [];
-    const from = ws.conflictFrom;
+  /** Keep the one pre-upgrade draft reachable before the task ref moves. */
+  private async pinLegacyDraft(top: string, ws: TaskWorkspace): Promise<void> {
+    if (ws.conflictChoices || !ws.conflictFrom || !ws.conflicts?.length) return;
+    const id = randomUUID();
+    await this.git(["update-ref", conflictRef(id), ws.conflictFrom], { cwd: top });
+    ws.conflictChoices = [{ id, from: ws.conflictFrom, files: ws.conflicts, legacy: true }];
+  }
+
+  private async replaceConflictChoices(
+    top: string,
+    ws: TaskWorkspace,
+    choices: ConflictChoice[],
+  ): Promise<void> {
+    const previous = ws.conflictChoices ?? [];
+    if (choices.length) {
+      ws.conflictChoices = choices;
+      ws.conflicts = choices.flatMap((choice) => choice.files);
+    } else {
+      delete ws.conflictChoices;
+      delete ws.conflicts;
+    }
+    if (choices.length === 1 && choices[0]) ws.conflictFrom = choices[0].from;
+    else delete ws.conflictFrom;
+    const pending = new Set(choices.map((choice) => choice.id));
+    for (const { id, from } of previous) {
+      if (pending.has(id)) continue;
+      // Failed cleanup must never make a consumed choice usable again.
+      await this.git(["update-ref", "-d", conflictRef(id), from], { cwd: top }).catch(() => {});
+    }
+  }
+
+  /** An untagged channel button (null) can only take a pre-upgrade draft. */
+  async takeTask(ws: TaskWorkspace, choiceId?: string | null): Promise<string[]> {
     const { top } = ws;
-    if (top === undefined || from === undefined || files.length === 0) return [];
-    await this.locked(top, async () => {
+    if (top === undefined) return [];
+    // A direct caller can name the sole choice implicitly. Queue only its id, never its files.
+    if (choiceId === undefined && ws.conflictChoices) {
+      if (ws.conflictChoices.length !== 1) return [];
+      choiceId = ws.conflictChoices[0]?.id;
+    }
+    const selected = choiceId ?? null;
+    return this.locked(top, async () => {
+      const choices = ws.conflictChoices ?? [];
+      // Reading an old draft does not move the task ref. Leave it untouched until the
+      // write succeeds, including when Git can no longer read the original snapshot.
+      const choice =
+        selected === null && !ws.conflictChoices && ws.conflictFrom && ws.conflicts
+          ? { from: ws.conflictFrom, files: ws.conflicts }
+          : choices.find((c) => (selected === null ? c.legacy : c.id === selected));
+      if (!choice?.files.length) return [];
+      const { files, from } = choice;
       const present = new Set(await this.present(top, from, files));
       await this.write(
         top,
         from,
         files.map((path) => ({ path, deleted: !present.has(path) })),
       );
+      await this.replaceConflictChoices(
+        top,
+        ws,
+        choices.filter((c) => c !== choice),
+      );
+      return files;
     });
-    delete ws.conflicts;
-    delete ws.conflictFrom;
-    return files;
   }
 
   /** Removes a task's copy. Its commits stay under refs/agentherd/ for `takeTask`. */
@@ -830,13 +961,19 @@ export class Workspaces {
     return list;
   }
 
-  /** The ones of `paths` that exist in `commit`. */
+  /** Check the whole choice under the project lock before write removes the first file. */
   private async present(cwd: string, commit: string, paths: string[]): Promise<string[]> {
-    const out = await this.git(["ls-tree", "-r", "-z", "--name-only", commit, "--", ...paths], {
-      cwd,
-      env: { GIT_LITERAL_PATHSPECS: "1" },
-    });
-    return out.split("\0").filter((p) => p !== "");
+    try {
+      const out = await this.git(["ls-tree", "-r", "-z", "--name-only", commit, "--", ...paths], {
+        cwd,
+        env: { GIT_LITERAL_PATHSPECS: "1" },
+      });
+      const present = out.split("\0").filter(Boolean);
+      if (canTakeTaskFiles(cwd, paths, new Set(present))) return present;
+    } catch {
+      // Git and filesystem errors can include private paths. Report only the failed check.
+    }
+    throw new WorkspacePathError();
   }
 
   private async same(cwd: string, a: string, b: string, path: string): Promise<boolean> {
@@ -913,6 +1050,10 @@ export class Workspaces {
 
 function refOf(taskId: string): string {
   return `refs/agentherd/tasks/${taskId}`;
+}
+
+function conflictRef(id: string): string {
+  return `refs/agentherd/conflicts/${id}`;
 }
 
 function baselineRef(taskId: string): string {

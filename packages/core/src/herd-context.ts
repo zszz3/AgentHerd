@@ -51,6 +51,8 @@ export interface HerdOptions {
   channel: Channel;
   /** The desktop can still deliver messages created before a bot was attached. */
   sendLocal?: (view: View, id?: string) => Promise<MessageRef>;
+  /** Restore the pet's open buttons without sending the messages again. */
+  restoreConflict?: (ref: MessageRef, view: TextView) => void;
   binding: ChannelBinding;
   mode: Mode;
   profiles: AgentProfile[];
@@ -404,8 +406,8 @@ export interface TaskOps {
     from?: PromptFrom,
   ): Promise<RunResult>;
   endTask(taskId: string, why: string): Promise<void>;
-  /** Puts the task's version of the files both it and the owner changed into the project. */
-  takeTaskVersion(taskId: string): Promise<void>;
+  /** Takes only the draft offered by this message. Older messages had no choice id. */
+  takeTaskVersion(taskId: string, choiceId: string | null): Promise<void>;
 }
 
 /** All tasks the Herd follows or followed, as copies. */

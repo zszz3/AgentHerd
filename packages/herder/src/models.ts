@@ -155,7 +155,7 @@ export type TestResult = { ok: true; reply: string } | { ok: false; message: str
 
 export const TEST_TIMEOUT_MS = 30_000;
 
-/** Sends one short request. */
+/** A model passes the short test request when it returns nonblank text. */
 export async function testModel(
   model: Model<Api>,
   key: string | undefined,
@@ -185,6 +185,7 @@ export async function testModel(
       .map((c) => (c as { text: string }).text)
       .join("")
       .trim();
+    if (text === "") return { ok: false, message: "The model returned no text." };
     return { ok: true, reply: text.slice(0, 200) };
   } catch (error) {
     return { ok: false, message: (error as Error).message };

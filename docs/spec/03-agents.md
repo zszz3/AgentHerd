@@ -343,6 +343,13 @@ The `cwd` a task's agent gets ([ADR 0043](../adr/0043-tasks-work-on-hidden-copie
 - At each turn start the owner's changes since the last sync go into the copy; at each turn end
   the task's changes go into the owner's folder as uncommitted edits. A file both changed
   differently keeps the owner's version; the owner gets one message with 「用任务的版本」.
+- Each button takes only that message's saved draft, once, for the files still in conflict.
+  When the task edits a file again, it leaves the old list. This also covers a file that
+  replaces a folder or a new file inside a folder that replaced the old file. A new conflict
+  gets a new button. Other files stay available across turns and restarts. A message
+  loses its button when its list is empty. A stale tap writes nothing and reports no success.
+  An older button with only a task id can take only that task's single pre-upgrade draft.
+  If the draft cannot be read, the choice stays pending and the project stays unchanged.
 - A task that goes on is told once which files in its copy others changed or deleted since its
   last turn, while it ran or while it was ended, and to read them again before it changes them.
   Without it an agent wrote a file from memory and undid the newer change
@@ -353,6 +360,11 @@ The `cwd` a task's agent gets ([ADR 0043](../adr/0043-tasks-work-on-hidden-copie
 - `agentherd run` runs in the given folder.
 - For a git project opened through a directory link or path alias, the copy uses the
   corresponding folder within the worktree, resolved from the project's physical path.
+- When the owner picks 「用任务的版本」, AgentHerd checks all listed paths before it writes
+  anything. A choice for one file cannot delete or replace a folder that now has that name.
+  To replace a folder with a file, the choice must list every file it removes. To replace a
+  file with a folder, it must list the file to remove. If AgentHerd cannot verify this, it
+  keeps the owner's files and the task's draft and tells the owner that nothing changed.
 - The copy keeps the owner's uncommitted work. AgentHerd applies the Git push policy to the
   task-copy session even if the command changes directories. The owner can approve AgentHerd
   publishing changes from inside the copy using a clean baseline. AgentHerd denies the original

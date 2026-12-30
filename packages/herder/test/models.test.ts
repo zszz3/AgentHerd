@@ -22,6 +22,7 @@ import {
   PI_KEY_ENV,
   PI_MODEL_ENV,
   piModelEnv,
+  requestStream,
   resolveModel,
   serviceKey,
   testModel,
@@ -54,7 +55,11 @@ afterEach(() => {
 });
 
 /** A tiny OpenAI-compatible endpoint that streams one reply. */
-async function fakeEndpoint(status = 200): Promise<{ url: string; auth: string[] }> {
+async function fakeEndpoint(
+  status = 200,
+  reply: object = { content: "OK" },
+  finishReason = "stop",
+) {
   const auth: string[] = [];
   server = createServer((req, res) => {
     auth.push(String(req.headers.authorization));
@@ -68,14 +73,19 @@ async function fakeEndpoint(status = 200): Promise<{ url: string; auth: string[]
       res.writeHead(200, { "content-type": "text/event-stream" });
       const chunk = (delta: object, finish: string | null) =>
         `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-      res.write(chunk({ role: "assistant", content: "OK" }, null));
-      res.write(chunk({}, "stop"));
+      res.write(chunk({ role: "assistant", ...reply }, null));
+      res.write(chunk({}, finishReason));
       res.end("data: [DONE]\n\n");
     });
   });
   await new Promise<void>((r) => server?.listen(0, "127.0.0.1", r));
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}/v1`, auth };
+  const baseUrl = `http://127.0.0.1:${port}/v1`;
+  const model = resolveModel(
+    { id: "local", name: "Local", kind: "openai-compatible", baseUrl, models: ["m"] },
+    "m",
+  );
+  return { model, auth };
 }
 
 describe("builtinProviders", () => {
@@ -137,23 +147,34 @@ describe("serviceKey", () => {
 
 describe("testModel", () => {
   it("reports the reply of a working endpoint and sends the key", async () => {
-    const { url, auth } = await fakeEndpoint();
-    const model = resolveModel(
-      { id: "local", name: "Local", kind: "openai-compatible", baseUrl: url, models: ["m"] },
-      "m",
-    );
+    const { model, auth } = await fakeEndpoint();
     expect(await testModel(model, "k1")).toEqual({ ok: true, reply: "OK" });
     expect(auth).toEqual(["Bearer k1"]);
   });
 
-  it("reports an error", async () => {
-    const { url } = await fakeEndpoint(401);
-    const model = resolveModel(
-      { id: "local", name: "Local", kind: "openai-compatible", baseUrl: url, models: ["m"] },
-      "m",
-    );
+  it.each([
+    ["empty text", { content: "" }, "stop"],
+    ["whitespace", { content: " \t\n " }, "stop"],
+    ["reasoning alone", { reasoning_content: "Thinking" }, "stop"],
+    ["no text before the token limit", {}, "length"],
+  ] as const)("fails for %s", async (_, delta, finish) => {
+    const { model } = await fakeEndpoint(200, delta, finish);
+    const stream = requestStream(secrets(), () => []);
+    expect(await testModel(model, undefined, undefined, stream)).toEqual({
+      ok: false,
+      message: "The model returned no text.",
+    });
+  });
+
+  it("accepts a nonblank reply even when the model answers in its own words", async () => {
+    const { model } = await fakeEndpoint(200, { content: "  pong\n" });
+    expect(await testModel(model, undefined)).toEqual({ ok: true, reply: "pong" });
+  });
+
+  it("preserves the service error when the request fails", async () => {
+    const { model } = await fakeEndpoint(401);
     const result = await testModel(model, "bad");
-    expect(result.ok).toBe(false);
+    expect(result).toEqual({ ok: false, message: expect.stringContaining("bad key") });
   });
 });
 

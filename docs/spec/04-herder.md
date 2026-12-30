@@ -934,6 +934,9 @@ actions follow §1 in every mode, except that in `observe` it does not act on wa
 > page; the text below is the older onboarding plan. A saved key is not a working service, so each
 > service card has 测试 and the list has 全部测试: every listed model gets a short request and the
 > card says whether all, some or none answer, with the reason (E2E-MODEL-TEST).
+> The test requires a reply with nonblank text. This also applies to the CLI and to the
+> Herder's check when choosing a service for a task. If the test returns no text, the Herder
+> tries the next candidate ([ADR 0028](../adr/0028-model-tiers-by-drag.md)).
 
 - During onboarding the user picks two models from the providers Pi supports: a fast one for
   the Herder and the strongest available one for the Reviewer. AgentHerd ships no default

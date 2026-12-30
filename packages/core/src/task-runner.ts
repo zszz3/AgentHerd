@@ -8,7 +8,7 @@ import {
   type StdioMcpServer,
   startAgent,
 } from "@agentherd/acp-client";
-import type { AgentProfile, MessageRef, ToolCallInfo } from "@agentherd/protocol";
+import type { AgentProfile, MessageRef, TextView, ToolCallInfo } from "@agentherd/protocol";
 import { bridgeVersionError } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
 import {
@@ -62,7 +62,7 @@ export const MAX_MODEL_SWITCHES = 3;
 export const TASKS_RESTORED = 50;
 /** Characters of the earlier conversation given to an agent that could not open its session. */
 export const HISTORY_MAX_CHARS = 8000;
-/** Target of the 「用任务的版本」 button, followed by the task id (ADR 0043). */
+/** Followed by the task id and the id of one conflict message (ADR 0043). */
 export const WORKSPACE_TARGET = "workspace:";
 
 /**
@@ -390,54 +390,126 @@ export class TaskRunner {
 
   /**
    * After a turn: the task's changes go into the project folder.
-   * @returns files both changed, whose task version was not put in.
+   * @returns the id of this turn's conflict message, if any.
    */
-  private async syncOut(f: Following): Promise<string[]> {
+  private async syncOut(f: Following): Promise<string | undefined> {
     const { ctx } = this;
     const ws = f.workspace;
-    if (ws?.kind !== "copy" || ws.root === undefined || !existsSync(ws.root)) return [];
+    if (ws?.kind !== "copy" || ws.root === undefined || !existsSync(ws.root)) return;
     try {
-      const { applied, conflicts } = await ctx.workspaces.afterTurn(ws, f.task.id);
+      const id = randomUUID();
+      const previous = ws.conflictChoices;
+      const { applied, conflicts } = await ctx.workspaces.afterTurn(ws, f.task.id, id);
       if (applied.length > 0 || conflicts.length > 0) {
         ctx.store.audit("workspace.synced", { taskId: f.task.id, applied, conflicts });
       }
       saveTask(ctx, f);
-      return conflicts;
+      await this.refreshConflicts(f, previous);
+      return conflicts.length ? id : undefined;
     } catch (error) {
       const message = (error as Error).message;
       ctx.store.audit("workspace.error", { taskId: f.task.id, step: "after-turn", message });
       await say(ctx, ctx.texts.workspaceSyncFailed(message), f.task.title, "error", f.task.id);
-      return [];
     }
   }
 
-  /** Tells the owner which files kept their version, with a button for the task's. */
-  private async tellConflicts(f: Following, files: string[]): Promise<void> {
-    if (files.length === 0) return;
-    const { ctx } = this;
-    await send(
-      ctx,
-      {
+  private conflictView(f: Following, choice: { id: string; files: string[] }): TextView {
+    const { texts } = this.ctx;
+    return {
+      kind: "text",
+      text: texts.workspaceConflict(choice.files),
+      taskLabel: f.task.title,
+      tone: "alarm",
+      target: `${WORKSPACE_TARGET}${f.task.id}:${choice.id}`,
+      options: [{ action: "take-task", label: texts.useTaskVersion }],
+    };
+  }
+
+  private async tellConflicts(f: Following, id: string | undefined): Promise<void> {
+    const choice = f.workspace?.conflictChoices?.find((c) => c.id === id);
+    if (choice) await send(this.ctx, this.conflictView(f, choice), f.task.id);
+  }
+
+  /** Only the pet loses its open buttons on restart. The chat still has its messages. */
+  restoreConflicts(): void {
+    const { restoreConflict } = this.ctx.opts;
+    if (!restoreConflict) return;
+    for (const f of this.ctx.following.values()) {
+      for (const choice of f.workspace?.conflictChoices ?? []) {
+        if (choice.ref) restoreConflict(choice.ref, this.conflictView(f, choice));
+      }
+    }
+  }
+
+  /** The outbox may deliver a message after a retry has already resolved some files. */
+  rememberConflict(view: TextView, ref: MessageRef): void {
+    const [taskId, id] = view.target?.slice(WORKSPACE_TARGET.length).split(":") ?? [];
+    if (!taskId || !id) return;
+    const f = this.ctx.following.get(taskId);
+    if (!f) return;
+    const choice = f.workspace?.conflictChoices?.find((c) => c.id === id);
+    if (choice) {
+      choice.ref = ref;
+      saveTask(this.ctx, f);
+    }
+    void this.refreshConflict(f, id, ref, view.text);
+  }
+
+  private async refreshConflicts(
+    f: Following,
+    previous: TaskWorkspace["conflictChoices"],
+  ): Promise<void> {
+    if (previous === f.workspace?.conflictChoices) return;
+    const unchanged = new Set(f.workspace?.conflictChoices);
+    for (const choice of previous ?? []) {
+      if (!choice.ref || unchanged.has(choice)) continue;
+      await this.refreshConflict(
+        f,
+        choice.id,
+        choice.ref,
+        this.ctx.texts.workspaceConflict(choice.files),
+      );
+    }
+  }
+
+  private async refreshConflict(
+    f: Following,
+    id: string,
+    ref: MessageRef,
+    text: string,
+  ): Promise<void> {
+    const choice = f.workspace?.conflictChoices?.find((c) => c.id === id);
+    const view: TextView = choice
+      ? this.conflictView(f, choice)
+      : { kind: "text", text, taskLabel: f.task.title };
+    if (choice && view.text === text) return;
+    try {
+      await this.ctx.opts.channel.update(ref, view);
+      // A slow update of a shorter list can arrive after a tap closed this message.
+      if (choice && !f.workspace?.conflictChoices?.includes(choice)) {
+        await this.refreshConflict(f, id, ref, view.text);
+      }
+    } catch {
+      // Channel bookkeeping cannot undo a successful write or make the button valid again.
+      this.ctx.store.audit("send.error", {
         kind: "text",
-        text: ctx.texts.workspaceConflict(files),
-        taskLabel: f.task.title,
-        tone: "alarm",
-        target: `${WORKSPACE_TARGET}${f.task.id}`,
-        options: [{ action: "take-task", label: ctx.texts.useTaskVersion }],
-      },
-      f.task.id,
-    );
+        message: "Conflict notice update failed",
+      });
+    }
   }
 
   /** The owner chose the task's version of the files both changed. */
-  async takeTaskVersion(taskId: string): Promise<void> {
+  async takeTaskVersion(taskId: string, choiceId: string | null): Promise<void> {
     const { ctx } = this;
     const f = ctx.following.get(taskId);
-    const ws = f?.workspace;
-    if (f === undefined || ws === undefined || (ws.conflicts ?? []).length === 0) return;
-    const files = await ctx.workspaces.takeTask(ws);
+    if (f?.reopening) await f.reopening;
+    if (!f?.workspace) return;
+    const previous = f.workspace.conflictChoices;
+    const files = await ctx.workspaces.takeTask(f.workspace, choiceId);
+    if (!files.length) return;
     saveTask(ctx, f);
     ctx.store.audit("workspace.took-task", { taskId, files });
+    await this.refreshConflicts(f, previous);
     await say(ctx, ctx.texts.tookTaskVersion(files), f.task.title, undefined, taskId);
   }
 
@@ -1577,7 +1649,7 @@ export class TaskRunner {
       flushReply(ctx, f);
       ctx.store.audit("turn.ended", { sessionId, stopReason });
       // The owner reads the report with the task's changes already in the project folder.
-      const conflicts = await this.syncOut(f);
+      const conflictId = await this.syncOut(f);
       ctx.registry.set(sessionId, "idle");
       await ctx.inbox.expireSession(sessionId, ctx.texts.turnEnded);
       const reply = f.turn.text;
@@ -1607,7 +1679,7 @@ export class TaskRunner {
         );
         if (back !== undefined) this.queueSendBack(f, back.prompt);
       }
-      await this.tellConflicts(f, conflicts);
+      await this.tellConflicts(f, conflictId);
       // Pull requests the agent opened or wrote on are looked at (ADR 0047).
       ctx
         .github()
@@ -1627,7 +1699,7 @@ export class TaskRunner {
         f.queue.unshift(...read);
         return this.runTurn(f, text, images, wake, trigger, from);
       }
-      const conflicts = await this.syncOut(f);
+      const conflictId = await this.syncOut(f);
       // The owner ended it mid-turn: stopped, not failed (ADR 0072).
       const stopped = f.ended && f.endedWhy === ctx.texts.endedByOwner;
       if (!stopped && ctx.registry.get(sessionId)?.state !== "ended") {
@@ -1639,7 +1711,7 @@ export class TaskRunner {
         stopped ? ctx.texts.stoppedByOwner : ctx.texts.failedBody(message),
         null,
       );
-      await this.tellConflicts(f, conflicts);
+      await this.tellConflicts(f, conflictId);
       await this.ops.endTask(sessionId, ctx.texts.turnFailed);
       throw error;
     }
