@@ -2,7 +2,7 @@
 // task rows (auto-expanding 已结束 whenever no active/waiting/stuck tasks exist).
 
 import { ChevronDown, ChevronRight, ListTodo, Search, X } from "lucide-react";
-import { RISK_LABEL, STAGE_LABEL } from "../../components/labels";
+import { RISK_LABEL, stageLabel } from "../../components/labels";
 import { Badge, Dot } from "../../components/ui";
 import { plainText } from "../../markdown";
 import { pathLeaf } from "../../platform";
@@ -28,7 +28,7 @@ function TaskRow({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const stage = STAGE_LABEL[task.stage];
+  const stage = stageLabel(task);
   const firstItem = items[0];
   const report = plainText(task.lastReport);
   const showProject = isRealProject(task.project);

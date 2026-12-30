@@ -17,6 +17,8 @@ export interface Task {
   /** "service/model" when the task runs with a model from the owner's list. */
   model?: string;
   stage: Stage;
+  /** The owner refused a step and the agent stopped its turn for it: with `failed`, not a fault. */
+  refused?: true;
   /** Last report or event in one line, for the board. */
   lastReport: string;
   startedAt: string;

@@ -134,6 +134,9 @@ export const SCHEDULES_TABLE_SQL = `CREATE TABLE IF NOT EXISTS schedules(
 /** Schema 14: steps leaving the Mac the owner allowed for a task (ADR 0056). */
 export const TASK_ALLOWED_STEPS_SQL = "ALTER TABLE tasks ADD COLUMN allowed_steps_json TEXT;";
 
+/** Schema 31: the owner refused a step and the task stopped for it. */
+export const TASK_REFUSED_SQL = "ALTER TABLE tasks ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;";
+
 /**
  * Schema 15: the cards sent to the owner (reports, approvals, questions, offers), each in its
  * latest form, so the desktop pet shows them after a restart (ADR 0072).
@@ -345,7 +348,7 @@ CREATE INDEX IF NOT EXISTS mailbox_reminder_status ON mailbox_deliveries(source_
 export const OPEN_ITEMS_INDEX_SQL = `CREATE INDEX IF NOT EXISTS items_open_created
   ON items(created_at) WHERE state = 'open';`;
 
-export const LATEST_SCHEMA_VERSION = 30;
+export const LATEST_SCHEMA_VERSION = 31;
 
 export const SCHEMA_SQL = `
 CREATE TABLE sessions(
@@ -396,6 +399,7 @@ ${MESSAGE_TASKS_TABLE_SQL}
 ${OUTBOX_TABLE_SQL}
 ${PR_WATCHES_TABLE_SQL}
 ${TASK_ALLOWED_STEPS_SQL}
+${TASK_REFUSED_SQL}
 ${OWNER_CARDS_TABLE_SQL}
 ${HERDER_TABLES_SQL}
 ${MAILBOX_TABLES_SQL}

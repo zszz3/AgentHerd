@@ -41,6 +41,8 @@ export interface SharedTask {
   folder?: string;
   agent: string;
   stage: Stage;
+  /** With `failed`: the owner refused a step and the agent stopped for it. */
+  refused?: true;
   report: string;
   startedAt: string;
   at: string;
@@ -281,6 +283,7 @@ export class SharedTasks {
       ...(folder === undefined ? {} : { folder }),
       agent: task.agent,
       stage: task.stage,
+      ...(task.refused === true ? { refused: true as const } : {}),
       report: clean(task.lastReport),
       startedAt: task.startedAt,
       at: task.updatedAt,

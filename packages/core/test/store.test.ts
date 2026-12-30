@@ -316,6 +316,40 @@ describe("Store (file-backed)", () => {
     db.close();
   });
 
+  it("keeps saved tasks on upgrade from schema 30, none of them refused", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "agentherd-core-")), "herd.db");
+    const task = {
+      id: "t1",
+      title: "push it",
+      project: "app",
+      agent: "Codex",
+      stage: "failed" as const,
+      lastReport: "",
+      startedAt: NOW,
+      updatedAt: NOW,
+      automaticDecisions: [],
+    };
+    const first = Store.open(path);
+    first.saveTask({ task, cwd: "/p", profileId: "codex", failed: false });
+    first.close();
+
+    const raw = new DatabaseSync(path);
+    raw.exec("ALTER TABLE tasks DROP COLUMN refused");
+    raw.exec("UPDATE schema_version SET version = 30");
+    raw.close();
+
+    const upgraded = Store.open(path);
+    expect(upgraded.task("t1")?.task).toEqual(task);
+    upgraded.saveTask({
+      task: { ...task, refused: true },
+      cwd: "/p",
+      profileId: "codex",
+      failed: false,
+    });
+    expect(upgraded.task("t1")?.task.refused).toBe(true);
+    upgraded.close();
+  });
+
   it("throws on an unsupported schema version", () => {
     const dir = mkdtempSync(join(tmpdir(), "agentherd-core-"));
     const dbPath = join(dir, "herd.db");

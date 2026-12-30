@@ -44,6 +44,7 @@ export function boardView(tasks: readonly Task[], now: Date = new Date()): Board
         taskId: t.id,
         task: t.title,
         stage: t.stage,
+        ...(t.refused === true ? { refused: true as const } : {}),
         project: t.project,
         agent: t.agent,
         lastReport: t.lastReport,

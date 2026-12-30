@@ -802,7 +802,9 @@ export class Herd {
 
   /** Tells the Herder how an approval card was answered, so it can offer to keep it (ADR 0057). */
   private toldApproval(item: Item, answer: OwnerAnswer, how: "owner" | "skip" | "timeout"): void {
-    const task = this.ctx.following.get(item.sessionId)?.task;
+    const f = this.ctx.following.get(item.sessionId);
+    const task = f?.task;
+    if (f !== undefined) f.refused = how === "owner" && answer === "deny";
     this.herder?.event({
       kind: "approval",
       ...(task === undefined ? {} : { taskId: task.id }),

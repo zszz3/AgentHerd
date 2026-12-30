@@ -105,6 +105,17 @@ describe("renderCard board", () => {
     );
   });
 
+  it("says that the owner refused instead of failed", () => {
+    const view: BoardView = {
+      kind: "board",
+      rows: [makeRow({ stage: "failed", refused: true })],
+    };
+    const table = must(bodyElements(renderCard(view, "en"))[0]);
+    expect((table.rows as Record<string, unknown>[])[0]?.stage).toEqual([
+      { text: "you refused", color: "neutral" },
+    ]);
+  });
+
   it("caps page_size at 10", () => {
     const view: BoardView = {
       kind: "board",

@@ -885,6 +885,7 @@ export class TaskRunner {
     if (f === undefined) throw new Error(`unknown task ${taskId}`);
     const next = this.ops.promptTask(taskId, text, images, from);
     delete f.pushNote;
+    delete f.refused;
     if (f.busy && f.connection !== undefined && f.agentSessionId !== undefined) {
       await f.connection.cancel(f.agentSessionId);
     }
@@ -898,6 +899,7 @@ export class TaskRunner {
     f.ownerAttempt?.abort();
     // A stopped task must not go on by itself to hear about its push.
     delete f.pushNote;
+    delete f.refused;
     if (f.busy && f.connection !== undefined && f.agentSessionId !== undefined) {
       await f.connection.cancel(f.agentSessionId);
     }
@@ -1512,6 +1514,8 @@ export class TaskRunner {
     delete f.reportAt;
     delete f.notified;
     if (!wake) delete f.pushNote;
+    delete f.refused;
+    delete f.task.refused;
     f.acked = false;
     f.waking = wake;
     f.turnFrom = from;
@@ -1568,6 +1572,7 @@ export class TaskRunner {
       // that is no failure; the owner's stop has cleared the note (ADR 0139).
       f.finished =
         stopReason === "end_turn" || (stopReason === "cancelled" && f.pushNote !== undefined);
+      if (stopReason === "cancelled" && !f.finished && f.refused === true) f.task.refused = true;
       f.turnsEnded = (f.turnsEnded ?? 0) + 1;
       flushReply(ctx, f);
       ctx.store.audit("turn.ended", { sessionId, stopReason });
@@ -1701,7 +1706,7 @@ export function promptWords(text: string): string {
 /** Why a task may hold a lesson (ADR 0054); empty for a task that simply went well. */
 export function lessonSignals(f: Following): string[] {
   const signals: string[] = [];
-  if (f.failed || f.task.stage === "failed") signals.push("it failed");
+  if (f.failed || (f.task.stage === "failed" && f.task.refused !== true)) signals.push("it failed");
   if (f.task.stage === "stuck" || f.report?.state === "blocked") signals.push("it got stuck");
   if (f.alarm) signals.push("the watchdog raised an alarm");
   if ((f.switches ?? 0) > 0 || (f.triedModels?.length ?? 0) > 0) {

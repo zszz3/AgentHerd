@@ -18,6 +18,8 @@ export interface CardTexts {
   noTasks: string;
   columns: Record<BoardColumnName, string>;
   stages: Record<Stage, string>;
+  /** In place of `failed` when the owner refused a step. */
+  refused: string;
   relayToTask: string;
   relayActive: (label: string) => string;
   endRelay: string;
@@ -66,6 +68,7 @@ export const CARD_TEXTS: Record<Locale, CardTexts> = {
       done: "已完成",
       failed: "失败",
     },
+    refused: "你拒绝了",
     relayToTask: "转接到这个任务",
     relayActive: (label) =>
       `正在和 **${label}** 对话。直接发的消息都会转给这个任务，发 /end 结束。`,
@@ -109,6 +112,7 @@ export const CARD_TEXTS: Record<Locale, CardTexts> = {
       done: "done",
       failed: "failed",
     },
+    refused: "you refused",
     relayToTask: "Relay to this task",
     relayActive: (label) =>
       `Now talking to **${label}**. Plain messages go to this task. /end to stop.`,

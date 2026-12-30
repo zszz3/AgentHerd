@@ -6,7 +6,7 @@ import { ArrowDown, Check, ChevronRight, Copy, Loader2, Search, Terminal, X } fr
 import { useEffect, useMemo, useRef, useState } from "react";
 import { host, type Task, type TranscriptView, useApp } from "../store";
 import { isRealProject, mergeTranscript } from "../tasks";
-import { hhmm, STAGE_LABEL } from "./labels";
+import { hhmm, stageLabel } from "./labels";
 import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";
 import { Badge } from "./ui";
@@ -547,7 +547,7 @@ export function TaskTranscriptBody({
 
 /** Full-size modal wrapper for comfortable reading of long task transcripts. */
 export function TaskTranscript({ task, onClose }: { task: Task; onClose: () => void }) {
-  const stage = STAGE_LABEL[task.stage];
+  const stage = stageLabel(task);
   return (
     <Modal
       size="large"

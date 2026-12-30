@@ -296,7 +296,11 @@ export function renderCard(
         ],
         rows: view.rows.map((row) => ({
           task: row.task,
-          stage: [{ text: t.stages[row.stage], color: stageColor(row.stage) }],
+          stage: [
+            row.stage === "failed" && row.refused === true
+              ? { text: t.refused, color: "neutral" }
+              : { text: t.stages[row.stage], color: stageColor(row.stage) },
+          ],
           project: row.project,
           agent: row.agent,
           report: readableMath(row.lastReport),

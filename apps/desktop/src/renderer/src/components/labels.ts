@@ -4,7 +4,7 @@ import type { HostStatus, SetupPhase } from "@agentherd/host/api";
 import type { ItemSummary, Stage } from "../store";
 import type { Tone } from "./ui";
 
-export const STAGE_LABEL: Record<Stage, { text: string; tone: Tone }> = {
+const STAGE_LABEL: Record<Stage, { text: string; tone: Tone }> = {
   queued: { text: "排队中", tone: "gray" },
   working: { text: "进行中", tone: "blue" },
   "needs-owner": { text: "等你处理", tone: "amber" },
@@ -12,6 +12,16 @@ export const STAGE_LABEL: Record<Stage, { text: string; tone: Tone }> = {
   done: { text: "已完成", tone: "green" },
   failed: { text: "失败", tone: "red" },
 };
+
+/** A task that stopped because the owner refused a step did not fail. */
+export function stageLabel(task: { stage: Stage; refused?: true | undefined }): {
+  text: string;
+  tone: Tone;
+} {
+  return task.stage === "failed" && task.refused === true
+    ? { text: "你拒绝了", tone: "gray" }
+    : STAGE_LABEL[task.stage];
+}
 
 export const STAGE_ORDER: Record<Stage, number> = {
   "needs-owner": 0,

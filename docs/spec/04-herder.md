@@ -298,6 +298,11 @@ board.
 | `done` | Last report `ready`, or `dropped` |
 | `failed` | Last report `failed`, or the session ended with an error |
 
+Some agents (Codex) stop their turn when a step is refused. When that was the owner's own no, the
+task stays `failed` but carries `refused`: the board, the app and the owner's devices show
+「你拒绝了」, the report says 已停止, and it counts as no failure to learn from. A stop, a new prompt
+or an approval that ran out of time does not set it.
+
 A task that is `needs-owner` because of its own `waiting` report (not an open approval) and has
 not changed for 30 minutes is asked about once: 「还要做 / 不做了」. 还要做 sends it back to redo what
 went stale and tell the owner what to do; 不做了, or no answer for a day, stops it as `failed`.

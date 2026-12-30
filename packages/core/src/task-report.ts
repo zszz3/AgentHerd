@@ -240,8 +240,10 @@ async function writeReport(
   const before = f.untold ?? [];
   delete f.untold;
   const full = joined([...before, reply]);
-  // Its turn was cut because the owner ended the task: stopped, not failed (ADR 0072).
-  const stopped = f.ended && f.endedWhy === ctx.texts.endedByOwner && !f.finished;
+  // Its turn was cut because the owner ended the task or refused a step: stopped, not failed
+  // (ADR 0072).
+  const stopped =
+    f.task.refused === true || (f.ended && f.endedWhy === ctx.texts.endedByOwner && !f.finished);
   const speaks = toOwner && ctx.herder()?.voice !== undefined;
   let body: ReportBody;
   if (speaks) {
@@ -257,6 +259,7 @@ async function writeReport(
       taskId: f.task.id,
       title: f.task.title,
       result,
+      ...(f.task.refused === true ? { refused: true as const } : {}),
       ...(f.turnFrom === undefined ? {} : { from: f.turnFrom }),
       reply: reply.trim() === "" ? (before.at(-1) ?? "") : reply,
       ...(own && f.report !== undefined ? { report: f.report } : {}),

@@ -191,6 +191,7 @@ Rules of a task that came from a device:
 | --- | --- |
 | `task`, `rev`, `turn` | id, number of the update, number of the turn |
 | `title`, `project`, `agent`, `stage` | as on the board |
+| `refused` | with stage `failed`: the owner refused a step and the agent stopped for it |
 | `words`, `from` | the owner's words that started it, and on which device |
 | `report`, `at` | latest report or event |
 | `ended?` | when and why |

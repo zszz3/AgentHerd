@@ -4,7 +4,7 @@
 import type { DevicesView, PetView } from "@agentherd/host/api";
 import { CornerDownLeft, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { RISK_LABEL, STAGE_LABEL } from "../components/labels";
+import { RISK_LABEL, stageLabel } from "../components/labels";
 import { Markdown } from "../components/Markdown";
 import { TaskTranscript } from "../components/TaskTranscript";
 import { Badge, Button } from "../components/ui";
@@ -99,7 +99,7 @@ export function RecentList({
               </span>
               <span className="min-w-0 flex-1 truncate text-ink-muted text-md">
                 {item === undefined ? (
-                  plainText(task.lastReport) || STAGE_LABEL[task.stage].text
+                  plainText(task.lastReport) || stageLabel(task).text
                 ) : answerHere ? (
                   <>
                     想运行 <Command item={item} />
@@ -265,7 +265,7 @@ export function TaskTalk({
   const [stopping, setStopping] = useState(false);
   const [reading, setReading] = useState(false);
   const waits = items.length > 0 || task.stage === "needs-owner";
-  const stage = STAGE_LABEL[task.stage];
+  const stage = stageLabel(task);
   const ended = task.stage === "done" || task.stage === "failed";
   const about = [
     task.agent,

@@ -246,6 +246,8 @@ export interface Following {
    * what the board says it goes on. Gone when the owner stops or interrupts the turn.
    */
   pushNote?: { prompt: string; missing: string };
+  /** The owner's last answer in this turn was a refusal. Gone when they stop or interrupt it. */
+  refused?: boolean;
   /** The report already sent to the owner when it came (waiting, blocked, failed). */
   notified?: HerdReport;
   /** The agent sent its `herd_ack` line in this turn. */

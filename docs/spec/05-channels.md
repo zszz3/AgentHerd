@@ -58,7 +58,8 @@ Images the owner sends are saved under `<home>/attachments/` (`<date>-<uuid>.<ex
   passes the images to Pi's `prompt` command.
 
 The core renders channel-neutral views: `ItemView` (title, body, risk, options, reason),
-`BoardView` (task rows), `ReportView` (completion report), `RelayView` (active relay),
+`BoardView` (task rows; a `failed` row with `refused` stopped at the owner's no and is not shown
+as a failure), `ReportView` (completion report), `RelayView` (active relay),
 `TextView` (agent or Herder text with a task label). Each channel turns them into its own
 message format. A channel without buttons must still work: the user replies with a short code
 (`1` allow, `2` deny, or text). A channel without `pin` or `update-message` sends a new board

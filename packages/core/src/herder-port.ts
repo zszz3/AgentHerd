@@ -98,6 +98,8 @@ export interface VoiceRequest {
   title: string;
   /** How the turn ended (report), or the herd_report state (notice). */
   result: ReportResult | "waiting" | "blocked" | "failed";
+  /** With `stopped`: the owner refused a step and the agent stopped for it. */
+  refused?: true;
   /** Who asked for the turn that ended. */
   from?: PromptFrom;
   /** The agent's last reply, verbatim. Untrusted. */

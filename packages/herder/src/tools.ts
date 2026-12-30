@@ -407,8 +407,11 @@ export function searchTasks(tasks: readonly Task[], query: string): Task[] {
     .map((x) => x.t);
 }
 
+const stageText = (t: Task): string =>
+  t.stage === "failed" && t.refused === true ? "stopped: the owner refused a step" : t.stage;
+
 function taskLine(t: Task): string {
-  return `- ${t.id.slice(0, 8)} [${t.stage}] "${t.title}" project=${t.project} agent=${t.agent} last="${t.lastReport}" updated=${t.updatedAt}`;
+  return `- ${t.id.slice(0, 8)} [${stageText(t)}] "${t.title}" project=${t.project} agent=${t.agent} last="${t.lastReport}" updated=${t.updatedAt}`;
 }
 
 /** Replies task_read gives at most. */
@@ -472,7 +475,7 @@ export function taskReplies(entries: readonly TranscriptEntry[], count: number):
 
 /** task_read's answer: the replies, each quoted, cut to fit TASK_READ_CHARS_MAX together. */
 export function taskReadText(task: Task, replies: readonly TaskReply[]): string {
-  const head = `Task ${task.id.slice(0, 8)} "${task.title}" [${task.stage}]`;
+  const head = `Task ${task.id.slice(0, 8)} "${task.title}" [${stageText(task)}]`;
   if (replies.length === 0) return `${head}: the agent has not replied yet.`;
   const each = Math.floor(TASK_READ_CHARS_MAX / replies.length);
   const whole = replies.length > 1 ? "ask for one reply to see more of it" : undefined;

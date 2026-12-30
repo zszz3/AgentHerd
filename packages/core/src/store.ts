@@ -67,6 +67,7 @@ import {
   SCHEMA_SQL,
   STATE_TABLE_SQL,
   TASK_ALLOWED_STEPS_SQL,
+  TASK_REFUSED_SQL,
   TASK_WORKSPACE_SQL,
   TASKS_TABLE_SQL,
   TRANSCRIPT_TABLE_SQL,
@@ -594,8 +595,8 @@ export class Store {
       .prepare(
         `INSERT OR REPLACE INTO tasks(id, title, project, cwd, profile_id, agent, model, stage, last_report,
           started_at, updated_at, ended_at, ended_why, failed, agent_session_id, automatic_decisions_json,
-          workspace_json, allowed_steps_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          workspace_json, allowed_steps_json, refused)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         t.task.id,
@@ -616,6 +617,7 @@ export class Store {
         r(JSON.stringify(t.task.automaticDecisions)),
         t.workspace === undefined ? null : JSON.stringify(t.workspace),
         t.task.allowedSteps === undefined ? null : JSON.stringify(t.task.allowedSteps),
+        t.task.refused === true ? 1 : 0,
       );
   }
 
@@ -978,6 +980,11 @@ export class Store {
         this.raw.exec("UPDATE device_rights SET tasks = 0");
         this.raw.prepare("UPDATE schema_version SET version = ?").run(30);
       }
+      if (version < 31) {
+        const columns = this.raw.prepare("PRAGMA table_info(tasks)").all();
+        if (!columns.some((c) => c.name === "refused")) this.raw.exec(TASK_REFUSED_SQL);
+        this.raw.prepare("UPDATE schema_version SET version = ?").run(31);
+      }
     }
     return versionRow === undefined || Number(versionRow.version) < LATEST_SCHEMA_VERSION;
   }
@@ -1077,6 +1084,7 @@ function toStoredTask(r: Record<string, unknown>): StoredTask {
     automaticDecisions: JSON.parse(String(r.automatic_decisions_json)) as string[],
   };
   if (typeof r.model === "string") task.model = r.model;
+  if (Number(r.refused) === 1) task.refused = true;
   if (typeof r.allowed_steps_json === "string") {
     task.allowedSteps = JSON.parse(r.allowed_steps_json) as Task["allowedSteps"] & object;
   }

@@ -5,7 +5,7 @@
 import type { PetView } from "@agentherd/host/api";
 import { Clock, Copy, Folder, ListTodo, Maximize2, ShieldCheck, Square } from "lucide-react";
 import { useState } from "react";
-import { RISK_LABEL, STAGE_LABEL } from "../../components/labels";
+import { RISK_LABEL, stageLabel } from "../../components/labels";
 import { Markdown } from "../../components/Markdown";
 import { TaskTranscript, TaskTranscriptBody } from "../../components/TaskTranscript";
 import { Badge, Button } from "../../components/ui";
@@ -155,7 +155,7 @@ export function TaskDetailPane({
     );
   }
 
-  const stage = STAGE_LABEL[task.stage];
+  const stage = stageLabel(task);
   const waiting = items.length > 0 || task.stage === "needs-owner";
   const showProject = isRealProject(task.project);
   const duration = taskDurationText(task);

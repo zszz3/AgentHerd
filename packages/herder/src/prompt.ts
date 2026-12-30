@@ -363,7 +363,7 @@ function checkRules(check: ResultCheck): string {
 export function voicePrompt(request: VoiceRequest): string {
   const lines = [
     "[Task result, not from the owner]",
-    `Task ${request.taskId.slice(0, 8)} "${request.title}" ${ENDED[request.result]}.`,
+    `Task ${request.taskId.slice(0, 8)} "${request.title}" ${request.refused === true ? "stopped because the owner refused a step; that is no failure" : ENDED[request.result]}.`,
   ];
   const reply = cutInput(
     request.reply.trim(),

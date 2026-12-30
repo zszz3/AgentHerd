@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FakeChannel } from "@agentherd/channel-fake";
-import type { ItemView } from "@agentherd/protocol";
+import type { ItemView, ReportView } from "@agentherd/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { FakeClock } from "../../src/clock.ts";
 import type { VoiceRequest } from "../../src/herder-port.ts";
@@ -264,6 +264,35 @@ describe("E2E-TASK-PUBLISH (ADR 0111)", () => {
     expect(replies(store, taskId)).toContain("all done");
     expect(store.task(taskId)?.task.stage).toBe("done");
   });
+
+  it.each(["deny", "timeout"] as const)(
+    "a task whose agent stops for the owner's no says so; no answer in time is still a failure (%s)",
+    { timeout: 60_000 },
+    async (answer) => {
+      const { project, remoteRefs } = publishFixture();
+      const clock = new FakeClock();
+      const { channel, herd, store } = await setup(
+        `turns:\n${codexTurn("git push origin task")}  - - message: "all done"\n    - end_turn: end_turn\n`,
+        { clock },
+      );
+      const { taskId, turn: done } = await herd.startTask("mock", project, "push it");
+      const card = await channel.waitFor(isOpenItem);
+      if (answer === "timeout") await clock.advance(60 * 60_000);
+      else await channel.tap((card.view as ItemView).itemId, "deny");
+      expect((await done).stopReason).toBe("cancelled");
+      const refused = answer === "deny" ? true : undefined;
+      expect(store.task(taskId)?.task).toMatchObject({ stage: "failed" });
+      expect(store.task(taskId)?.task.refused).toBe(refused);
+      expect(channel.ofKind("report").map((m) => (m.view as ReportView).result)).toEqual([
+        refused ? "stopped" : "failed",
+      ]);
+      expect(remoteRefs()).toBe("");
+      // The next turn starts clean.
+      await herd.promptTask(taskId, "leave the push, just finish");
+      expect(store.task(taskId)?.task).toMatchObject({ stage: "done" });
+      expect(store.task(taskId)?.task.refused).toBeUndefined();
+    },
+  );
 
   it("a task that cannot be told of its push is done, not failed", {
     timeout: 60_000,

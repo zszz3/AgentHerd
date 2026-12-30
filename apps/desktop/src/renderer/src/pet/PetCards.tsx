@@ -256,7 +256,10 @@ export function TaskCard(props: {
   open(taskId: string): void;
 }) {
   const { task } = props;
-  const stage = TASK_STAGE[task.stage];
+  const stage =
+    task.stage === "failed" && task.refused === true
+      ? { text: "你拒绝了", tone: "gray" }
+      : TASK_STAGE[task.stage];
   const running = canStop(task);
   const step = stepOf(task);
   const [asking, setAsking] = useState(false);

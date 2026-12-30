@@ -259,6 +259,8 @@ export interface BoardRow {
   taskId: string;
   task: string;
   stage: Stage;
+  /** With `failed`: the owner refused a step and the agent stopped for it. */
+  refused?: true;
   project: string;
   agent: string;
   lastReport: string;
