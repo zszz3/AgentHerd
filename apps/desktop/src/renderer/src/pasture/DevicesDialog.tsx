@@ -5,7 +5,7 @@ import { Monitor, Smartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Modal } from "../components/Modal";
 import { Badge, Button, Dot, Group, IconTile, inputClass, Row, Switch } from "../components/ui";
-import { linkText, presenceText } from "./device-texts";
+import { digitsText, linkText, presenceText } from "./device-texts";
 import { changeDevices } from "./devices-call";
 
 const icon = (
@@ -13,6 +13,9 @@ const icon = (
     <Monitor size={16} strokeWidth={1.75} />
   </IconTile>
 );
+
+/** Not in a release before someone else reviewed its security (ADR 0138). */
+const SIGNING = import.meta.env.DEV;
 
 const phoneIcon = (
   <IconTile>
@@ -218,6 +221,71 @@ export function DevicesDialog({ view, onClose }: { view: DevicesView; onClose: (
                       />
                     }
                   />
+                )}
+                {SIGNING && view.problem !== "removed" && d.tasks && (d.canSign || d.signs) && (
+                  <Row
+                    className="pl-14"
+                    description="能在它上面用指纹或锁屏密码确认敏感操作"
+                    trailing={
+                      <Switch
+                        label={`能在「${d.name}」上确认敏感操作`}
+                        checked={d.signs}
+                        disabled={busy || view.approvalSetup !== undefined}
+                        onChange={(on) =>
+                          void change((h) =>
+                            on ? h.startApprovalSetup(d.id) : h.removeApprovalKey(d.id),
+                          )
+                        }
+                      />
+                    }
+                  />
+                )}
+                {view.approvalSetup?.device === d.id && (
+                  <div className="flex flex-col gap-2 px-4 py-2.5 pl-14">
+                    {view.approvalSetup.digits === undefined ? (
+                      <p className="text-ink-muted text-sm">在手机上打开 PokeBuddy，按提示继续。</p>
+                    ) : (
+                      <>
+                        <output
+                          aria-label="核对数字"
+                          className="selectable font-mono font-semibold text-2xl text-ink tabular-nums"
+                        >
+                          {digitsText(view.approvalSetup.digits)}
+                        </output>
+                        <p className="text-ink-muted text-sm">手机上显示的数字和这里一样吗？</p>
+                      </>
+                    )}
+                    <div className="flex items-center justify-end gap-2">
+                      {view.approvalSetup.digits === undefined ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void change((h) => h.cancelApprovalSetup())}
+                        >
+                          取消
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void change((h) => h.confirmApprovalSetup(false))}
+                          >
+                            不一样
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void change((h) => h.confirmApprovalSetup(true))}
+                          >
+                            一样
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 )}
                 {asking === d.id &&
                   ask(

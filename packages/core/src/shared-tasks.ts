@@ -128,6 +128,7 @@ export class SharedTasks {
     else
       store.transaction(() => {
         store.sharedTasks.allowTasks(device, false);
+        store.approvalKeys.drop(device);
         // What still waits here must not reach it any more.
         for (const m of store.devices.out())
           if (m.to === device && m.kind.startsWith("task.")) store.devices.dropOut(m.id);

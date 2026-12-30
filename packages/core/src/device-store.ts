@@ -162,8 +162,10 @@ export class DeviceStore {
     this.stmtPutKnown.run(d.id, d.name, d.system, d.version, d.sign, d.seal, d.seen);
   }
 
+  /** Its approval key goes with it, however it left. */
   dropKnown(id: string): void {
     this.stmtDropKnown.run(id);
+    this.db.prepare("DELETE FROM device_approval_keys WHERE device = ?").run(id);
   }
 
   /** Oldest first. */

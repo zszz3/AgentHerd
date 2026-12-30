@@ -27,7 +27,8 @@ function fixture(
       : result,
   );
   const view = vi.fn(async () => ({ state: "connected" as const, capabilities: [] }));
-  return { run, tools: dingtalkTools({ bind: async () => run, view }) };
+  const login = async () => ({ account: "钉钉 · Example · Owner", current: async () => true });
+  return { run, tools: dingtalkTools({ bind: async () => run, login, view }) };
 }
 
 it("exposes nine reads and three protected writes", async () => {
@@ -47,6 +48,10 @@ it("preflights the exact group, freezes literal text and will not dispatch twice
   expect(prepared?.approvalArguments).toMatchObject({
     target: "Example group",
     groupId: "cidExample",
+  });
+  expect(prepared?.signable).toMatchObject({
+    account: "钉钉 · Example · Owner",
+    parameters: { target: "Example group", ...args },
   });
   expect(run).toHaveBeenCalledTimes(1);
   args.text = "changed";

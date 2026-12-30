@@ -41,6 +41,7 @@ States: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`, `REJECTED: <reason>`
 | [026](026-a-computer-tells-allowed-devices-about-its-tasks.md) | A computer tells the devices the owner allows about its tasks | M3 | M | 024, 025 | DONE |
 | [027](027-a-computer-takes-work-from-allowed-devices.md) | A computer takes work from the devices the owner allows | M3 | M | 026 | DONE |
 | [028](028-an-allowed-device-answers-approvals.md) | An allowed device answers the approvals of a computer's tasks | M3 | S | 027 | DONE |
+| [029](029-a-computer-checks-approvals-signed-on-the-phone.md) | A computer checks sensitive approvals signed on the phone (ADR 0138, proposed) | M3 | M | 028 | IN PROGRESS: built; the switch stays out of releases until the security review |
 
 M3 is "a Herder on every device": the master document is
 [docs/design/2026-12-18-one-herder-many-devices-design.md](../docs/design/2026-12-18-one-herder-many-devices-design.md).

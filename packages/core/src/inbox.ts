@@ -50,6 +50,17 @@ export interface Answerable {
   answer(answer: OwnerAnswer): boolean | Promise<boolean | { answered: boolean; final?: string }>;
 }
 
+/** An office call the owner may allow with a signature on the phone (ADR 0138). Never stored. */
+export interface Signable {
+  title: string;
+  account: string;
+  parameters: unknown;
+  /** Whether the account is still the same login. */
+  current(): boolean | Promise<boolean>;
+  /** Whether a rule denies the call now. */
+  denied(): boolean;
+}
+
 /** An approval the owner can see now, as another device may show it. */
 export interface WaitingItem {
   itemId: string;
@@ -62,6 +73,8 @@ export interface WaitingItem {
   until: number;
   /** The only place it can be allowed: the owner's chat channel, or this computer. */
   where?: "channel" | "computer";
+  /** With `where`: a phone whose approval key is saved here can also allow it, signed (ADR 0138). */
+  sign?: true;
   /** Hash of what is shown: an answer to an older text does not count. */
   shown: string;
 }
@@ -74,6 +87,7 @@ interface Entry {
   taskLabel?: string;
   detail?: string;
   channelApproval: boolean;
+  signable?: Signable;
   separateCard: boolean;
   card?: Card;
   timers: Timer[];
@@ -295,6 +309,7 @@ export class Inbox {
           reason: redact(reasonText(head.reason, this.texts), secrets),
           until: head.until ?? 0,
           ...(head.channelApproval ? { where: "channel" as const } : {}),
+          ...(head.signable === undefined ? {} : { sign: true as const }),
         }),
       );
     }
@@ -330,6 +345,51 @@ export class Inbox {
     return (await this.decideMany([entry], action, "device")) === 1 ? "answered" : "closed";
   }
 
+  /** The open item a phone asks to sign for. */
+  signable(itemId: string): { signable: Signable; task: string } | undefined {
+    const entry = this.shown(itemId);
+    if (entry?.signable === undefined || entry.closing) return undefined;
+    return { signable: entry.signable, task: entry.taskLabel ?? "" };
+  }
+
+  /**
+   * Allows one item after `SignedApprovals` checked the signature; nothing else may call this.
+   * The decision is saved before the agent hears of it: when saving fails, nothing runs.
+   * @returns false when the item is not open any more.
+   */
+  async allowSigned(itemId: string, audit: Record<string, unknown>): Promise<boolean> {
+    const entry = this.shown(itemId);
+    if (entry?.signable === undefined || entry.closing) return false;
+    const { store, clock, binding } = this.opts;
+    store.transaction(() => {
+      store.insertDecision(
+        {
+          itemId,
+          action: "allow",
+          confidence: 1,
+          risk: entry.item.risk,
+          source: "human",
+          reason: "owner",
+          precedents: [],
+        },
+        { ownerId: binding.ownerId, createdAt: clock.now().toISOString() },
+      );
+      store.audit("devices.approval-signed", { ...audit, itemId });
+    });
+    entry.closing = true;
+    const reached = await entry.target.answer("allow");
+    if (reached !== false) this.opts.onAnswered?.(entry.item, "allow", "owner");
+    await this.finish(
+      entry,
+      reached === false ? "expired" : "decided",
+      reached === false
+        ? this.texts.expired(this.texts.agentStoppedWaiting)
+        : this.texts.allowedByYou,
+    );
+    await this.next(entry.item.sessionId);
+    return reached !== false;
+  }
+
   /** Adds an item. `taskLabel` names the task on the card. */
   async add(
     item: Item,
@@ -338,6 +398,7 @@ export class Inbox {
     taskLabel?: string,
     approval: boolean | "separate-card" = false,
     detail?: string,
+    signable?: Signable,
   ): Promise<void> {
     const queue = this.queues.get(item.sessionId) ?? [];
     this.queues.set(item.sessionId, queue);
@@ -353,6 +414,7 @@ export class Inbox {
     };
     if (taskLabel !== undefined) entry.taskLabel = taskLabel;
     if (detail !== undefined) entry.detail = detail;
+    if (signable !== undefined) entry.signable = signable;
     queue.push(entry);
     if (queue.length === 1) await this.show(entry);
   }

@@ -18,6 +18,7 @@
   [024](../../plans/024-two-computers-pair-and-exchange-encrypted-messages.md).
 - Detail: [Tasks from the phone](2026-12-24-tasks-from-the-phone.md) (proposed): P1-c and P1-d for a
   phone and one computer, with the part of P1-b they need.
+  [Sensitive approvals on the phone](2026-12-24-sensitive-approvals-on-the-phone.md) (proposed) follows it.
 
 ## How to use this document
 
@@ -508,3 +509,5 @@ Add to `docs/spec/glossary.md` with the first ADR of this work. **Relay** and "w
   [ADR 0137](../adr/0137-a-computer-takes-commands-only-from-devices-it-allows.md) proposed for issue
   #320: a phone and one computer before two computers. They would change D11 (the home's Herder tells
   the result) and add a switch per device to D3. No decision above changes until they are accepted.
+- 2026-12-24: [Sensitive approvals on the phone](2026-12-24-sensitive-approvals-on-the-phone.md) and
+  [ADR 0138](../adr/0138-sensitive-approvals-are-signed-on-the-phones-screen.md) proposed for issue #321.

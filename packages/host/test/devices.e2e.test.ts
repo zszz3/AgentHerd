@@ -5,7 +5,14 @@ import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeChannel } from "@agentherd/channel-fake";
-import { type Abilities, type DeviceMessage, Devices, memoryStorage } from "@agentherd/devices";
+import {
+  type Abilities,
+  approvalKeyDigits,
+  commitTo,
+  type DeviceMessage,
+  Devices,
+  memoryStorage,
+} from "@agentherd/devices";
 import { createSelfSigned, fingerprintOf } from "@agentherd/sync-server/cert";
 import { type NodeServer, startServer } from "@agentherd/sync-server/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -196,6 +203,101 @@ describe("E2E-DEVICES-PAIR", () => {
       a.host.allowDeviceTasks(a.host.devices().devices[0]?.id ?? "", false);
       give({ id: "off", type: "find", name: "shop-api" });
       await soon(() => answer("off")).toMatchObject({ state: "refused", why: "not-allowed" });
+    } finally {
+      await phone.stop();
+    }
+  }, 30_000);
+
+  it("saves a phone's approval key only after the digits were compared (E2E-SIGNED-KEY)", async () => {
+    const a = await makeHost("A");
+    await a.host.setSyncServer(address, PASSWORD);
+    await soon(() => a.host.devices().state).toBe("online");
+    const storage = memoryStorage();
+    const kept = new Map<string, string>();
+    const heard: DeviceMessage[] = [];
+    const phone = new Devices({
+      storage,
+      secrets: {
+        get: (account) => kept.get(account),
+        set: (account, value) => void kept.set(account, value),
+        delete: (account) => void kept.delete(account),
+      },
+      about: () => ({
+        name: "手机",
+        system: "Android",
+        version: "1",
+        type: "phone",
+        can: ["tasks/1", "approvals/1"],
+      }),
+      message: (m) => void heard.push(m),
+      changed: () => {},
+      audit: () => {},
+      retryMs: 20,
+    });
+    try {
+      await phone.start();
+      const { pairing } = await a.host.startPairing(PASSWORD);
+      await phone.joinPairing(pairing?.link ?? "");
+      await soon(() => a.host.devices().pairing?.step).toBe("compare");
+      await a.host.confirmPairing(true, true);
+      await soon(() => a.host.devices().devices[0]?.canSign).toBe(true);
+      await soon(() => phone.view().devices.length).toBe(1);
+      const id = a.host.devices().devices[0]?.id ?? "";
+      const computer = phone.view().devices[0]?.id ?? "";
+      const last = (kind: string) => heard.filter((m) => m.kind === kind).at(-1)?.body;
+
+      /** One setup up to the digits; `sent` is the key that reaches the computer. */
+      const setUp = async (key: string, sent = key, shown?: string) => {
+        heard.length = 0;
+        a.host.startApprovalSetup(id);
+        await soon(() => last("approval.key-wanted")).toBeDefined();
+        const setup = last("approval.key-wanted")?.setup;
+        const phoneRandom = "r".repeat(43);
+        phone.send(computer, "approval.key", {
+          setup,
+          key: sent,
+          commit: await commitTo(phoneRandom),
+        });
+        await soon(() => last("approval.key-random")).toBeDefined();
+        // Too late to choose another key.
+        phone.send(computer, "approval.key", { setup, key: "later", commit: "later" });
+        phone.send(computer, "approval.key-reveal", { setup, random: shown ?? phoneRandom });
+        return approvalKeyDigits({
+          herd: storage.link()?.herd ?? "",
+          computer,
+          phone: id,
+          key,
+          computerRandom: String(last("approval.key-random")?.random),
+          phoneRandom,
+        });
+      };
+      const digits = () => a.host.devices().approvalSetup?.digits;
+      const signs = () => a.host.devices().devices[0]?.signs;
+
+      const honest = await setUp("key");
+      await soon(digits).toBe(honest);
+      expect(signs()).toBe(false);
+      expect(a.host.confirmApprovalSetup(true).devices[0]?.signs).toBe(true);
+      await soon(() => last("approval.key-done")?.saved).toBe(true);
+      expect(a.host.removeApprovalKey(id).devices[0]?.signs).toBe(false);
+
+      // Someone in between puts in another key: the digits differ, and a no saves nothing.
+      const swapped = await setUp("key", "theirs");
+      await soon(digits).toMatch(/^\d{6}$/);
+      expect(digits()).not.toBe(swapped);
+      expect(a.host.confirmApprovalSetup(false).devices[0]?.signs).toBe(false);
+
+      // A number other than the promised one ends it.
+      await setUp("key", "key", "x".repeat(43));
+      await soon(() => a.host.devices().approvalSetup).toBeUndefined();
+      expect(signs()).toBe(false);
+
+      const again = await setUp("key");
+      await soon(digits).toBe(again);
+      a.host.allowDeviceTasks(id, false);
+      expect(a.host.devices().approvalSetup).toBeUndefined();
+      expect(() => a.host.startApprovalSetup(id)).toThrow("not allowed");
+      expect(signs()).toBe(false);
     } finally {
       await phone.stop();
     }

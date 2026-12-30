@@ -78,6 +78,16 @@ export function parseLink(text: string): PairingLink | undefined {
 const hashOf = (...parts: string[]): Promise<string> =>
   sha256(new TextEncoder().encode(JSON.stringify(parts)));
 
+/** What a side sends before it may show its random number. */
+export const commitTo = (random: string): Promise<string> => hashOf("commit", random);
+
+/** Six digits for the owner to compare. */
+export async function sixDigits(...parts: string[]): Promise<string> {
+  // The first 48 bits of the hash: the remainder is as good as even over a million.
+  const bits = Buffer.from(await hashOf(...parts), "base64url").readUIntBE(0, 6);
+  return String(bits % 1_000_000).padStart(6, "0");
+}
+
 function digits(
   link: PairingLink,
   first: Introduction,
@@ -86,7 +96,7 @@ function digits(
   randomSecond: string,
 ): Promise<string> {
   const about = (i: Introduction): string[] => [i.sign, i.seal, i.name, i.system];
-  return hashOf(
+  return sixDigits(
     "agentherd-digits/1",
     link.herd,
     link.pairing,
@@ -95,11 +105,7 @@ function digits(
     ...about(second),
     randomFirst,
     randomSecond,
-  ).then((hash) => {
-    // The first 48 bits of the hash: the remainder is as good as even over a million.
-    const bits = Buffer.from(hash, "base64url").readUIntBE(0, 6);
-    return String(bits % 1_000_000).padStart(6, "0");
-  });
+  );
 }
 
 function introduction(value: Record<string, unknown>): Introduction {
@@ -168,7 +174,7 @@ export class FirstSide {
       await openSealed(this.#once, body, context(this.link, "random"), this.link.secret),
     );
     const { who, commit } = this.#second;
-    if (typeof random !== "string" || (await hashOf("commit", random)) !== commit)
+    if (typeof random !== "string" || (await commitTo(random)) !== commit)
       throw new Error("the number is not the promised one");
     return { who, digits: await digits(this.link, this.#self, who, this.#random, random) };
   }
@@ -192,7 +198,7 @@ export class SecondSide {
   }
 
   async hello(): Promise<string> {
-    const text = JSON.stringify({ ...this.#self, commit: await hashOf("commit", this.#random) });
+    const text = JSON.stringify({ ...this.#self, commit: await commitTo(this.#random) });
     return seal(this.link.key, text, context(this.link, "hello"), this.link.secret);
   }
 

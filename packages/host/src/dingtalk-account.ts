@@ -174,6 +174,23 @@ export class DingTalkAccount {
     return this.current;
   }
 
+  /** The login a card names, and whether it is still that one. */
+  async login(): Promise<{ account: string; current(): Promise<boolean> }> {
+    await this.restore();
+    const { identity } = this;
+    const { signal } = this.generation;
+    if (identity === undefined || signal.aborted) throw new Error(CHANGED);
+    const { corpName, corpId, userName, userId } = identity;
+    return {
+      account: `钉钉 · ${corpName ?? corpId} · ${userName ?? userId}`,
+      current: () =>
+        this.verify(identity, signal).then(
+          () => !signal.aborted,
+          () => false,
+        ),
+    };
+  }
+
   async bind(): Promise<BoundDingTalkRun> {
     await this.restore();
     const identity = this.identity;

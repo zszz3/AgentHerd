@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, posix, win32 } from "node:path";
 import {
+  APPROVALS_ABILITY,
   type CatalogSource,
   chooseModel,
   DIGEST_HOUR,
@@ -44,7 +45,13 @@ import {
   UnknownTokenError,
   writeActionChoice,
 } from "@agentherd/core";
-import { Devices } from "@agentherd/devices";
+import {
+  approvalKeyDigits,
+  checkApproval,
+  commitTo,
+  Devices,
+  visibleText,
+} from "@agentherd/devices";
 import {
   actFrom,
   activityTurns,
@@ -1489,6 +1496,8 @@ export class Host implements HostApi {
       message: (m) => {
         herd.sharedTasks.message(m);
         herd.deviceCommands.message(m);
+        herd.approvalSetup.message(m);
+        herd.signedApprovals.message(m);
       },
       abilities: (device, said) => herd.sharedTasks.abilities(device, said),
       proxy: () => proxyRoutes({ ...process.env, ...this.opts.env }),
@@ -1504,6 +1513,24 @@ export class Host implements HostApi {
     });
     this.deviceLink = devices;
     herd.sharedTasks.start((...args) => devices.send(...args));
+    const self = () => {
+      const link = herd.store.devices.link();
+      const { id, name } = devices.view().self;
+      return link === undefined || id === undefined ? undefined : { herd: link.herd, id, name };
+    };
+    const changed = () => this.devicesChanged();
+    herd.approvalSetup.start((...args) => devices.send(...args), {
+      self,
+      commitTo,
+      digits: approvalKeyDigits,
+      changed,
+    });
+    herd.signedApprovals.start((...args) => devices.send(...args), {
+      self,
+      visible: visibleText,
+      check: checkApproval,
+      changed,
+    });
     herd.deviceCommands.start((...args) => devices.send(...args), {
       choose: async (agent) => {
         const { profile, model } = await chooseAgent(herd.herderHost(), {
@@ -1537,14 +1564,22 @@ export class Host implements HostApi {
     if (this.deviceLink === undefined)
       return { ready: false, state: "off", self: { name: this.deviceName() }, devices: [] };
     const view = this.deviceLink.view();
-    const shared = this.herd?.store.sharedTasks;
+    const store = this.herd?.store;
+    const approvalSetup = this.herd?.approvalSetup.view();
     return {
       ready: true,
       ...view,
       devices: view.devices.map((d) => {
-        const { type, tasks } = shared?.rights(d.id) ?? { tasks: false };
-        return { ...d, ...(type === undefined ? {} : { type }), tasks };
+        const { type, tasks, can } = store?.sharedTasks.rights(d.id) ?? { tasks: false, can: [] };
+        return {
+          ...d,
+          ...(type === undefined ? {} : { type }),
+          tasks,
+          canSign: can.includes(APPROVALS_ABILITY),
+          signs: store?.approvalKeys.get(d.id) !== undefined,
+        };
       }),
+      ...(approvalSetup === undefined ? {} : { approvalSetup }),
     };
   }
 
@@ -1574,8 +1609,36 @@ export class Host implements HostApi {
   allowDeviceTasks(id: string, on: boolean): DevicesView {
     if (this.herd === undefined) throw new Error("AgentHerd is not running yet");
     this.herd.sharedTasks.allow(id, on === true);
+    if (on !== true && this.herd.approvalSetup.view()?.device === id)
+      this.herd.approvalSetup.cancel();
     this.devicesChanged();
     return this.devices();
+  }
+
+  private withApprovals(run: (herd: Herd) => void): DevicesView {
+    if (this.herd === undefined) throw new Error("AgentHerd is not running yet");
+    run(this.herd);
+    return this.devices();
+  }
+
+  startApprovalSetup(id: string): DevicesView {
+    return this.withApprovals((h) => h.approvalSetup.begin(id));
+  }
+
+  confirmApprovalSetup(same: boolean): DevicesView {
+    return this.withApprovals((h) => h.approvalSetup.confirm(same === true));
+  }
+
+  cancelApprovalSetup(): DevicesView {
+    return this.withApprovals((h) => h.approvalSetup.cancel());
+  }
+
+  removeApprovalKey(id: string): DevicesView {
+    return this.withApprovals(({ store }) => {
+      store.approvalKeys.drop(id);
+      store.audit("devices.approval-off", { device: id, reason: "owner" });
+      this.devicesChanged();
+    });
   }
 
   cancelPairing(): Promise<DevicesView> {

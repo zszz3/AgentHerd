@@ -419,7 +419,8 @@ interface Capability {
 type PreparedCall = NonNullable<Awaited<ReturnType<NonNullable<AppTools["preflight"]>>>>;
 export interface WecomCliCatalog extends AppTools {
   readonly capabilities: Capability[];
-  preflight(name: string, args: unknown): PreparedCall;
+  /** `parameters`: all of a write, for the owner's signature on the phone (ADR 0138). */
+  preflight(name: string, args: unknown): PreparedCall & { parameters?: unknown };
 }
 
 /** Discover the local, built-in office catalog. Business permissions are checked by WeCom on each call. */
@@ -506,14 +507,16 @@ export async function discoverWecomCliTools(
     throw new Error(DISCOVERY_FAILED);
   }
 
-  const preflight = (name: string, args: unknown): PreparedCall => {
+  const preflight = (name: string, args: unknown): PreparedCall & { parameters?: unknown } => {
     const entry = entries.get(name);
     if (!entry) throw new Error(UNAVAILABLE);
     let json: string;
     let approvalArguments: unknown;
+    let parameters: unknown;
     try {
       const checked = checkedValue(entry.schema, args) as RecordValue;
       json = JSON.stringify(checked);
+      if (!READ_ONLY.has(entry.method)) parameters = JSON.parse(json);
       if (json.length + (json.match(/["\\]/g)?.length ?? 0) > MAX_ARGV_LENGTH) invalidArguments();
       // Only show bounded, redacted target fields for writes, never body or attachment data.
       approvalArguments = {
@@ -532,6 +535,7 @@ export async function discoverWecomCliTools(
     if (entry.hasRequest) argv.push("--json", json);
     return {
       approvalArguments,
+      ...(parameters === undefined ? {} : { parameters }),
       execute: async () => {
         try {
           const result = await run(argv);

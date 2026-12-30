@@ -1,6 +1,8 @@
 export { ACTION_CHOICES_KEY, readActionChoices, writeActionChoice } from "./action-choices.ts";
 export type { AppCall } from "./app-calls.ts";
 export { approveAppCalls, standardChoice } from "./app-calls.ts";
+export type { ApprovalSetupView, SetupHelp } from "./approval-setup.ts";
+export { APPROVALS_ABILITY } from "./approval-setup.ts";
 export type { BoardOptions } from "./board.ts";
 export {
   BOARD_DEBOUNCE_MS,
@@ -298,6 +300,7 @@ export {
   type SharedWait,
   TASKS_ABILITY,
 } from "./shared-tasks.ts";
+export type { SignedHelp, SignedRequest, SignedResult } from "./signed-approvals.ts";
 export type { SocialKind, SocialNotice, SocialPlatform, SocialSource } from "./social-watch.ts";
 export {
   DEFAULT_SOCIAL_WATCH,
