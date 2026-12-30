@@ -33,6 +33,13 @@ const bridge: Bridge = {
     return () => ipcRenderer.removeListener("host:event", handler);
   },
   pet: {
+    githubRun: (kind) => ipcRenderer.send("pet:github-run", kind),
+    onRunState: (listener) => {
+      const handler = (_e: unknown, state: "off" | "ready" | "waiting") => listener(state);
+      ipcRenderer.on("pet:run-state", handler);
+      ipcRenderer.send("pet:github-run", "state");
+      return () => ipcRenderer.removeListener("pet:run-state", handler);
+    },
     dragStart: () => ipcRenderer.send("pet:drag-start"),
     dragMove: () => ipcRenderer.send("pet:drag-move"),
     dragEnd: () => ipcRenderer.invoke("pet:drag-end") as Promise<boolean>,

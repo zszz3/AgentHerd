@@ -105,6 +105,7 @@ export interface StoreOptions {
 }
 
 export class Store {
+  onPolicyChange?: () => void;
   /** The connection itself: the schema upgrade and closing use it, nothing else. */
   private readonly raw: DatabaseSync;
   /** The connection every read and write goes through; writes are kept in the log. */
@@ -187,7 +188,7 @@ export class Store {
     this.devices = new DeviceStore(this.db);
     this.sharedTasks = new SharedTaskStore(this.db);
     this.deviceCommands = new DeviceCommandStore(this.db);
-    this.projects = new ProjectStore(this.db);
+    this.projects = new ProjectStore(this.db, () => this.onPolicyChange?.());
     this.stmtUpsertSession = this.db.prepare(
       "INSERT OR REPLACE INTO sessions(id, profile_id, cwd, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     );
@@ -363,6 +364,7 @@ export class Store {
       rule.createdBy,
       rule.createdAt,
     );
+    this.onPolicyChange?.();
   }
 
   listRules(): Rule[] {
@@ -371,6 +373,7 @@ export class Store {
 
   deleteRule(id: string): boolean {
     const result = this.stmtDeleteRule.run(id);
+    if (result.changes) this.onPolicyChange?.();
     return Number(result.changes) > 0;
   }
 
@@ -760,6 +763,16 @@ export class Store {
     else if (this.localReport(taskId)) this.deleteState(key);
   }
 
+  /** Only started reads need recovery. Each attempt has its own row and change log entry. */
+  unfinishedRunKeys(): string[] {
+    return this.db
+      .prepare(
+        "SELECT key FROM state WHERE key GLOB 'github.actions.attempt.*' AND json_extract(value_json, '$.state') = 'started'",
+      )
+      .all()
+      .map((row) => String(row.key));
+  }
+
   getState<T>(key: string): T | undefined {
     const row = this.stmtGetState.get(key);
     return row === undefined ? undefined : (JSON.parse(row.value_json as string) as T);
@@ -767,10 +780,14 @@ export class Store {
 
   setState(key: string, value: unknown, at?: Date): void {
     this.stmtSetState.run(key, JSON.stringify(value), (at ?? new Date()).toISOString());
+    if (key === "connection.actionChoices" || key.startsWith("github.actions.repository."))
+      this.onPolicyChange?.();
   }
 
   deleteState(key: string): void {
     this.stmtDeleteState.run(key);
+    if (key === "connection.actionChoices" || key.startsWith("github.actions.repository."))
+      this.onPolicyChange?.();
   }
 
   /** The Herder's whole conversation, oldest first (ADR 0045, 0095). */

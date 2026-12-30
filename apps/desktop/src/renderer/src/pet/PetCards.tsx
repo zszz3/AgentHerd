@@ -103,6 +103,13 @@ function Code(props: { text: string }) {
 
 function ItemCard(props: { view: Item; open: boolean; at: string; actions: Actions }) {
   const { view, actions } = props;
+  if (view.itemId.startsWith("run:") && view.options.length === 0) {
+    return (
+      <Shell tone="blue" head={view.title} at={props.at}>
+        {view.body}
+      </Shell>
+    );
+  }
   const risk = RISK[view.risk];
   const closed = view.final !== undefined || !props.open;
   const tag = <span className={`pet-tag ${closed ? "gray" : risk.tone}`}>{risk.text}</span>;

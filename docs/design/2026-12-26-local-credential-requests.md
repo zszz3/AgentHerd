@@ -3,7 +3,8 @@
 **Proposed** on 2026-12-26 for [#315](https://github.com/zszz3/AgentHerd/issues/315),
 following the [scope suggested in the issue](https://github.com/zszz3/AgentHerd/issues/315#issuecomment-8030718598).
 See [ADR 0141](../adr/0141-the-host-uses-a-credential-for-one-operation.md).
-Implementation needs separate approval in the issue.
+[Implementation approved on 2026-12-28](https://github.com/zszz3/AgentHerd/issues/315#issuecomment-8143226470)
+for the measured Codex pair. See the [runtime spec](../spec/09-agent-tools.md#3l-one-github-actions-run-on-githubcom).
 
 ## The first connector reads GitHub Actions runs on GitHub.com
 
@@ -82,9 +83,9 @@ creates the request, including queue time. Shorten it to leave time for the read
 reply before an earlier client deadline. Opening the window or sending a reminder never
 extends the wait.
 
-**Before implementation (verify).** How long does each real agent and bridge version
-wait for a tool call? Measure the limit and check whether expiry signals cancellation,
-closes the connection or ends the turn. A client can silently stop waiting. The Host
+The [Windows measurements](https://github.com/zszz3/AgentHerd/issues/315#issuecomment-8140506417)
+found a 300-second limit for Codex 0.165.0 with codex-acp 2.5.0. The Host cuts off
+confirmation at 280 seconds or earlier. A client can silently stop waiting. The Host
 cannot detect that, so the item and window may remain open until the cutoff. Only enable
 clients for which the Host can set a safe limit.
 
@@ -124,10 +125,10 @@ Without a record, the Host cannot reconstruct the outcome.
   consent from `task.state` and device queues. Only the task's home can use the credential.
   The private window cannot protect a compromised desktop or prove a human clicked.
 
-## Proposed E2E scenarios
+## E2E scenarios
 
 Use `mock-agent`, `channel-fake`, an owned desktop window and a fake service that counts
-calls. Generate a harmless marker in memory. These are acceptance criteria for later work.
+calls. Generate a harmless marker in memory. See [delivery](../spec/07-delivery.md#codex-desktop-acceptance).
 
 | Exercise | Expected observation |
 | --- | --- |

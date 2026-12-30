@@ -9,6 +9,7 @@ import { applySystemProxy } from "./proxy.ts";
 import { type ApiServer, serveApi, socketPath } from "./server.ts";
 
 export interface RunHostOptions {
+  runDesktop?: import("./github-run-desktop.ts").GitHubRunDesktop;
   home: string;
   script?: string;
   log?: (line: string) => void;
@@ -29,6 +30,7 @@ export async function runHost(opts: RunHostOptions): Promise<RunningHost> {
   const mcpSocket = mcpSocketPath(opts.home);
   const host = new Host({
     home: opts.home,
+    ...(opts.runDesktop && { runDesktop: opts.runDesktop }),
     mcpSocket,
     ...(process.env.AGENTHERD_AGENTS ? { agentsDir: process.env.AGENTHERD_AGENTS } : {}),
     memoryJobs: true,
@@ -45,7 +47,9 @@ export async function runHost(opts: RunHostOptions): Promise<RunningHost> {
   const server = await serveApi(host, socketPath(opts.home));
   log(`[host] API on ${server.path}`);
   // After serveApi: it refuses to start beside another host, which owns the MCP socket too.
-  const mcp = await serveMcp(mcpSocket, (token, msg) => host.mcp(token, msg));
+  const mcp = await serveMcp(mcpSocket, (token, msg, connection) =>
+    host.mcp(token, msg, connection),
+  );
   log(`[host] agent MCP on ${mcp.path}`);
   await host.start();
   return {

@@ -116,6 +116,37 @@ An exact approval requires the owner to press a button on the original card in t
 chat. Without a capable channel the inbox returns `closed` before sending a card. The pet
 never displays or stores the preview.
 
+### Local credential requests
+
+The [GitHub Actions read](09-agent-tools.md#3l-one-github-actions-run-on-githubcom)
+waits in memory. An owner who may approve the operation in the pet can confirm both
+decisions together in its private window. The first valid owner answer closes an ordinary
+operation card. Deny or skip ends the call. An ordinary allow retires the combined window
+and requires a fresh confirmation for the token alone. The original deadline holds.
+The pet handles these answers before waiting for any unrelated chat delivery. An
+unsent echo of the owner's words stays with the next Herder reply.
+
+A short public reference identifies each request, even when two tasks read the same
+run at the same time. Match it across the approval, private window, progress and result.
+The Host generates it independently of the private ticket. It grants no access.
+
+The pet updates one in-memory card per request and removes its controls as soon as
+the owner decides. When the Host claims the read it queues an edit to the original
+chat notice, even if delivery is still in progress. The edit confirms the decision
+and points to the pet for the result. It makes no claim about dispatch or success.
+The read proceeds without waiting for chat. A failed edit cannot keep the controls
+active. After rebinding, the old bot may still finish closing its own messages.
+The new binding gets no messages from that request.
+
+The owner can require approval on the bound Feishu card in the local project settings.
+Only that exact card, its original reference and the bound owner can allow the operation.
+Without a capable channel the read cannot proceed. Once only consent remains, the chat
+shows a notice pointing to the pet on the task computer, with no buttons or input field.
+Do not enter a credential in chat. Text replies, batch actions, shortcuts, device approvals
+and the main app cannot consent. Cancellation or expiry before dispatch closes the review
+and tells the owner nothing was sent. After dispatch, show the result or ask the owner to
+check GitHub if the outcome is unsure.
+
 ## 2. What the owner sees
 
 The pet shows the conversation, tasks and cards. When the owner binds a bot, the direct

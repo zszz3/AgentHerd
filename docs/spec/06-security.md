@@ -70,6 +70,33 @@ discarded. Already running commands can still have effects. See
 - A card never shows full file contents. It shows the command, the path, and at most 20
   lines of diff.
 
+### One-time local credentials (ADR 0141)
+
+The pet opens a sandboxed, isolated window with an in-memory partition and a dedicated
+preload. The document has no script, navigation, network access or general application
+bridge. An explicit activation of the confirmation button clears the masked field.
+Main accepts one decision from that visible top-level document. The Host checks the private
+id, window generation and nonce. It rechecks the call, session, turn, owner and binding,
+policy, project id, mapping revision and cutoff before it claims the read.
+
+Count time from gateway receipt, including the queue. Subtract 20 seconds from the earlier
+of the inbox timeout and the measured 300-second client limit. With the desktop's
+default 60-minute inbox this gives 280 seconds. A shorter `Herd` inbox limit also
+shortens the wait. The read gets at most 15 seconds. Opening a window never buys
+more time. Cancel before sending on local cancel
+intent, matching MCP cancellation, disconnect, turn end, denial, timeout, loss of the
+document or private port, or a change of policy, binding or mapping. A spent call id
+cannot be reused on that socket. A concurrent duplicate run in a prompt cannot open
+a second review.
+
+Only the Host reader puts the value in an HTTPS Authorization header. It discards headers,
+exceptions, unexpected fields, oversized bodies and echoed input. Private previews, tickets
+and credentials never enter the database, prompts, logs, channels or device queues.
+The local mapping has its own revision. A separate best-effort attempt record contains
+only task id, action, decision source, time and state. Record before sending and settle
+afterwards. On restart mark an unsettled read unsure and tell the owner. Never restore
+pending consent or repeat the operation. Without a record the outcome cannot be recovered.
+
 ## 3. Failure behavior
 
 - Timeout, invalid model output, Herder crash: the item is escalated to the owner. AgentHerd

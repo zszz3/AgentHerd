@@ -25,6 +25,16 @@ export type {
   RefusedWhy,
 } from "./device-commands.ts";
 export type { DeviceStore, HerdLink, KnownDevice, OutMessage } from "./device-store.ts";
+export { READ_RUN } from "./github-run-calls.ts";
+export {
+  RUN_MAPPING,
+  type RunDesktop,
+  type RunMapping,
+  type RunOutcome,
+  type RunPreview,
+  type RunReview,
+  validRepository,
+} from "./github-runs.ts";
 export type { GhRun, GitHubOptions, PrActivity, PrView } from "./github-watch.ts";
 export {
   GITHUB_MAX_WAKES,

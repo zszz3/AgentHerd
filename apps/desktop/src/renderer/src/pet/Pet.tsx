@@ -186,6 +186,8 @@ export function Pet() {
     history: [],
     cards: [],
   });
+  const [runs, setRuns] = useState<"off" | "ready" | "waiting">("off");
+  useEffect(() => bridge.pet?.onRunState?.(setRuns), []);
   const [pose, setPose] = useState<PetPose>();
   useEffect(() => bridge.pet?.onPose?.(setPose), []);
   const [figure, setFigure] = useState<PetFigure>("deepseek");
@@ -1336,6 +1338,16 @@ export function Pet() {
               ✕
             </button>
           </div>
+          {runs === "waiting" && (
+            <button
+              type="button"
+              className="pet-waiting"
+              onClick={() => bridge.pet?.githubRun?.("open")}
+            >
+              <i aria-hidden="true" />
+              GitHub Actions · 本机审核 →
+            </button>
+          )}
           <div className="pet-tabs" role="tablist" aria-label="桌宠的页面">
             {tabButton("chat", "对话", chatUnread, "blue")}
             {tabButton("tasks", "任务", dotView ? dotView.dots.length + dotView.more : 0, "blue")}
@@ -1355,7 +1367,18 @@ export function Pet() {
             {tab === "tasks" ? (
               tasksPage()
             ) : tab === "cards" ? (
-              cardsPage()
+              <>
+                {runs !== "off" && (
+                  <button
+                    type="button"
+                    className="pet-waiting"
+                    onClick={() => bridge.pet?.githubRun?.("settings")}
+                  >
+                    GitHub Actions · 本机项目设置 →
+                  </button>
+                )}
+                {cardsPage()}
+              </>
             ) : entries.length === 0 ? (
               <div className="pet-empty">还没有和主管的对话。直接在这里告诉主管你想做什么。</div>
             ) : (

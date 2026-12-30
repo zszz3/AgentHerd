@@ -85,6 +85,61 @@ describe("serveMcp", () => {
   });
 });
 
+describe("GitHub Actions call lifetime", () => {
+  it("matches the socket and typed id, drops spent calls and retires on disconnect or turn end", async () => {
+    const home = mkdtempSync(join(tmpdir(), "agentherd-call-"));
+    const checks: (() => boolean)[] = [];
+    const gateway = new McpGateway(() => {}, {
+      readRun: async ({ signal, current }) => {
+        checks.push(current);
+        await new Promise<void>((done) =>
+          signal.addEventListener("abort", () => done(), { once: true }),
+        );
+        return { text: "NOT_SENT", error: true };
+      },
+    });
+    const token = gateway.register("task");
+    const end = gateway.runs.begin("task");
+    const server = await serveMcp(mcpSocketPath(home), gateway.handle.bind(gateway));
+    servers.push(server);
+    const connect = () => {
+      const socket = createConnection(server.path);
+      socket.write(`${JSON.stringify({ token })}\n`);
+      socket.resume();
+      return socket;
+    };
+    const a = connect(),
+      b = connect();
+    const request = (id: string | number, run = 1) =>
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: {
+          name: "tool_call",
+          arguments: { name: "GITHUB_ACTIONS_READ_RUN", args: { run_id: run } },
+        },
+      })}\n`;
+    const cancel = `${JSON.stringify({
+      jsonrpc: "2.0",
+      method: "notifications/cancelled",
+      params: { requestId: 2 },
+    })}\n`;
+    const live = () => checks.map((check) => check());
+    a.write(request(2) + request("2", 2));
+    await expect.poll(live).toEqual([true, true]);
+    b.write(request(2, 3));
+    await expect.poll(live).toEqual([true, true, true]);
+    a.write(cancel + request(2));
+    await expect.poll(live).toEqual([false, true, true]);
+    b.destroy();
+    await expect.poll(live).toEqual([false, true, false]);
+    end();
+    expect(live()).toEqual([false, false, false]);
+    a.destroy();
+  });
+});
+
 describe("agentherd-mcp relay", () => {
   it("carries stdio JSON-RPC to the gateway and back", async () => {
     const { server, token } = await setup();

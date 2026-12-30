@@ -4,9 +4,17 @@
 import { randomBytes } from "node:crypto";
 import type { AppHints, ReportState } from "@agentherd/protocol";
 import type { AppCall } from "./app-calls.ts";
+import {
+  GitHubRunCalls,
+  READ_RUN,
+  RUN_UNAVAILABLE,
+  type RunCall,
+  type RunResultText,
+} from "./github-run-calls.ts";
 import { appCallEnd, type OutsideActionEnd } from "./outside-actions.ts";
 import { ACK_WORDS_MAX, OWNER_WORDS_MAX, tooLong } from "./owner-text.ts";
 import {
+  type CatalogShown,
   connectionHint,
   fileText,
   searchAnswer,
@@ -87,6 +95,23 @@ export const HERD_REPORT_TOOL = {
     additionalProperties: false,
   },
 } as const;
+
+const RUN_TOOL: CatalogShown = {
+  name: READ_RUN,
+  toolkit: "github",
+  title: "GitHub Actions: read one run",
+  source: "AgentHerd",
+  description:
+    "Read one GitHub Actions run in the locally mapped repository. Use the run ID, not the run number. The owner confirms locally. Never ask for a token.",
+  known: true,
+  readOnly: true,
+  schema: {
+    type: "object",
+    required: ["run_id"],
+    properties: { run_id: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER } },
+    additionalProperties: false,
+  },
+};
 
 export const ACK_MAX = 200;
 
@@ -198,6 +223,7 @@ export interface AppTools {
 export const DOCS_CHECK_TOOL = "DOCS_CHECK";
 
 export interface GatewayOptions {
+  readRun?: (call: RunCall) => Promise<RunResultText>;
   /** The connected apps now, if any. */
   apps?: () => AppTools | undefined;
   /** The catalog every connection's tools are read from (ADR 0110); absent → no entry tools. */
@@ -260,6 +286,7 @@ export function slugsOf(name: string, args: unknown): string[] | string {
   for (const t of tools) {
     const slug = (t as { tool_slug?: unknown } | null)?.tool_slug;
     if (typeof slug !== "string" || slug === "") return "each tool needs a tool_slug";
+    if (slug.trim().toUpperCase() === READ_RUN) return RUN_UNAVAILABLE;
     slugs.push(slug);
   }
   return slugs;
@@ -281,6 +308,7 @@ function argumentsOf(name: string, args: unknown, index: number): unknown {
 }
 
 export class McpGateway {
+  readonly runs = new GitHubRunCalls();
   private readonly tasks = new Map<string, string>();
   private readonly tokens = new Map<string, string>();
   private readonly readiness = new Map<string, () => boolean>();
@@ -316,6 +344,7 @@ export class McpGateway {
   }
 
   revoke(taskId: string): void {
+    this.runs.end(taskId);
     const attempt = this.ownerAttempts.get(taskId);
     this.ownerAttempts.delete(taskId);
     attempt?.abort();
@@ -334,10 +363,41 @@ export class McpGateway {
    * The answer to one message, `undefined` for notifications and stray responses. Throws
    * UnknownTokenError at once for a token no task holds.
    */
-  handle(token: string, msg: JsonRpcMessage): Promise<JsonRpcMessage | undefined> {
+  handle(
+    token: string,
+    msg: JsonRpcMessage,
+    socket?: AbortSignal,
+  ): Promise<JsonRpcMessage | undefined> {
     const taskId = this.tasks.get(token);
     if (taskId === undefined) throw new UnknownTokenError();
     const ready = this.readiness.get(token);
+    if (socket && msg.method === "notifications/cancelled" && msg.id === undefined) {
+      const cancellation = msg.params as { requestId?: unknown; reason?: unknown } | null;
+      this.runs.cancel(socket, cancellation?.requestId, cancellation?.reason);
+    }
+    if (msg.method === "tools/call" && msg.id != null) {
+      const params = msg.params as { name?: unknown; arguments?: Record<string, unknown> } | null;
+      const input = params?.arguments;
+      if (params?.name === READ_RUN)
+        return Promise.resolve({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: toolText(RUN_UNAVAILABLE, true),
+        });
+      if (params?.name === TOOL_CALL && input?.name === READ_RUN) {
+        const id = msg.id;
+        return this.runs
+          .request(
+            taskId,
+            socket,
+            id,
+            input,
+            () => this.tasks.get(token) === taskId && (ready?.() ?? true),
+            this.opts.readRun,
+          )
+          .then(({ text, error }) => ({ jsonrpc: "2.0", id, result: toolText(text, error) }));
+      }
+    }
     return this.answer(
       taskId,
       msg,
@@ -387,8 +447,10 @@ export class McpGateway {
           const why = this.opts.ack(taskId, text.trim().slice(0, ACK_MAX));
           return answer(why === undefined ? toolText("sent") : toolText(why, true));
         }
-        if (params.name === TOOL_SEARCH) return answer(await this.search(params.arguments));
-        if (params.name === TOOL_SHOW) return answer(await this.show(params.arguments));
+        const runTool = this.runs.active(taskId) ? RUN_TOOL : undefined;
+        if (params.name === TOOL_SEARCH)
+          return answer(await this.search(params.arguments, runTool));
+        if (params.name === TOOL_SHOW) return answer(await this.show(params.arguments, runTool));
         if (params.name === TOOL_CALL)
           return answer(await this.toolCall(taskId, params.arguments, ready));
         if (params.name !== HERD_REPORT_TOOL.name) {
@@ -490,7 +552,7 @@ export class McpGateway {
   }
 
   /** `tool_search`: names and one line each, or what is on now, or which connection is off. */
-  private async search(args: unknown): Promise<unknown> {
+  private async search(args: unknown, runTool?: CatalogShown): Promise<unknown> {
     const catalog = this.opts.catalog?.();
     if (catalog === undefined) return toolText("the catalog is not available", true);
     const v = (args ?? {}) as { query?: unknown; toolkit?: unknown };
@@ -498,7 +560,8 @@ export class McpGateway {
     const toolkit = typeof v.toolkit === "string" && v.toolkit !== "" ? v.toolkit : undefined;
     try {
       const open = await catalog.openSources();
-      const found = await catalog.search(query, toolkit);
+      if (runTool) open.push("- GitHub Actions: one local run read");
+      const found = await catalog.search(query, toolkit, runTool);
       return toolText(
         searchAnswer(
           query,
@@ -514,11 +577,13 @@ export class McpGateway {
   }
 
   /** `tool_show`: a tool's schema and notes, or a skill's file with its digest. */
-  private async show(args: unknown): Promise<unknown> {
+  private async show(args: unknown, runTool?: CatalogShown): Promise<unknown> {
     const catalog = this.opts.catalog?.();
     if (catalog === undefined) return toolText("the catalog is not available", true);
     const v = (args ?? {}) as { name?: unknown; path?: unknown };
     const name = typeof v.name === "string" ? v.name : "";
+    if (name === READ_RUN)
+      return runTool ? toolText(showAnswer(runTool)) : toolText(RUN_UNAVAILABLE, true);
     if (name === "") return toolText("name is required", true);
     const path = typeof v.path === "string" && v.path !== "" ? v.path : undefined;
     try {
@@ -572,6 +637,7 @@ export class McpGateway {
     if (typeof name !== "string" || apps === undefined || HIDDEN_META.has(name)) {
       return toolText(`unknown tool ${String(name)}`, true);
     }
+    if (name.trim().toUpperCase() === READ_RUN) return toolText(RUN_UNAVAILABLE, true);
     if (MIJIA_WRITES.has(name)) return this.callMijiaWrite(taskId, apps, name, args, ready);
     try {
       let prepared: AppToolPreflight | undefined;

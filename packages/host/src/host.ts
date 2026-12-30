@@ -243,6 +243,7 @@ const MEMORY_DELETED_SHOWN = 20;
 export const AGENT_DOWN_MS = 30 * 60_000;
 
 export interface HostOptions {
+  runDesktop?: import("./github-run-desktop.ts").GitHubRunDesktop;
   home: string;
   /** Run background memory jobs. Off in tests. */
   memoryJobs?: boolean;
@@ -1205,11 +1206,15 @@ export class Host implements HostApi {
   }
 
   /** One message from an agent's `agentherd` MCP server, for the running herd. */
-  mcp(token: string, msg: JsonRpcMessage): Promise<JsonRpcMessage | undefined> {
+  mcp(
+    token: string,
+    msg: JsonRpcMessage,
+    connection?: AbortSignal,
+  ): Promise<JsonRpcMessage | undefined> {
     const granted = this.modelGrants.get(token);
     if (granted !== undefined) return this.modelAuth(granted, msg);
     if (this.herd === undefined) throw new UnknownTokenError();
-    return this.herd.mcp(token, msg);
+    return this.herd.mcp(token, msg, connection);
   }
 
   /**
@@ -1240,6 +1245,7 @@ export class Host implements HostApi {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.opts.runDesktop?.use(undefined);
     this.mijiaControl.stop();
     this.agentList.stop();
     this.socialList.stop();
@@ -1255,6 +1261,7 @@ export class Host implements HostApi {
   }
 
   private async stopHerd(): Promise<void> {
+    this.opts.runDesktop?.use(undefined);
     if (this.scan) this.cancelSetup();
     // A Herd still starting (a replacement bot's, or an earlier reconnect's) is stopped after its
     // start, so two never run on herd.db. On quit startHerd stops it itself; quit does not wait.
@@ -1298,6 +1305,8 @@ export class Host implements HostApi {
     const binding = recovery ? undefined : config.channel;
     const channel = recovery?.pet ?? this.petFeed.wrap(binding && this.opts.createChannel(locale));
     const herd = new Herd({
+      ...(this.opts.runDesktop && { runDesktop: this.opts.runDesktop }),
+      ...(config.extraGuards && { extraGuards: config.extraGuards }),
       home: this.opts.home,
       userHome: this.opts.userHome ?? homedir(),
       channel,
@@ -1440,6 +1449,9 @@ export class Host implements HostApi {
         return;
       }
       this.herd = herd;
+      this.opts.runDesktop?.use(herd.store, () =>
+        this.herdProfiles().find((p) => p.id === "codex"),
+      );
       this.petChannel = channel;
       this.writeWaitingProfile();
       this.startMemoryWorker(herd);
@@ -1882,7 +1894,9 @@ export class Host implements HostApi {
     if (store === undefined) return { history: [], cards: [] };
     return petConversation(
       store.herderTurns(PET_HISTORY_MAX),
-      store.ownerCards(PET_CARDS_MAX),
+      [...store.ownerCards(PET_CARDS_MAX), ...this.petFeed.localRunCards()].sort((a, b) =>
+        a.at.localeCompare(b.at),
+      ),
       (id) => store.task(id)?.task.title,
       (ref) => this.petFeed.isOpen(ref),
     );
@@ -2519,6 +2533,7 @@ export class Host implements HostApi {
           throw error;
         }
         this.connected = true;
+        this.herd?.invalidateRunReviews();
         pet.bind(channel, binding);
       };
       if (running) {

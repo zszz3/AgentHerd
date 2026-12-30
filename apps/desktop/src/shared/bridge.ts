@@ -70,6 +70,8 @@ export interface PetBridge {
   focus?(): void;
   /** Brings up the main window, at a task when one is named (ADR 0072). */
   openApp(taskId?: string): void;
+  githubRun?(kind: "open" | "settings"): void;
+  onRunState?(listener: (state: "off" | "ready" | "waiting") => void): () => void;
   /**
    * Opens a file a message names, or shows it in Finder when it is not a document (ADR 0073). An
    * article in the docs folder opens on the main window's 文档 page instead (ADR 0108). Says what

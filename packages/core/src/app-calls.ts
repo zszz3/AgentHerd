@@ -35,7 +35,7 @@ function rank(r: PipelineResult): number {
   return r.decision.action === "deny" ? 2 : r.decision.action === "allow" ? 0 : 1;
 }
 
-function itemFor(ctx: HerdContext, taskId: string, calls: readonly AppCall[]): Item {
+export function itemFor(ctx: HerdContext, taskId: string, calls: readonly AppCall[]): Item {
   const f = ctx.following.get(taskId);
   const first = calls[0] as AppCall;
   const body = calls

@@ -752,6 +752,17 @@ flowchart TD
 
 Items from different sessions are processed in parallel. The Herder is not on this path.
 
+At startup the Host reads the owner's `extraGuards` array from `config.json` (ADR 0029).
+Each entry needs an `id`, a `reason` and a `command` pattern or `pathPrefix`. The Host
+rejects malformed entries. Without this option the built-in defaults apply.
+
+For [one-run Actions reads](09-agent-tools.md#3l-one-github-actions-run-on-githubcom) the
+Host checks the guard list before rules, including guards on the app slug. A matching deny
+blocks in every mode, even with a guard hit. A guard hit otherwise asks the owner.
+The ordinary read-only app policy and `app:GITHUB_ACTIONS_READ_RUN` choice apply to the
+operation alone. Neither a rule, Reviewer, task grant nor an owner answer on an ordinary
+card can supply the separate consent to use a credential.
+
 Identifiable ZCode `WebFetch` calls cannot be auto-allowed by a rule, the Reviewer or task
 grants. The tool kind `fetch` or a recognized title (`WebFetch`, `WebFetch: …`, or
 `工具权限 (WebFetch)`) identifies the tool, not its destination. Use only a validated HTTP(S)

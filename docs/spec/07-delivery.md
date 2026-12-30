@@ -173,6 +173,40 @@ To run a subset locally, pass a directory or file to `pnpm test`, such as
 | E2E-AGENT-ZCODE-PREPARE | New, loaded and replacement sessions confirm `build` within one timeout before any work, including queued follow-ups, replay and summaries. Mode or minimum stable bridge version cannot be overridden. Disagreement, timeout or exit prevents dispatch. Drift starts shutdown before approval cards are updated. Session lifecycle operations are serialized; MCP initialization and listing remain available during setup, but calls are refused until ready. A named model must be confirmed as effective, including on recovery; an unconfirmed model prevents dispatch. (ADR 0112) | M2 | `packages/core/test/e2e/prepare.e2e.test.ts`, `packages/acp-client/test/connection.test.ts`, `packages/host/test/agents.test.ts` |
 | E2E-AGENT-ZCODE-ACCOUNT | A fresh explicit owner request authorizes only the owner's complete work text and model, once. Only the matching answer to AgentHerd's dedicated ZCode folder card carries that grant to the selected directory; a generic question cannot. Herder follow-ups carry the full fresh owner message naming one saved task by title, full ID or eight-character ID. Tool arguments and non-owner triggers cannot grant authority. Ordinary tasks never fall back to ZCode, and an unavailable saved ZCode task stops without substituting another agent. (ADR 0112) | M2 | `packages/herder/test/tools.test.ts`, `packages/core/test/e2e/prepare.e2e.test.ts` |
 | E2E-AGENT-ZCODE-WEBFETCH | An identifiable ZCode WebFetch request with a safe, validated `rawInput.url` shows that destination and needs the owner's one-time decision in any mode unless already denied. A missing or unsafe destination cancels without a card; title text cannot supply it. (ADR 0112) | M2 | `packages/core/test/pipeline.test.ts`, `packages/core/test/e2e/prepare.e2e.test.ts` |
+| E2E-ACTIONS-READ | A live ACP prompt requests one mapped run. Concurrent and replayed submissions send one GET. Only status and nullable conclusion return. Reject direct and batch calls, extra fields, missing or changed mappings and unverified launches. | M4 | `packages/host/test/github-runs.e2e.test.ts` |
+| E2E-ACTIONS-OWNER | Start the Host with default, guarded and denied app reads. A configured guard asks despite an allow choice. Explicit deny wins. Race a refusal with confirmation in both orders. Hold an unrelated echo while the pet or bound chat answers. An ordinary allow invalidates combined consent. Require the exact bound card where configured. | M4 | `packages/host/test/github-runs.e2e.test.ts`, `packages/host/test/config.test.ts` |
+| E2E-ACTIONS-CARDS | Hold the read open. On confirmation Feishu replaces the local review prompt before the result arrives. Rebind during send, edit or read. No old prompt or result reaches the new bot. A failed edit leaves no local controls. The next Herder reply retains the owner's echo. | M4 | `packages/host/test/github-runs.e2e.test.ts` |
+| E2E-ACTIONS-REFERENCE | Finish two reads in reverse order. Repeat with two tasks reading the same run at the same time. Match each visible reference across the approval, private window, pet and Feishu results. | M4 | `apps/desktop/test/github-run.e2e.test.ts`, `packages/host/test/github-runs.e2e.test.ts` |
+| E2E-ACTIONS-SETTINGS | Explain a CLI mismatch, the tested pair and the process-local selection path. Warn about direct access in settings and before consent. A matching ACP identity alone cannot enable a read. | M4 | `apps/desktop/test/github-run.e2e.test.ts`, `packages/host/test/github-run-reader.test.ts`, `packages/host/test/github-runs.e2e.test.ts` |
+| E2E-ACTIONS-CANCEL | Cancel by typed id on the original socket. Retire the pending card and open window before any late submission. Disconnect, end a turn, change policy or binding, close the window or lose the port. Expire while queued or silently waiting. A late submission sends nothing. A rejected or lost reply after dispatch stays rejected or unsure without replay, including across restart. | M4 | `apps/desktop/test/github-run.e2e.test.ts`, `packages/host/test/mcp-socket.test.ts`, `packages/host/test/github-runs.e2e.test.ts` |
+| E2E-ACTIONS-OUTPUT | Refuse redirects, split echoes, oversized bodies and unknown fields. No private material in channel history, task transcript, database, change log or paired device queue. A phone with the public item id cannot answer. | M4 | `packages/host/test/github-run-reader.test.ts`, `packages/host/test/github-runs.e2e.test.ts` |
+
+The [private window test](../../apps/desktop/test/github-run.e2e.test.ts) runs Electron with a
+counting port. It checks the masked field, exact preview, disabled page APIs, refusal of a
+scripted click, clearing at expiry and cancellation on close.
+
+### Codex desktop acceptance
+
+Use the [measured pair](https://github.com/zszz3/AgentHerd/issues/315#issuecomment-8140506417)
+with a private temporary home, loopback model stub, real relay and a counting HTTPS double.
+First let Windows discovery select a different CLI fixture. Inspect the mismatch in
+settings without starting that binary. Restart with [`CODEX_PATH`](03-agents.md) set
+for this process and check the match in settings and the actual launch.
+Set a synthetic project in the pet and check the literal URL, masked input and countdown.
+Generate a harmless marker in memory before the call. Check that the detector sees it
+across a chunk boundary. Fill the field. Entering it alone must send nothing. Confirm
+once and check one GET and the next model input. Repeat without confirming for the full
+cutoff. Sample the countdown throughout the wait. On a fresh request, open the review
+again and check that the reference and deadline stay the same. Cancel that turn and
+use the pet's Stop action on another task. Check the
+Host stop, single pet outcome, window retirement, notification count and zero sends,
+including a late decision with the retired ticket. Also reopen a stopped task. Check
+the launch proof again, the saved session id and one read.
+
+Check for the marker even when there is no GET. Count checks on the model and tool
+traffic, logs, cards, reports, first delivery and outbox retry, task and memory data,
+database, change log, replayed snapshot and paired device queue. Keep no input,
+raw service data or filled-window capture.
 
 ### Mi Home acceptance checklist
 

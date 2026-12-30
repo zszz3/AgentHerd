@@ -26,6 +26,7 @@ import {
   stepRoam,
   tuckedX,
 } from "../shared/pet-edge.ts";
+import { desktopRuns } from "./github-runs.ts";
 import { openFromPet, type PictureDisk, pictureToShow } from "./open-file";
 import { petMenuItems } from "./pet-menu";
 
@@ -137,6 +138,13 @@ export class PetWindow {
 
   constructor(opts: PetWindowOptions) {
     this.opts = opts;
+    desktopRuns.changed = () => this.send("pet:run-state", desktopRuns.state());
+    ipcMain.on("pet:github-run", (e, kind: unknown) => {
+      const win = this.own(e);
+      if (!win || e.senderFrame !== win.webContents.mainFrame) return;
+      if (kind === "state") desktopRuns.changed?.();
+      if (win.isVisible() && (kind === "open" || kind === "settings")) desktopRuns.open(kind);
+    });
     // A screen plugged in, unplugged or rearranged: the pet comes back whole onto a screen.
     screen.on("display-added", () => this.refit());
     screen.on("display-removed", () => this.refit());

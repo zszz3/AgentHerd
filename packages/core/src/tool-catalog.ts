@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AppHints } from "@agentherd/protocol";
+import { READ_RUN } from "./github-run-calls.ts";
 import type { AppToolInfo, AppTools, McpTool } from "./mcp-gateway.ts";
 
 /** One source's tools, as the catalog reads them, and how to name it to the owner. */
@@ -146,6 +147,7 @@ export class ToolCatalog {
         continue;
       }
       for (const tool of listed) {
+        if (tool.name.trim().toUpperCase() === READ_RUN) continue;
         if ((this.reserved.get(tool.name) ?? source) !== source) continue;
         if (tools.has(tool.name)) continue;
         tools.set(tool.name, tool);
@@ -195,7 +197,9 @@ export class ToolCatalog {
   skills(): CatalogSkill[] {
     return this.sources
       .flatMap((source) => source.skills?.() ?? [])
-      .filter((skill) => !this.reserved.has(skill.name));
+      .filter(
+        (skill) => !this.reserved.has(skill.name) && skill.name.trim().toUpperCase() !== READ_RUN,
+      );
   }
 
   /** Whether a connection is on: its source answers with tools. */
@@ -216,7 +220,11 @@ export class ToolCatalog {
    * `tool_search`: the entries whose name, toolkit or description contains every word of the
    * query (a word may sit inside a longer one, so `mail` finds Gmail), up to {@link SEARCH_MAX}.
    */
-  async search(query: string, toolkit?: string): Promise<{ rows: CatalogRow[]; total: number }> {
+  async search(
+    query: string,
+    toolkit?: string,
+    taskTool?: CatalogShown,
+  ): Promise<{ rows: CatalogRow[]; total: number }> {
     const { entries, tools } = await this.listing();
     const wanted = words(query);
     const matched: CatalogEntry[] = [];
@@ -235,6 +243,13 @@ export class ToolCatalog {
     // from its source, so the rows are described in batches until SEARCH_MAX are kept.
     const wantedToolkit = toolkit?.toLowerCase();
     const kept: CatalogRow[] = [];
+    if (
+      taskTool &&
+      (!wantedToolkit || taskTool.toolkit.toLowerCase().includes(wantedToolkit)) &&
+      wanted.every((w) => `${taskTool.name} ${taskTool.description}`.toLowerCase().includes(w))
+    )
+      kept.push(taskTool);
+    const extra = kept.length;
     let seen = 0;
     while (kept.length < SEARCH_MAX && seen < matched.length) {
       const take = Math.min(SEARCH_MAX, matched.length - seen);
@@ -251,7 +266,7 @@ export class ToolCatalog {
     }
     // Without a toolkit the total is what the words matched, so a cut answer can say how many
     // more there are. With one, only the rows looked at are known to be in it.
-    const total = wantedToolkit === undefined ? matched.length : kept.length;
+    const total = wantedToolkit === undefined ? matched.length + extra : kept.length;
     return { rows: kept.slice(0, SEARCH_MAX), total: Math.max(kept.length, total) };
   }
 

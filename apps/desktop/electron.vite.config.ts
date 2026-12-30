@@ -18,7 +18,10 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: bundled })],
     build: {
       rollupOptions: {
-        input: { index: resolve(import.meta.dirname, "src/preload/index.ts") },
+        input: {
+          index: resolve(import.meta.dirname, "src/preload/index.ts"),
+          "github-run": resolve(import.meta.dirname, "src/preload/github-run.ts"),
+        },
         output: { format: "cjs", entryFileNames: "[name].cjs" },
       },
     },

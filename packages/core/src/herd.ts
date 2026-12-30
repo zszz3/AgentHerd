@@ -17,6 +17,7 @@ import {
 import { Board } from "./board.ts";
 import { type Clock, systemClock } from "./clock.ts";
 import { DeviceCommands } from "./device-commands.ts";
+import { GitHubRuns } from "./github-runs.ts";
 import { GitHubWatch } from "./github-watch.ts";
 import {
   allTasks,
@@ -164,7 +165,9 @@ export class Herd {
       ...(opts.watchdogSeconds === undefined ? {} : { watchdogSeconds: opts.watchdogSeconds }),
       ...(opts.maxQuietMinutes === undefined ? {} : { maxQuietMinutes: opts.maxQuietMinutes }),
     });
+    const githubRuns = new GitHubRuns(() => this.ctx);
     this.ctx = {
+      githubRuns,
       opts,
       store: this.store,
       registry: this.registry,
@@ -182,6 +185,7 @@ export class Herd {
         {
           ...(opts.apps === undefined ? {} : { apps: opts.apps }),
           ...(opts.catalog === undefined ? {} : { catalog: opts.catalog }),
+          readRun: (call) => githubRuns.read(call),
           approve: (taskId, calls) => approveAppCalls(this.ctx, taskId, calls),
           approveExact: (taskId, call, preview, expiresAt, signal) =>
             approveExactAppCall(this.ctx, taskId, call, preview, expiresAt, signal),
@@ -212,6 +216,10 @@ export class Herd {
       mailbox: () => this.mailbox,
       waits: () => this.waits,
     };
+    if (opts.runDesktop) {
+      this.store.onPolicyChange = () => githubRuns.invalidate();
+      opts.runDesktop.onDisconnect = () => githubRuns.invalidate();
+    }
     this.sharedTasks = new SharedTasks(this.ctx);
     this.relays = new Relay(this.ctx);
     this.runner = new TaskRunner(this.ctx, this.relays, this);
@@ -298,8 +306,14 @@ export class Herd {
     return this.mode;
   }
 
-  /** Applies to permission requests that arrive after the change. */
+  /** A local review must not survive a change to its channel or policy. */
+  invalidateRunReviews(): void {
+    this.ctx.githubRuns.invalidate();
+  }
+
+  /** Ordinary permission requests already in the inbox keep their original mode. */
   setMode(mode: Mode): void {
+    if (mode !== this.mode) this.invalidateRunReviews();
     this.mode = mode;
     this.store.audit("mode.changed", { mode });
   }
@@ -451,8 +465,12 @@ export class Herd {
    * One message from a task's `agentherd` MCP server. Throws `UnknownTokenError` for a token no
    * running task holds.
    */
-  mcp(token: string, msg: JsonRpcMessage): Promise<JsonRpcMessage | undefined> {
-    return this.ctx.mcp.handle(token, msg);
+  mcp(
+    token: string,
+    msg: JsonRpcMessage,
+    connection?: AbortSignal,
+  ): Promise<JsonRpcMessage | undefined> {
+    return this.ctx.mcp.handle(token, msg, connection);
   }
 
   /** All tasks this Herd follows or followed. */
@@ -511,6 +529,7 @@ export class Herd {
       this.opts.binding,
       (inbound, source: OwnerInputSource = "channel") => this.owner.handle(inbound, source),
     );
+    this.ctx.githubRuns.recover();
     this.store.audit("herd.started", { mode: this.mode, channel: this.opts.channel.id });
     this.runner.restoreConflicts();
     // A 「重试」 card from the last run waits on nothing: what it held is taken up again below.
@@ -824,6 +843,7 @@ export class Herd {
   }
 
   async stop(): Promise<void> {
+    this.ctx.githubRuns.stop();
     const commands = this.deviceCommands.stop();
     this.runner.stopDispatch();
     // Release any mailbox permission wait before joining the Herder's current turn.

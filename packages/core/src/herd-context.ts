@@ -5,6 +5,7 @@ import type {
   AgentProfile,
   Channel,
   ChannelBinding,
+  ItemView,
   Locale,
   MessageRef,
   Mode,
@@ -44,11 +45,20 @@ import type { Watchdog } from "./watchdog.ts";
 import type { TaskWorkspace, Workspaces } from "./workspace.ts";
 
 export interface HerdOptions {
+  runDesktop?: import("./github-runs.ts").RunDesktop;
   /** AgentHerd home (`AGENTHERD_HOME` or `~/.agentherd`). `herd.db` lives here. */
   home: string;
   /** The user's home directory, for `~` in commands and rules. */
   userHome: string;
-  channel: Channel;
+  channel: Channel & {
+    /** Capture this binding for one run. Never queue a private review in the outbox. */
+    runMessages?(): {
+      chat: Channel | undefined;
+      current(): boolean;
+      show(view: ItemView): void;
+      track(delivery: Promise<void>): void;
+    };
+  };
   /** The desktop can still deliver messages created before a bot was attached. */
   sendLocal?: (view: View, id?: string) => Promise<MessageRef>;
   /** Restore the pet's open buttons without sending the messages again. */
@@ -204,6 +214,8 @@ export interface AgentModels {
 
 /** Per-task state that only the Herd and its listeners use. */
 export interface Following {
+  /** Cancellation can arrive during workspace sync before the ACP prompt starts. */
+  runReviewsCancelled?: boolean;
   task: Task;
   profile: AgentProfile;
   /** Where the agent runs: the task's copy, its folder, or its scratch folder. */
@@ -357,6 +369,7 @@ export interface HerdContext {
   readonly following: Map<string, Following>;
   /** Task tokens and answers for the agents' `agentherd` MCP server. */
   readonly mcp: McpGateway;
+  readonly githubRuns: import("./github-runs.ts").GitHubRuns;
   /** Messages for the owner, stored until the channel took them. */
   readonly outbox: Outbox;
   readonly workspaces: Workspaces;

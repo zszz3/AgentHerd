@@ -236,7 +236,10 @@ export class TaskRunner {
     }
 
     try {
-      const connection = await startAgent(profile, { cwd: f.cwd, signal });
+      const connection = await startAgent(await this.prepareLaunch(profile), {
+        cwd: f.cwd,
+        signal,
+      });
       if (f.ended || signal.aborted) {
         await connection.close();
         signal.throwIfAborted();
@@ -857,7 +860,7 @@ export class TaskRunner {
           profile = withModel(base, ctx.opts.agentModels.launchFor(base.id, model));
         }
         signal.throwIfAborted();
-        connection = await startAgent(profile, { cwd: f.cwd, signal });
+        connection = await startAgent(await this.prepareLaunch(profile), { cwd: f.cwd, signal });
         signal.throwIfAborted();
         const versionError = bridgeVersionError(profile, connection.agentVersion);
         if (versionError !== undefined) throw new Error(versionError);
@@ -946,6 +949,11 @@ export class TaskRunner {
     throw new Error(message);
   }
 
+  private async prepareLaunch(profile: AgentProfile): Promise<AgentProfile> {
+    const desktop = this.ctx.opts.runDesktop;
+    return profile.id === "codex" && desktop ? desktop.prepare(profile) : profile;
+  }
+
   /** Cancels the current turn of a task, then sends the text as the next prompt. */
   async interruptTask(
     taskId: string,
@@ -955,6 +963,7 @@ export class TaskRunner {
   ): Promise<RunResult> {
     const f = this.ctx.following.get(taskId);
     if (f === undefined) throw new Error(`unknown task ${taskId}`);
+    this.cancelRunReviews(f);
     const next = this.ops.promptTask(taskId, text, images, from);
     delete f.pushNote;
     if (f.busy && f.connection !== undefined && f.agentSessionId !== undefined) {
@@ -963,10 +972,16 @@ export class TaskRunner {
     return next;
   }
 
+  private cancelRunReviews(f: Following): void {
+    this.ctx.mcp.runs.end(f.task.id);
+    if (f.busy) f.runReviewsCancelled = true;
+  }
+
   /** Cancels the current turn of a task, if one is running. */
   async cancelTurn(taskId: string): Promise<void> {
     const f = this.ctx.following.get(taskId);
     if (f === undefined || f.ended) throw new Error(`task ${taskId} is not open`);
+    this.cancelRunReviews(f);
     f.ownerAttempt?.abort();
     // A stopped task must not go on by itself to hear about its push.
     delete f.pushNote;
@@ -1290,6 +1305,7 @@ export class TaskRunner {
     const next = f.queue.shift();
     if (next === undefined) return;
     f.busy = true;
+    delete f.runReviewsCancelled;
     f.idleTimer?.cancel();
     // AgentHerd's own prompts (background checks, pull request activity) are not the owner's asks.
     if (next.wake !== true && next.sendBack !== true) {
@@ -1382,7 +1398,7 @@ export class TaskRunner {
     await old?.close();
     if (this.stopping || f.ended) return false;
     try {
-      const connection = await startAgent(profile, {
+      const connection = await startAgent(await this.prepareLaunch(profile), {
         cwd: f.cwd,
         ...(signal === undefined ? {} : { signal }),
       });
@@ -1624,6 +1640,13 @@ export class TaskRunner {
         ownerAttempt === undefined || ownerAttempt.signal.aborted || f.ended
           ? undefined
           : ctx.mcp.beginOwnerAttempt(sessionId, ownerAttempt);
+      const desktop = ctx.opts.runDesktop;
+      const endRuns =
+        !f.runReviewsCancelled &&
+        connection.profile.id === "codex" &&
+        desktop?.verified(connection.profile, connection.agentName, connection.agentVersion)
+          ? ctx.mcp.runs.begin(sessionId)
+          : undefined;
       let stopReason: RunResult["stopReason"];
       try {
         ({ stopReason } = await connection.prompt(
@@ -1632,6 +1655,7 @@ export class TaskRunner {
           images.map((i) => ({ data: i.data, mimeType: i.mimeType })),
         ));
       } finally {
+        endRuns?.();
         endAttempt?.();
         if (f.ownerAttempt === ownerAttempt) delete f.ownerAttempt;
       }

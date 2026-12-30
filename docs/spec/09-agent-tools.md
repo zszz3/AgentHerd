@@ -12,7 +12,8 @@ Applied ADRs: [0019](../adr/0019-relay-verbatim-board-and-reports.md),
 [0114](../adr/0114-the-owner-sets-each-connection-action.md),
 [0123](../adr/0123-mijia-uses-an-external-read-only-worker.md),
 [0124](../adr/0124-mijia-writes-require-exact-owner-confirmation.md),
-[0127](../adr/0127-the-app-is-agentherds-own-channel.md).
+[0127](../adr/0127-the-app-is-agentherds-own-channel.md),
+[0141](../adr/0141-the-host-uses-a-credential-for-one-operation.md).
 
 AgentHerd gives every task one MCP server, `agentherd`. Through it the agent reports progress
 (`herd_report`) and uses any tool of any source the owner has turned on, found through one
@@ -61,6 +62,7 @@ flowchart LR
 | Method | Answer |
 | --- | --- |
 | `initialize` | `protocolVersion` as asked (fallback `2025-06-18`), `capabilities: { tools: {} }`, server info `agentherd` |
+| `notifications/cancelled` | Retire the pending GitHub Actions read with the same socket and typed `requestId`. Send no response to the notification. |
 | `notifications/initialized`, other notifications | Ignored |
 | `ping` | `{}` |
 | `tools/list` | `herd_report`, `herd_ack`, `DOCS_CHECK` and the three entry tools of §1b, one page, the same on every task |
@@ -541,6 +543,39 @@ without approval and nothing is sent.
 | `unknown` | No reliable receipt after dispatch. Check the device before deciding what to do next. |
 
 There is no automatic retry or raw upstream command interface. See [ADR 0124](../adr/0124-mijia-writes-require-exact-owner-confirmation.md) and the [acceptance checklist](07-delivery.md#mi-home-acceptance-checklist).
+
+## 3l. One GitHub Actions run on GitHub.com
+
+In the pet, open **卡片 → GitHub Actions · 本机项目设置**. Choose a local project and enter
+`owner/repository`. The window also checks the [selected Codex files](03-agents.md).
+Clear the field to remove the mapping. A project first appears after a
+task uses its folder. Folders with the same project id share this mapping on this computer.
+A scratch task, unresolved folder or ambiguous mapping cannot authorize a read.
+
+During an [eligible Codex prompt](03-agents.md), `tool_search` and `tool_show` include
+`GITHUB_ACTIONS_READ_RUN`. Only the task gateway can dispatch it. The enclosing MCP call is
+`tool_call` with arguments `{"name":"GITHUB_ACTIONS_READ_RUN","args":{"run_id":12345}}`.
+The run id must be a positive safe integer. No batch, direct call, plugin, repository, URL,
+headers or extra arguments are accepted. The Herder can delegate this read to a task.
+
+The pet offers **本机审核**. Its separate window shows the [request reference](05-channels.md#local-credential-requests),
+task, Codex, project, remaining time, type of token and complete GET URL.
+The same URL goes to the built-in Host reader.
+The owner enters a fine-grained token with Actions read permission for that repository and
+explicitly confirms. See [approval sources](05-channels.md#approval-sources). One confirmation
+can send only one GET to
+`https://api.github.com/repos/{owner}/{repository}/actions/runs/{run_id}`.
+There are no redirects, retries, polling, log reads or follow-up requests.
+
+The Host needs direct HTTPS access to `api.github.com`. This read does not use the
+system proxy. Both local windows warn that a proxy-only network can leave the result
+unknown. An `UNSURE` notice reminds the owner to check GitHub and explains this limit.
+
+Only a recognized `status` and `conclusion` (possibly null) return, for example
+`{"status":"in_progress","conclusion":null}`. Failures return fixed codes
+`RUN_UNAVAILABLE`, `INVALID_RUN_ID`, `NO_LOCAL_REPOSITORY`, `RUN_DENIED`, `NOT_SENT`,
+`REJECTED` or `UNSURE`. An explicit HTTP 4xx is a rejection. A redirect, lost reply,
+unexpected response or untrusted body after dispatch leaves the outcome unsure.
 
 ## 4. Failure behavior
 

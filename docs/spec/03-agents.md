@@ -166,6 +166,37 @@ On Windows, when OpenAI's Codex (ChatGPT) desktop app is installed (package fold
 `HKCU\...\AppModel\Repository\Packages\OpenAI.Codex_*`, `app\resources\codex.exe`, newest first),
 Codex runs with `CODEX_PATH` naming that CLI. An owner's own `CODEX_PATH` wins.
 
+The [one-run Actions read](09-agent-tools.md#3l-one-github-actions-run-on-githubcom) is
+available only for the [measured Windows x64 pair](https://github.com/zszz3/AgentHerd/issues/315#issuecomment-8140506417).
+For each launch, including a reopened task or fallback, the Host checks the actual Node
+entry script and native executable against the recorded SHA-256 digests for codex-acp
+2.5.0 and Codex 0.165.0. It pins the absolute executable in the launch environment and
+requires the initialized ACP name and version to match. A wrapper, unknown version,
+different binary or missing proof leaves this action unavailable. There is no version
+lookup on PATH. Existing agent launches can continue without this capability.
+
+Opening **GitHub Actions · 本机项目设置** in the pet checks the selected files without
+running them. The window reports a missing agent, unsupported platform or launch settings,
+an unreadable file or a fingerprint mismatch. It receives only a status code for this
+check. A match describes the files on disk. Each task must still pass the launch and ACP
+checks above. Saving a repository mapping grants no access.
+
+For example, the CLI shipped with Codex Desktop (`0.180.0-alpha.5.1`) does not match.
+To use the measured CLI alongside Desktop, fully quit AgentHerd, including the tray.
+Open a new PowerShell window and point `CODEX_PATH` at the trusted Windows x64
+`codex.exe` for 0.165.0. Use the actual absolute paths in place of these examples.
+
+```powershell
+$env:CODEX_PATH = 'C:\Tools\Codex-0.165.0\codex.exe'
+& 'C:\Apps\AgentHerd\AgentHerd.exe'
+```
+
+This selects the CLI for Codex tasks launched by this instance of AgentHerd. It lasts
+in that shell and its children and leaves the system installation unchanged. The built-in
+Codex profile also needs the matching codex-acp 2.5.0 entry script. If necessary, set
+`$env:AGENTHERD_CODEX` to its absolute `dist\index.js` path in the same shell before
+launch. Reopen the pet settings to check the pair, then start a new Codex task.
+
 A task runs with a model from the owner's list: the Herder picks it and the agent gets it through
 env (Pi, Codex; see [ADR 0025](../adr/0025-herder-picks-model-per-task.md)). When Codex does not
 start or its first turn breaks before acting, the task moves to Pi with the same model.

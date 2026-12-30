@@ -15,6 +15,7 @@ import type {
   ChannelCapability,
   InboundImage,
   InboundSink,
+  ItemView,
   MessageRef,
   SendOptions,
   SetupUI,
@@ -353,6 +354,40 @@ export class PetFeed {
   private lastLine: Entry | undefined;
   /** Cards with buttons that still work, by message ref, oldest first. */
   private readonly open = new Map<string, View>();
+  private readonly runCards = new Map<string, OwnerCard>();
+
+  /** Ephemeral operation cards and local outcomes. No private window contents. */
+  localRunCards(): OwnerCard[] {
+    return [...this.runCards.values()];
+  }
+
+  /** One local card per public operation. Its lifetime is independent of chat delivery. */
+  showRun(channel: PetChannel, view: ItemView): void {
+    if (this.active !== channel || isExactApproval(view)) return;
+    const ref = view.itemId;
+    const at = this.now().toISOString();
+    if (view.options.length) this.open.set(ref, view);
+    else this.open.delete(ref);
+    this.runCards.delete(ref);
+    this.runCards.set(ref, { ref, view, at, updatedAt: at });
+    if (this.runCards.size > 20) {
+      const oldest = [...this.runCards.keys()].find((key) => !this.open.has(key));
+      if (oldest) this.runCards.delete(oldest);
+    }
+    this.lastLine = {
+      id: ++this.seq,
+      at,
+      ref,
+      card: ref,
+      kind: view.options.length ? "ask" : "task",
+      text: `${view.title} · ${view.body}`,
+    };
+    // Retire the buttons synchronously. Drawing a card must not delay a claimed GET.
+    queueMicrotask(() => {
+      if (this.active === channel) this.changed();
+    });
+  }
+
   private sink: InboundSink | undefined;
   private ownerId: string | undefined;
   private active: PetChannel | undefined;
@@ -501,8 +536,9 @@ export class PetFeed {
     );
     if (!open) throw new Error("这件事已经处理过了");
     const { sink, ownerId } = this.inbound();
-    // A press is not an answer to what the owner typed: that goes first, alone.
-    if (this.inner !== undefined) await this.flush(this.inner);
+    // A run decision must retire the combined window before yielding to chat delivery.
+    // Leave its unrelated echo for the Herder's next answer.
+    if (this.inner !== undefined && !target.startsWith("run:")) await this.flush(this.inner);
     await sink({ kind: "action", target, action, from: ownerId });
   }
 
@@ -528,6 +564,7 @@ export class PetFeed {
     this.sink = undefined;
     this.ownerId = undefined;
     this.open.clear();
+    this.runCards.clear();
     this.changed();
   }
 
@@ -592,6 +629,22 @@ export class PetChannel implements Channel {
   private sink: PetSink | undefined;
   private binding: ChannelBinding | undefined;
   private readonly feed: PetFeed;
+  private readonly runUpdates = new Set<Promise<void>>();
+
+  /** Keep updates on the original bot, without mirroring them as ordinary chat replies. */
+  runMessages() {
+    const chat = this.bot;
+    return {
+      chat,
+      current: () => this.bot === chat && this.sink !== undefined,
+      show: (view: ItemView) => this.feed.showRun(this, view),
+      track: (delivery: Promise<void>) => {
+        if (chat !== this.bot) return;
+        this.runUpdates.add(delivery);
+        void delivery.finally(() => this.runUpdates.delete(delivery));
+      },
+    };
+  }
 
   constructor(inner: Channel | undefined, feed: PetFeed) {
     this.bot = inner;
@@ -632,7 +685,11 @@ export class PetChannel implements Channel {
     return bot.start(binding, async (inbound) => {
       if (bot !== this.bot) return;
       if (inbound.kind === "action" && this.feed.localOnly(inbound.target)) return;
-      if (inbound.from === this.binding?.ownerId) await this.feed.flush(bot);
+      if (
+        inbound.from === this.binding?.ownerId &&
+        !(inbound.kind === "action" && inbound.target.startsWith("run:"))
+      )
+        await this.feed.flush(bot);
       if (bot === this.bot) await this.sink?.(inbound);
     });
   }
@@ -645,11 +702,29 @@ export class PetChannel implements Channel {
     else this.binding = binding;
     this.bot = bot;
     if (sink) this.feed.attach(this, binding, (inbound) => sink(inbound, "local"));
-    if (old !== undefined)
-      void this.feed
-        .flush(old)
-        .then(() => old.stop())
-        .catch(() => {});
+    if (old !== undefined) {
+      const updates = [...this.runUpdates];
+      this.runUpdates.clear();
+      void this.retire(old, updates).catch(() => {});
+    }
+  }
+
+  private async retire(old: Channel, updates: Promise<void>[]): Promise<void> {
+    const echo = this.feed.flush(old);
+    // Give edits already queued on the old bot a bounded chance to close the original card.
+    if (updates.length) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.allSettled(updates),
+        new Promise<void>((done) => {
+          timer = setTimeout(done, 3000);
+          timer.unref();
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+    await echo;
+    await old.stop();
   }
 
   async stop(): Promise<void> {

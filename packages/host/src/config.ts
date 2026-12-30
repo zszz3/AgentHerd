@@ -17,6 +17,8 @@ import type { ModelSettings, SecretStore } from "@agentherd/core";
 import type { ModelTiers } from "@agentherd/herder";
 import type { AgentProfile, ChannelBinding, Locale, Mode } from "@agentherd/protocol";
 
+import type { ExtraGuard } from "@agentherd/rules";
+
 /** One installed plugin (ADR 0094). */
 export interface PluginEntry {
   id: string;
@@ -32,6 +34,8 @@ export interface PluginEntry {
 export interface CliConfig {
   channel?: ChannelBinding;
   mode?: Mode;
+  /** Additional guard list entries from the owner's local configuration (ADR 0029). */
+  extraGuards?: ExtraGuard[];
   /** Language of channel texts: "zh-CN" (default) or "en". */
   locale?: Locale;
   /** Agent profiles in addition to the built-in `mock` profile. */
@@ -83,10 +87,33 @@ export function configPath(home: string): string {
   return join(home, "config.json");
 }
 
+function validGuard(entry: unknown): entry is ExtraGuard {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const guard = entry as Record<string, unknown>;
+  const nonblank = (s: unknown) => typeof s === "string" && s.trim().length > 0;
+  return (
+    Object.keys(guard).every((k) => ["id", "reason", "command", "pathPrefix"].includes(k)) &&
+    nonblank(guard.id) &&
+    nonblank(guard.reason) &&
+    ("command" in guard || "pathPrefix" in guard) &&
+    (!("command" in guard) || nonblank(guard.command)) &&
+    (!("pathPrefix" in guard) || nonblank(guard.pathPrefix))
+  );
+}
+
 export function readConfig(home: string): CliConfig {
   const path = configPath(home);
   if (!existsSync(path)) return {};
-  return JSON.parse(readFileSync(path, "utf8")) as CliConfig;
+  const config = JSON.parse(readFileSync(path, "utf8")) as CliConfig;
+  if (
+    config.extraGuards !== undefined &&
+    (!Array.isArray(config.extraGuards) || !config.extraGuards.every(validGuard))
+  ) {
+    throw new Error(
+      "Invalid extraGuards in config.json. Each entry needs id, reason and command or pathPrefix.",
+    );
+  }
+  return config;
 }
 
 export function writeConfig(home: string, config: CliConfig): void {

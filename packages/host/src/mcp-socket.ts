@@ -51,12 +51,18 @@ export interface McpServer {
 export type McpHandler = (
   token: string,
   msg: JsonRpcMessage,
+  connection: AbortSignal,
 ) => JsonRpcMessage | undefined | Promise<JsonRpcMessage | undefined>;
 
 const errorLine = (code: number, message: string, id: JsonRpcMessage["id"] = null) =>
   `${JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } })}\n`;
 
 function serveSocket(socket: Socket, handle: McpHandler): void {
+  const lifetime = new AbortController();
+  const close = () => lifetime.abort();
+  socket.once("end", close);
+  socket.once("error", close);
+  socket.once("close", close);
   let token: string | undefined;
   let rest = "";
   const onLine = (line: string) => {
@@ -71,7 +77,11 @@ function serveSocket(socket: Socket, handle: McpHandler): void {
       token = typeof msg.token === "string" ? msg.token : "";
       // A notification checks the token; it gets no answer and does nothing in the core.
       try {
-        const hello = handle(token, { jsonrpc: "2.0", method: "notifications/hello" });
+        const hello = handle(
+          token,
+          { jsonrpc: "2.0", method: "notifications/hello" },
+          lifetime.signal,
+        );
         void Promise.resolve(hello).catch(() => {});
       } catch {
         socket.end(errorLine(UNKNOWN_TOKEN, "unknown task token"));
@@ -87,7 +97,7 @@ function serveSocket(socket: Socket, handle: McpHandler): void {
       }
     };
     try {
-      Promise.resolve(handle(token, msg)).then((answer) => {
+      Promise.resolve(handle(token, msg, lifetime.signal)).then((answer) => {
         if (answer !== undefined && !socket.destroyed) socket.write(`${JSON.stringify(answer)}\n`);
       }, failed);
     } catch (error) {

@@ -1,8 +1,34 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { configPath, feishuSecrets, secretFile, secretsPath, writeConfig } from "../src/config.ts";
+import {
+  configPath,
+  feishuSecrets,
+  readConfig,
+  secretFile,
+  secretsPath,
+  writeConfig,
+} from "../src/config.ts";
+
+it("refuses the full guard list on a malformed entry without quoting its contents", () => {
+  const home = mkdtempSync(join(tmpdir(), "ah-"));
+  const valid = { id: "docs", reason: "ask first", pathPrefix: "~/documents" };
+  writeConfig(home, { extraGuards: [valid] });
+  expect(readConfig(home).extraGuards).toEqual([valid]);
+  for (const extraGuards of [
+    null,
+    {},
+    [valid, null],
+    [valid, { ...valid, command: 12 }],
+    [{ id: "test", reason: "ask first" }],
+    [{ ...valid, pathPrefix: " " }],
+    [{ ...valid, comand: "*" }],
+  ]) {
+    writeFileSync(configPath(home), JSON.stringify({ extraGuards }));
+    expect(() => readConfig(home)).toThrow(/^Invalid extraGuards in config.json/);
+  }
+});
 
 describe("secretFile", () => {
   it("keeps secrets in secrets.json with mode 600, apart from config.json", async () => {

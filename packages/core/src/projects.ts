@@ -114,7 +114,9 @@ export async function identifyFolder(
 export class ProjectStore {
   private readonly db: HerdDb;
 
-  constructor(db: DatabaseSync | HerdDb) {
+  private readonly replaced: (() => void) | undefined;
+  constructor(db: DatabaseSync | HerdDb, replaced?: () => void) {
+    this.replaced = replaced;
     this.db = herdDb(db);
   }
 
@@ -180,6 +182,7 @@ export class ProjectStore {
     // Another project in the same place is another folder to whoever holds the old id.
     if (old !== undefined && old.projectId !== project.id) {
       this.db.prepare("DELETE FROM project_folders WHERE id = ?").run(old.id);
+      this.replaced?.();
       folder.id = randomUUID();
     }
     this.db

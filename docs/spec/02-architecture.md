@@ -77,6 +77,12 @@ The flow for one permission request on the ACP path:
 
 The core is the only process that holds state.
 
+For [one-run Actions reads](09-agent-tools.md#3l-one-github-actions-run-on-githubcom),
+Electron main transfers a private message port to the Host utility process it starts.
+The pet can ask main to open settings or review. Only main and that utility see the
+window ticket. No method on the local API opens, maps or submits a private review.
+A desktop connected to an independent CLI Host has no port.
+
 ## 3. Packages
 
 ```text
@@ -334,6 +340,9 @@ know each other's name, system and presence, and a computer can tell the others 
     tasks and those that ended in the last 7 days are told, 50 at most.
   - Every text goes through the redaction helper. Conversations, diffs, terminal output and folder
     paths are not sent, except a path in the text of an approval.
+  - GitHub Actions credential requests and their operation cards stay out of shared approvals,
+    `task.state`, device commands and device queues. Only the task home holds the mapping and
+    can spend the consent. A report can still contain the validated status and conclusion.
 - `DeviceCommands` (`packages/core/src/device-commands.ts`) takes `task.command` from a device whose
   switch is on: `start`, `prompt`, `stop`, `end`, `approve`, `cancel` and `find`.
   - A command is saved in the transaction that notes its message, then runs, one at a time. The same id

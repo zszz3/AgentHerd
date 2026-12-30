@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isHostRunning } from "@agentherd/host/server";
 import { app, type UtilityProcess, utilityProcess } from "electron";
+import { desktopRuns } from "./github-runs.ts";
 import { desktopMijiaTransport } from "./mijia-desktop.ts";
 import { runsPackaged } from "./packaged.ts";
 
@@ -68,6 +69,7 @@ export async function ensureHost(home: string, sock: string): Promise<void> {
       },
     });
     desktopMijiaTransport.attach(p);
+    desktopRuns.attach(p);
     const log = (chunk: Buffer) => {
       process.stdout.write(chunk);
       appendFileSync(logFile, chunk);
@@ -113,6 +115,7 @@ export function stopOwnedHost(timeoutMs = HOST_STOP_MS): Promise<boolean> {
       done(true);
     });
     desktopMijiaTransport.detach(p);
+    desktopRuns.detach();
     try {
       p.postMessage({ type: "stop" });
     } catch {
