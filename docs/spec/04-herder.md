@@ -937,6 +937,13 @@ actions follow §1 in every mode, except that in `observe` it does not act on wa
 > The test requires a reply with nonblank text. This also applies to the CLI and to the
 > Herder's check when choosing a service for a task. If the test returns no text, the Herder
 > tries the next candidate ([ADR 0028](../adr/0028-model-tiers-by-drag.md)).
+>
+> A manual test in the running host also refreshes the Herder's check for that service and
+> model. Task selection shares a test in progress. If tests overlap, the last one started
+> takes precedence. The host remembers success for ten minutes and failure for two.
+> Saving or removing a service or changing its key clears that service's checks.
+> A short test cannot lift the two-minute cooldown after a real task fails
+> ([ADR 0030](../adr/0030-switch-model-when-a-turn-breaks-before-acting.md)).
 
 - During onboarding the user picks two models from the providers Pi supports: a fast one for
   the Herder and the strongest available one for the Reviewer. AgentHerd ships no default

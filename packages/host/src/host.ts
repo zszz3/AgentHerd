@@ -11,6 +11,7 @@ import {
   DIGEST_HOUR,
   emptyModelSettings,
   FEED_SOURCES,
+  formatModelRef,
   type GhRun,
   Herd,
   isSubscription,
@@ -28,6 +29,7 @@ import {
   type ModelSettings,
   modelFor,
   modelKeyAccount,
+  parseModelRef,
   profileField,
   putService,
   RESIDENT_CAPS,
@@ -332,6 +334,13 @@ const MODEL_AUTH_METHOD = "agentherd/modelAuth";
 const PI_AUTH_SOCKET_ENV = "AGENTHERD_PI_AUTH_SOCKET";
 const PI_AUTH_TOKEN_ENV = "AGENTHERD_PI_AUTH_TOKEN";
 
+type ModelAvailability = { ok: true } | { ok: false; message: string };
+interface ModelCheck {
+  result: ModelAvailability | Promise<ModelAvailability>;
+  until: number;
+  taskFailed?: boolean;
+}
+
 export class Host implements HostApi {
   private readonly opts: HostOptions;
   private readonly listeners = new Set<(event: HostEvent) => void>();
@@ -361,10 +370,7 @@ export class Host implements HostApi {
   private found: { scan: FoundScan; at: string } | undefined;
   /** Socket tokens Pi uses to ask for a subscription token, by the service they may ask for. */
   private readonly modelGrants = new Map<string, string>();
-  private readonly modelChecks = new Map<
-    string,
-    { result: { ok: true } | { ok: false; message: string }; until: number }
-  >();
+  private readonly modelChecks = new Map<string, ModelCheck>();
   private setup: SetupState = { phase: "idle" };
   private scan: AbortController | undefined;
   private profileList: AgentProfile[] = [];
@@ -2173,12 +2179,14 @@ export class Host implements HostApi {
     const next = putService(this.settings(), cleanService(service));
     if (typeof key === "string") this.writeKey(service.id, key);
     this.saveSettings(next);
+    this.clearModelChecks(service.id.trim());
     await this.applyModels();
     return this.models();
   }
 
   async removeService(serviceId: string): Promise<ModelsView> {
     this.saveSettings(removeService(this.settings(), serviceId));
+    this.clearModelChecks(serviceId);
     this.opts.secrets.delete(modelKeyAccount(serviceId));
     loginsFor(this.opts.secrets).logout(serviceId);
     await this.applyModels();
@@ -2190,6 +2198,7 @@ export class Host implements HostApi {
       throw new Error(`no service "${serviceId}"`);
     }
     this.writeKey(serviceId, key);
+    this.clearModelChecks(serviceId);
     // Same model, new key: the Herder must be rebuilt to use it.
     this.herderRef = undefined;
     await this.applyModels();
@@ -2203,14 +2212,46 @@ export class Host implements HostApi {
   }
 
   async testModel(ref: ModelRef): Promise<ModelTest> {
+    return this.startModelTest(ref).request;
+  }
+
+  private clearModelChecks(serviceId: string): void {
+    for (const ref of this.modelChecks.keys()) {
+      if (ref.startsWith(`${serviceId}/`)) this.modelChecks.delete(ref);
+    }
+  }
+
+  /** Install the check at launch. A slow response can only update its own entry. */
+  private startModelTest(ref: ModelRef) {
     const service = this.settings().services.find((s) => s.id === ref.serviceId);
-    if (service === undefined) return { ok: false, message: `no service "${ref.serviceId}"` };
+    if (service === undefined) {
+      const failure = { ok: false, message: `no service "${ref.serviceId}"` } as const;
+      return { request: Promise.resolve(failure), check: undefined };
+    }
+    const key = formatModelRef(ref);
+    const started = Date.now();
+    const request = this.requestModelTest(service, ref.model);
+    const current = this.modelChecks.get(key);
+    // A short reply cannot clear the cooldown from a failed task (ADR 0030).
+    if (current?.taskFailed && current.until > started) return { request, check: current };
+    const check: ModelCheck = {
+      until: Infinity,
+      result: request.then((result): ModelAvailability => {
+        check.until = started + (result.ok ? 600_000 : 120_000);
+        return result.ok ? { ok: true } : { ok: false, message: result.message };
+      }),
+    };
+    this.modelChecks.set(key, check);
+    return { request, check };
+  }
+
+  private async requestModelTest(service: ModelService, model: string): Promise<ModelTest> {
     try {
       if (!serviceReady(service, this.opts.secrets, this.opts.env) && isSubscription(service)) {
         return { ok: false, message: `service "${service.id}" is not signed in` };
       }
       return await testModel(
-        resolveModel(service, ref.model),
+        resolveModel(service, model),
         serviceKey(service, this.opts.secrets, this.opts.env),
         undefined,
         requestStream(this.opts.secrets, () => this.settings().services),
@@ -2675,6 +2716,7 @@ export class Host implements HostApi {
       return { profileId: "pi", model: failed };
     }
     this.modelChecks.set(failed, {
+      taskFailed: true,
       result: { ok: false, message: "failed in a task" },
       until: Date.now() + 120_000,
     });
@@ -2699,15 +2741,21 @@ export class Host implements HostApi {
   }
 
   /** Test calls by ref: a working model is trusted for 10 minutes, a failing one for 2. */
-  private async checkModel(ref: string): Promise<{ ok: true } | { ok: false; message: string }> {
-    const now = Date.now();
-    const cached = this.modelChecks.get(ref);
-    if (cached !== undefined && cached.until > now) return cached.result;
-    const slash = ref.indexOf("/");
-    const r = await this.testModel({ serviceId: ref.slice(0, slash), model: ref.slice(slash + 1) });
-    const result = r.ok ? ({ ok: true } as const) : { ok: false as const, message: r.message };
-    this.modelChecks.set(ref, { result, until: now + (r.ok ? 600_000 : 120_000) });
-    return result;
+  private async checkModel(ref: string): Promise<ModelAvailability> {
+    let check = this.modelChecks.get(ref);
+    if (!check || check.until <= Date.now()) {
+      const started = this.startModelTest(parseModelRef(ref));
+      if (!started.check) return started.request;
+      check = started.check;
+    }
+    // A retest, a task failure or a settings change may supersede an in-flight check.
+    while (check) {
+      const result = await check.result;
+      const latest = this.modelChecks.get(ref);
+      if (latest === check) return result;
+      check = latest;
+    }
+    return { ok: false, message: "service changed during the model test" };
   }
 
   setModelTiers(tiers: Record<Tier, string[]> | null): ModelTiersView {

@@ -83,6 +83,145 @@ async function until(check: () => boolean): Promise<void> {
   expect(check()).toBe(true);
 }
 
+describe("E2E-MODEL-TEST: service retests and task selection", () => {
+  const model = "vendor/chat";
+  const primary = { serviceId: "first", model };
+  const first = `first/${model}`;
+  const backup = `second/${model}`;
+  const ok = { ok: true, reply: "OK" } as const;
+  const failed = { ok: false, message: "The model returned no text." } as const;
+  const service = {
+    id: "first",
+    name: "First",
+    kind: "openai-compatible" as const,
+    baseUrl: "https://first.example/v1",
+    models: [model, "other"],
+  };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  async function setup() {
+    const { host } = makeHost(false, ["pi"]);
+    await host.putService(service);
+    await host.putService({ ...service, id: "second", baseUrl: "https://second.example/v1" });
+    await host.start();
+    const port = (host as unknown as { herd: Herd }).herd.herderHost();
+    const probe = vi.spyOn(herderModels, "testModel").mockResolvedValue(ok);
+    const pick = async () => (await herderModels.chooseAgent(port, { model: first })).model;
+    return { host, port, probe, pick };
+  }
+
+  it("uses a recovered service immediately, without another paid test", async () => {
+    const { host, probe, pick } = await setup();
+    probe.mockResolvedValueOnce(failed);
+    expect(await pick()).toBe(backup);
+    expect(await host.testModel(primary)).toEqual(ok);
+    expect(await pick()).toBe(first);
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it("passes over a newly failing service and keeps other models and services cached", async () => {
+    const { host, port, probe, pick } = await setup();
+    expect(await pick()).toBe(first);
+    await port.checkModel(backup);
+    await port.checkModel("first/other");
+    probe.mockResolvedValueOnce(failed);
+    expect(await host.testModel(primary)).toEqual(failed);
+    expect(await pick()).toBe(backup);
+    expect(await port.checkModel("first/other")).toEqual({ ok: true });
+    expect(probe).toHaveBeenCalledTimes(4);
+  });
+
+  it("expires a retest after ten minutes for success and two for failure", async () => {
+    const { host, port, probe } = await setup();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    await host.testModel(primary);
+    clock.mockReturnValue(599_999);
+    expect(await port.checkModel(first)).toEqual({ ok: true });
+    expect(probe).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(600_000);
+    probe.mockResolvedValueOnce(failed);
+    expect(await port.checkModel(first)).toEqual(failed);
+    clock.mockReturnValue(719_999);
+    expect(await port.checkModel(first)).toEqual(failed);
+    clock.mockReturnValue(720_000);
+    expect(await port.checkModel(first)).toEqual({ ok: true });
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the later retest when a previous dispatch probe finishes last", async () => {
+    const { host, port, probe } = await setup();
+    let finish!: (result: typeof ok) => void;
+    probe.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const earlier = port.checkModel(first);
+    probe.mockResolvedValueOnce(failed);
+    expect(await host.testModel(primary)).toEqual(failed);
+    finish(ok);
+    expect(await earlier).toEqual(failed);
+    expect(await port.checkModel(first)).toEqual(failed);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the newest manual retest even when the first one finishes last", async () => {
+    const { host, probe, pick } = await setup();
+    let finish!: (result: typeof failed) => void;
+    probe.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const previous = host.testModel(primary);
+    expect(await host.testModel(primary)).toEqual(ok);
+    finish(failed);
+    expect(await previous).toEqual(failed);
+    expect(await pick()).toBe(first);
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a running retest and drops obsolete results after editing a service", async () => {
+    const { host, port, probe } = await setup();
+    await port.checkModel(backup);
+    let finish!: (result: typeof failed) => void;
+    probe.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const pending = host.testModel(primary);
+    const choosing = port.checkModel(first);
+    await host.putService({ ...service, baseUrl: "https://changed.example/v1" });
+    finish(failed);
+    await pending;
+    expect((await choosing).ok).toBe(false);
+    expect(await port.checkModel(first)).toEqual({ ok: true });
+    expect(await port.checkModel(backup)).toEqual({ ok: true });
+    expect(probe).toHaveBeenCalledTimes(3);
+    await host.setKey("first", "");
+    await port.checkModel(first);
+    expect(probe).toHaveBeenCalledTimes(4);
+    await host.removeService("first");
+    expect((await port.checkModel(first)).ok).toBe(false);
+  });
+
+  it("does not lift a real task failure's two-minute cooldown with a short probe", async () => {
+    const { host, port, probe } = await setup();
+    const next = host as unknown as {
+      nextModel(profile: string, ref: string, tried: string[]): Promise<unknown>;
+    };
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    await next.nextModel("pi", first, [first, backup, "first/other", "second/other"]);
+    expect(await host.testModel(primary)).toEqual(ok);
+    expect(await port.checkModel(first)).toEqual({ ok: false, message: "failed in a task" });
+    clock.mockReturnValue(120_000);
+    expect(await port.checkModel(first)).toEqual({ ok: true });
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("binding a bot to the running pet (ADR 0127)", () => {
   function running(host: Host): Herd {
     expect(host.status().herd).toEqual({ running: true });
