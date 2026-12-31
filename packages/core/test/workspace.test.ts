@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { insideTaskCopy, runGit, Workspaces } from "../src/workspace.ts";
 
@@ -91,6 +92,38 @@ describe("Workspaces", () => {
       });
       await spaces.beforeTurn(again, id);
       expect(spaces.takeMoved(again)).toEqual(["a.txt", "b.txt"]);
+    });
+  });
+
+  // Written in the second git last wrote its index, with as many bytes: only the content differs.
+  describe("an edit git's index cannot tell from the file's time and size", () => {
+    const id = "task-0098-quick";
+    const file = () => join(project, "a.txt");
+    const stage = async () => {
+      await sleep(1010 - (Date.now() % 1000));
+      writeFileSync(file(), "30 minutes\n");
+      git("add", "a.txt");
+    };
+
+    it("goes into the copy", async () => {
+      await stage();
+      writeFileSync(file(), "15 minutes\n");
+      await sleep(1000);
+      const ws = await new Workspaces(home).create(id, project);
+      expect(read(join(ws.cwd, "a.txt"))).toBe("15 minutes\n");
+    });
+
+    it("is not overwritten by the task's version", async () => {
+      const spaces = new Workspaces(home);
+      const ws = await spaces.create(id, project);
+      await stage();
+      await spaces.beforeTurn(ws, id);
+      writeFileSync(file(), "15 minutes\n");
+      writeFileSync(join(ws.cwd, "a.txt"), "task\n");
+      await sleep(1000);
+      const { conflicts } = await spaces.afterTurn(ws, id);
+      expect(read(file())).toBe("15 minutes\n");
+      expect(conflicts).toEqual(["a.txt"]);
     });
   });
 
