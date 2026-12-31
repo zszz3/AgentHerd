@@ -170,6 +170,24 @@ describe("MemoryStore", () => {
     expect(m.list({ status: "expired" }).map((r) => r.kind)).toEqual(["note"]);
   });
 
+  it("searches with a long Chinese text, best match first", () => {
+    const { m } = clocked("2026-11-06T08:00:00Z");
+    m.write(
+      [
+        { op: "add", kind: "note", abstract: "周报每周五下午发" },
+        { op: "add", kind: "note", abstract: "部署前先跑一遍测试" },
+      ],
+      herder,
+    );
+    // 3000 different characters: more two-character words than SQLite takes conditions in a query.
+    const filler = Array.from({ length: 3000 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+    const text = `${filler.join("")}。部署前先跑测试。周报`;
+    expect(m.search(text).map((h) => h.abstract)).toEqual([
+      "部署前先跑一遍测试",
+      "周报每周五下午发",
+    ]);
+  });
+
   it("redacts secrets and clips long text", () => {
     const store = Store.open(":memory:", { secrets: { key: "sk-secret-123456" } });
     const { ids } = store.memory.write(
