@@ -1200,6 +1200,8 @@ export class Herder implements HerderPort {
         m.role === "toolResult" &&
         !CONTEXT_TOOL_NAMES.has(m.toolName) &&
         !LOOKUP_TOOL_NAMES.has(m.toolName) &&
+        // A blocked call already told the owner. A successful lookup can run again.
+        (m.toolName !== "file_history" || m.isError) &&
         // The Herder's catalog tools read only; connection_open asks and changes nothing itself.
         !CATALOG_TOOL_NAMES.has(m.toolName) &&
         m.toolName !== "WESTOCK_QUOTE" &&
@@ -1256,7 +1258,7 @@ export class Herder implements HerderPort {
     args: unknown,
   ): Promise<{ block: true; reason: string } | undefined> {
     this.host.audit("herder.tool", { name, args: args as Record<string, unknown> });
-    if (name !== "session_start") return undefined;
+    if (name !== "session_start" && name !== "file_history") return undefined;
     const project = (args as { project?: unknown }).project;
     if (typeof project !== "string") return undefined;
     let cwd: string;
@@ -1265,8 +1267,11 @@ export class Herder implements HerderPort {
     } catch {
       return undefined; // The tool itself reports an unknown project.
     }
+    const paths = [cwd];
+    const file = (args as { path?: unknown }).path;
+    if (name === "file_history" && typeof file === "string") paths.push(file);
     const result = guardCheck(
-      { kind: "session_start", title: "session_start", paths: [cwd] },
+      { kind: name, title: name, paths },
       { cwd, home: this.host.userHome, dataHome: dataHomes(this.host.home) },
     );
     if (!result.hit) return undefined;

@@ -258,6 +258,23 @@ function isDirectory(path: string): boolean {
   }
 }
 
+/** Keep the exact path the guard checked. A case variant must name a picked directory. */
+function pickedForHistory(dir: string, pickedDirs: string[]): boolean {
+  if (pickedDirs.includes(dir)) return true;
+  const candidates = pickedDirs.filter((picked) => samePath(picked, dir));
+  if (candidates.length === 0) return false;
+  try {
+    const requested = statSync(dir, { bigint: true });
+    if (!requested.isDirectory() || requested.ino === 0n) return false;
+    return candidates.some((picked) => {
+      const folder = statSync(picked, { bigint: true, throwIfNoEntry: false });
+      return folder?.dev === requested.dev && folder.ino === requested.ino;
+    });
+  } catch {
+    return false;
+  }
+}
+
 function oneTask(host: HerderHost, query: string): Task {
   const matches = findTasks(host.openTasks(), query);
   if (matches.length === 1 && matches[0] !== undefined) return matches[0];
@@ -385,6 +402,14 @@ export const TASKS_FOUND_MAX = 10;
 
 const taskSearchSchema = obj({
   query: str({ description: "Words to look for, e.g. 'pi-desktop issue'" }),
+});
+
+const fileHistorySchema = obj({
+  project: str({
+    description: "Git folder the owner typed, picked or matched with project_find this turn",
+  }),
+  path: str({ description: "Exact path relative to that folder, e.g. src/config.ts" }),
+  offset: opt(int({ minimum: 0, description: "Use nextOffset for older records. Omit at first." })),
 });
 
 /**
@@ -1060,6 +1085,40 @@ export function herderTools(
     },
   ];
   const all = tools.map((t) => t as unknown as AgentTool);
+  const fileHistory = host.fileHistory;
+  if (fileHistory !== undefined) {
+    const historyTool = {
+      name: "file_history",
+      label: "Read a file's sync history",
+      description:
+        "Which tasks changed a file? List sync records confirmed for this checkout, newest first. Give times, tasks, saved agents, outcomes and available report references. Never infer who wrote a line or why. If the folder is unclear, ask the owner to pick it.",
+      parameters: fileHistorySchema,
+      execute: async (_id: string, args: { project: string; path: string; offset?: number }) => {
+        ownerOnly(turn, "look up file history");
+        const dir = resolveProject(host, args.project);
+        if (!pickedForHistory(dir, turn().pickedDirs)) {
+          throw new Error("Use project_find or ask the owner to pick the project this turn.");
+        }
+        const { entries, nextOffset } = fileHistory(dir, args.path, args.offset);
+        if (entries.length === 0) {
+          return ok(
+            args.offset
+              ? "No more records on this page."
+              : "No confirmable records (没有可确认的记录). Tasks may still have changed the file.",
+          );
+        }
+        return ok(
+          [
+            "Sync records only, newest first. synced = applied to the project, kept-project = conflict, project version kept, took-task = owner chose the task version.",
+            "Use task_read with taskId for recent replies. If present, latestReport is the task's latest saved report card. It may cover another turn.",
+            ...(nextOffset === undefined ? [] : [`More records: nextOffset=${nextOffset}`]),
+            quoteAgent(entries.map((entry) => JSON.stringify(entry)).join("\n")),
+          ].join("\n"),
+        );
+      },
+    };
+    all.push(historyTool as unknown as AgentTool);
+  }
   const transcript = host.transcript;
   if (transcript !== undefined) {
     const readTool = {

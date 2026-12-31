@@ -44,7 +44,7 @@ import {
 } from "./task-report.ts";
 import { projectName, taskTitle } from "./tasks.ts";
 import type { CoreTexts } from "./texts.ts";
-import type { TaskWorkspace } from "./workspace.ts";
+import { type TaskWorkspace, worktreeId } from "./workspace.ts";
 
 export const SESSION_IDLE_MINUTES = 60;
 /** Files named to a task as changed by others; the rest are only counted. */
@@ -397,11 +397,18 @@ export class TaskRunner {
     const ws = f.workspace;
     if (ws?.kind !== "copy" || ws.root === undefined || !existsSync(ws.root)) return;
     try {
+      // Startup cleanup can finish after a reopen has replaced f.workspace.
+      const checkout = worktreeId(ws.top);
       const id = randomUUID();
       const previous = ws.conflictChoices;
       const { applied, conflicts } = await ctx.workspaces.afterTurn(ws, f.task.id, id);
       if (applied.length > 0 || conflicts.length > 0) {
-        ctx.store.audit("workspace.synced", { taskId: f.task.id, applied, conflicts });
+        ctx.store.audit("workspace.synced", {
+          taskId: f.task.id,
+          worktreeId: checkout === worktreeId(ws.top) ? checkout : null,
+          applied,
+          conflicts,
+        });
       }
       saveTask(ctx, f);
       await this.refreshConflicts(f, previous);
@@ -503,12 +510,18 @@ export class TaskRunner {
     const { ctx } = this;
     const f = ctx.following.get(taskId);
     if (f?.reopening) await f.reopening;
-    if (!f?.workspace) return;
-    const previous = f.workspace.conflictChoices;
-    const files = await ctx.workspaces.takeTask(f.workspace, choiceId);
+    const ws = f?.workspace;
+    if (!f || !ws) return;
+    const checkout = worktreeId(ws.top);
+    const previous = ws.conflictChoices;
+    const files = await ctx.workspaces.takeTask(ws, choiceId);
     if (!files.length) return;
     saveTask(ctx, f);
-    ctx.store.audit("workspace.took-task", { taskId, files });
+    ctx.store.audit("workspace.took-task", {
+      taskId,
+      worktreeId: checkout === worktreeId(ws.top) ? checkout : null,
+      files,
+    });
     await this.refreshConflicts(f, previous);
     await say(ctx, ctx.texts.tookTaskVersion(files), f.task.title, undefined, taskId);
   }

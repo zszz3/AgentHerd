@@ -14,6 +14,7 @@ import {
 import { headTail } from "./cut-text.ts";
 import { DEVICE_COMMAND_TABLES_SQL, DeviceCommandStore } from "./device-command-store.ts";
 import { DEVICE_TABLES_SQL, DeviceStore } from "./device-store.ts";
+import { type FileHistory, readFileHistory } from "./file-history.ts";
 import type {
   HerderEventRecord,
   HerderFoldRecord,
@@ -386,6 +387,10 @@ export class Store {
   auditRows(kind?: string): AuditRow[] {
     const rows = kind === undefined ? this.stmtAuditRows.all() : this.stmtAuditRowsByKind.all(kind);
     return rows.map(toAuditRow);
+  }
+
+  fileHistory(project: string, path: string, offset?: number): FileHistory {
+    return readFileHistory(this.db, project, path, offset, this.secrets);
   }
 
   /** The newest `limit` rows whose kind starts with `prefix` (e.g. "herder."), oldest first. */

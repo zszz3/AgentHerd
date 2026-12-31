@@ -1,7 +1,16 @@
 // E2E scenarios for plan 009: the Herder with a scripted model, a real Herd, a real mock agent
 // speaking ACP, and the fake channel playing the owner.
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +24,8 @@ import {
   registerFauxProvider,
   streamSimple,
 } from "@earendil-works/pi-ai/compat";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { activityTurns } from "../../src/activity.ts";
 import { Herder } from "../../src/herder.ts";
 
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
@@ -212,6 +222,164 @@ turns:
     - message: "tests passed"
     - end_turn: end_turn
 `;
+
+describe("E2E-FILE-HISTORY (#340)", () => {
+  const path = "src/config.ts";
+
+  function projectFolder() {
+    const root = mkdtempSync(join(tmpdir(), "agentherd-history-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+    const cwd = join(root, "demo");
+    mkdirSync(join(cwd, "src"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", args, { cwd });
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(cwd, path), "initial\n");
+    git("add", ".");
+    git("-c", "user.name=Owner", "-c", "user.email=o@example.com", "commit", "-qm", "init");
+    return cwd;
+  }
+
+  it("does not move an earlier sync when a reopened task follows a retargeted link", async () => {
+    const { channel, herd, herder, faux, store } = await setup(ONE_TURN);
+    const first = projectFolder();
+    const second = join(first, "..", "second");
+    execFileSync("git", ["worktree", "add", "--detach", "-q", second], { cwd: first });
+    const link = join(first, "..", "selected");
+    const pointAt = (dir: string) =>
+      symlinkSync(dir, link, process.platform === "win32" ? "junction" : "dir");
+    pointAt(first);
+    faux.setResponses([fauxAssistantMessage("Task finished")]);
+    const { taskId, turn } = await herd.startTask("mock", link, "Update settings");
+    await turn;
+    await herder.idle();
+    const finish = async (contents: string) => {
+      const copy = store.task(taskId)?.workspace?.root;
+      if (!copy) throw new Error("Missing task copy");
+      writeFileSync(join(copy, path), contents);
+      await herd.endTask(taskId, "Done");
+    };
+    await finish("first\n");
+    const history = herd.herderHost().fileHistory;
+    expect(history?.(first, path).entries).toHaveLength(1);
+    expect(history?.(second, path).entries).toEqual([]);
+    unlinkSync(link);
+    pointAt(second);
+    faux.setResponses([fauxAssistantMessage("Task finished")]);
+    await herd.promptTask(taskId, "Continue");
+    await herder.idle();
+    expect(store.auditRows("task.reopened").at(-1)?.data.taskId).toBe(taskId);
+    expect(store.auditRows("workspace.synced")).toHaveLength(1);
+    const lookup = async () => {
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("file_history", { project: second, path })], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage("Checked the records"),
+      ]);
+      await channel.say(`Which tasks synced ${path} in "${second}"?`);
+      await herder.idle();
+      return activityTurns(store.herderLog()).at(-1)?.steps[0]?.result;
+    };
+    expect(await lookup()).toContain("没有可确认的记录");
+    await finish("second\n");
+    expect(readFileSync(join(second, path), "utf8").trim()).toBe("second");
+    expect(history?.(first, path).entries).toHaveLength(1);
+    expect(history?.(second, path).entries).toHaveLength(1);
+    expect(await lookup()).toContain(taskId);
+  }, 90_000);
+
+  it("reads real syncs, a conflict and the owner's later choice in one checkout only", async () => {
+    const { channel, herd, herder, faux, store } = await setup(APPROVE);
+
+    // The mock waits for a permission card while we edit the two sides independently.
+    async function change(cwd: string, title: string, conflict = false) {
+      const count = channel.ofKind("item").length;
+      const { taskId, turn } = await herd.startTask("mock", cwd, title);
+      await until(() => channel.ofKind("item").length > count);
+      const item = channel.ofKind("item")[count];
+      const copy = store.task(taskId)?.workspace?.root;
+      if (!copy || !item) throw new Error("Missing copy or permission card");
+      writeFileSync(join(copy, path), `${title}\n`);
+      if (conflict) writeFileSync(join(cwd, path), "owner\n");
+      faux.setResponses([fauxAssistantMessage("Task finished")]);
+      await channel.tap(item.view.itemId, "allow");
+      await turn;
+      const report = channel.ofKind("report").find((m) => m.view.taskId === taskId);
+      if (!report) throw new Error("Missing report");
+      // In the app the pet keeps this card for the owner.
+      store.putOwnerCard(`fake:${report.ref.id}`, report.view, taskId);
+      return { taskId, ref: `fake:${report.ref.id}` };
+    }
+
+    const project = projectFolder();
+    const first = await change(project, "Change timeout");
+    const second = await change(project, "Adjust retries", true);
+    const other = await change(projectFolder(), "Unrelated");
+    const contents = () => readFileSync(join(project, path), "utf8").trim();
+    expect(contents()).toBe("owner");
+    const card = channel
+      .ofKind("text")
+      .find((m) => m.view.target?.startsWith(`workspace:${second.taskId}:`));
+    if (!card?.view.target) throw new Error("Missing conflict card");
+
+    async function ask(file: string) {
+      const before = store.tasks();
+      const events = store.auditRowsLike("workspace.", 20);
+      faux.setResponses([
+        fauxAssistantMessage([fauxToolCall("file_history", { project, path: file })], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage("Checked the records"),
+      ]);
+      await channel.say(`Which tasks synced ${file} in "${project}"?`);
+      await herder.idle();
+      expect(store.tasks()).toEqual(before);
+      expect(store.auditRowsLike("workspace.", 20)).toEqual(events);
+      const step = activityTurns(store.herderLog()).at(-1)?.steps[0];
+      expect(step).toMatchObject({ tool: "file_history", error: false });
+      return step?.result ?? "";
+    }
+
+    const before = await ask(path);
+    expect(before).toContain('"outcome":"kept-project"');
+    expect(before).not.toContain('"outcome":"took-task"');
+    expect(contents()).toBe("owner");
+    await channel.tap(card.view.target, "take-task");
+    expect(contents()).toBe("Adjust retries");
+    const history = await ask(path);
+    expect(history.match(/"outcome":"[^"]+"/g)).toEqual([
+      '"outcome":"took-task"',
+      '"outcome":"kept-project"',
+      '"outcome":"synced"',
+    ]);
+    for (const { taskId, ref } of [first, second]) {
+      expect(history).toContain(taskId);
+      expect(history).toContain(ref);
+    }
+    expect(history).toContain("Change timeout");
+    expect(history).toContain("Adjust retries");
+    expect(history).toContain("Mock");
+    expect(history).toContain(store.auditRows("workspace.took-task")[0]?.at);
+    expect(history).not.toContain(other.taskId);
+    expect(history).not.toContain("Unrelated");
+    expect(history).not.toContain("Task finished");
+    expect(history).not.toContain("worktreeId");
+    // A pre-upgrade event has the same task id but no checkout identity.
+    store.audit("workspace.synced", { taskId: first.taskId, applied: ["config.ts"] });
+    expect(await ask("config.ts")).toContain("No confirmable records (没有可确认的记录)");
+    expect(contents()).toBe("Adjust retries");
+
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("task_read", { task: first.taskId })], {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage("Read the task's reply"),
+    ]);
+    await channel.say("What did the timeout task report?");
+    await herder.idle();
+    expect(activityTurns(store.herderLog()).at(-1)?.steps[0]?.result).toContain("tests passed");
+  }, 90_000);
+});
 
 describe("E2E-HERDER-NO-APPROVE", () => {
   it("asked to approve, the Herder has no way to; the item waits for the owner's tap", async () => {

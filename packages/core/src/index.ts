@@ -25,6 +25,7 @@ export type {
   RefusedWhy,
 } from "./device-commands.ts";
 export type { DeviceStore, HerdLink, KnownDevice, OutMessage } from "./device-store.ts";
+export type { FileHistory, FileHistoryEntry } from "./file-history.ts";
 export type { GhRun, GitHubOptions, PrActivity, PrView } from "./github-watch.ts";
 export {
   GITHUB_MAX_WAKES,

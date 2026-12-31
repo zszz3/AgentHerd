@@ -326,6 +326,7 @@ export class Herd {
       taskProfileId: (taskId) => this.ctx.following.get(taskId)?.profile.id,
       openTasks: () => this.openTasks(),
       transcript: (taskId) => this.store.transcript(taskId),
+      fileHistory: (project, path, offset) => this.store.fileHistory(project, path, offset),
       relayTaskId: () => this.relay()?.taskId,
       decisions: (limit) => this.store.recentDecisions(limit),
       models: () => this.opts.agentModels?.list() ?? [],

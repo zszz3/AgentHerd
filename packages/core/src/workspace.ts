@@ -16,6 +16,7 @@ import {
   realpathSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
@@ -66,6 +67,25 @@ export interface TaskWorkspace {
   conflictChoices?: ConflictChoice[];
   /** `copy`: files others changed or deleted since the agent last looked, not told to it yet. */
   moved?: string[];
+}
+
+/** Identify the owner's checkout without storing its path or relying on the task copy's name. */
+export function worktreeId(top: string | undefined): string | null {
+  if (!top || !isAbsolute(top)) return null;
+  try {
+    const dir = realpathSync.native(top);
+    const root = statSync(dir, { bigint: true });
+    const git = statSync(join(dir, ".git"), { bigint: true });
+    if (!root.ino || !git.ino || !(git.isFile() || git.isDirectory())) return null;
+    // A linked checkout has a .git file. A replacement at the same path can
+    // have a different directory or Git entry even if both share a remote.
+    return createHash("sha256")
+      .update(`worktree-v1\0${dir}\0${root.dev}:${root.ino}\0${git.dev}:${git.ino}`)
+      .digest("hex");
+  } catch {
+    // Missing metadata must not interrupt a sync or expose a path in an error.
+    return null;
+  }
 }
 
 export function insideTaskCopy(dir: string, ws: TaskWorkspace): boolean {

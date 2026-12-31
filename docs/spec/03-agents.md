@@ -350,6 +350,15 @@ The `cwd` a task's agent gets ([ADR 0043](../adr/0043-tasks-work-on-hidden-copie
   loses its button when its list is empty. A stale tap writes nothing and reports no success.
   An older button with only a task id can take only that task's single pre-upgrade draft.
   If the draft cannot be read, the choice stays pending and the project stays unchanged.
+- For the Herder's [file history](04-herder.md#file-sync-history), `workspace.synced` and
+  `workspace.took-task` record `worktreeId` alongside the task id and Git paths. Paths start
+  at the top of the owner's checkout, even for a task started in a subfolder. Identify the
+  checkout from the workspace used for that operation. Cleanup of an old copy or a choice
+  of the task version can finish after the task reopens in another checkout.
+- `worktreeId` is a local SHA-256 digest of the physical checkout path and the filesystem
+  identities of the directory and its `.git` entry. Keep the absolute path out of these
+  records. If the identity is unavailable or changes during the operation, record `null`.
+  This does not change the sync, the owner's choice or the handling of conflicts.
 - A task that goes on is told once which files in its copy others changed or deleted since its
   last turn, while it ran or while it was ended, and to read them again before it changes them.
   Without it an agent wrote a file from memory and undid the newer change

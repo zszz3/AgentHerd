@@ -10,6 +10,7 @@ import { Herd } from "../../src/herd.ts";
 import { OUTBOX_FIRST_DELAY_MS } from "../../src/outbox.ts";
 import { WORKSPACE_TARGET } from "../../src/task-runner.ts";
 import { CORE_TEXTS } from "../../src/texts.ts";
+import { worktreeId } from "../../src/workspace.ts";
 
 const T = CORE_TEXTS.en;
 const BIN = fileURLToPath(new URL("../../../mock-agent/bin/mock-agent.ts", import.meta.url));
@@ -146,8 +147,8 @@ describe("E2E-TASK-CONFLICT-CHOICE (#348)", () => {
       expect(second.notice.view.options).toBeUndefined();
       expect(herd.store.task(taskId)?.workspace?.conflicts).toBeUndefined();
       expect(taken()).toEqual([
-        { taskId, files: ["README.md"] },
-        { taskId, files: ["guide.md"] },
+        { taskId, worktreeId: worktreeId(project), files: ["README.md"] },
+        { taskId, worktreeId: worktreeId(project), files: ["guide.md"] },
       ]);
       expect(pins()).toBe("");
       expect(git("diff", "--cached", "--name-only")).toBe("");
@@ -182,7 +183,9 @@ describe("E2E-TASK-CONFLICT-CHOICE (#348)", () => {
     await take(first.target);
     expect(read("README.md/usage.md")).toBe("retry\n");
     expect(read("README.md.bak")).toBe("task one\n");
-    expect(taken()).toEqual([{ taskId, files: ["README.md.bak"] }]);
+    expect(taken()).toEqual([
+      { taskId, worktreeId: worktreeId(project), files: ["README.md.bak"] },
+    ]);
   }, 60_000);
 
   it("shrinks a partial choice and consumes it once even if the message update fails", async () => {
@@ -204,7 +207,7 @@ describe("E2E-TASK-CONFLICT-CHOICE (#348)", () => {
     expect(read("README.md")).toBe("retry\n");
     expect(read("guide.md")).toBe("owner two\n");
     expect(read("notes.md")).toBe("task one\n");
-    expect(taken()).toEqual([{ taskId, files: ["notes.md"] }]);
+    expect(taken()).toEqual([{ taskId, worktreeId: worktreeId(project), files: ["notes.md"] }]);
     expect(
       channel.ofKind("text").filter((m) => m.view.text === T.tookTaskVersion(["notes.md"])),
     ).toHaveLength(1);
@@ -226,7 +229,7 @@ describe("E2E-TASK-CONFLICT-CHOICE (#348)", () => {
     expect(first.notice.view.options).toBeUndefined();
     expect(read("README.md")).toBe("owner two\n");
     expect(read("notes.md")).toBe("task one\n");
-    expect(taken()).toEqual([{ taskId, files: ["notes.md"] }]);
+    expect(taken()).toEqual([{ taskId, worktreeId: worktreeId(project), files: ["notes.md"] }]);
   }, 60_000);
 
   it("a retried delivery keeps only that message's remaining files", async () => {

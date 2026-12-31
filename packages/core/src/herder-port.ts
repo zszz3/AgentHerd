@@ -5,6 +5,7 @@ import type { SourceState } from "./source-health.ts";
 
 import type { Locale, ReportResult, View } from "@agentherd/protocol";
 import type { OutboundStep } from "@agentherd/rules";
+import type { FileHistory } from "./file-history.ts";
 import type { PromptFrom } from "./herd-context.ts";
 import type {
   Letter,
@@ -198,6 +199,8 @@ export interface HerderHost {
   openTasks(): Task[];
   /** A task's conversation with its agent, oldest first: for reading its replies whole (ADR 0062). */
   transcript?(taskId: string): readonly TranscriptEntry[];
+  /** Recorded sync outcomes for a single file in the owner's selected Git project. */
+  fileHistory?(project: string, path: string, offset?: number): FileHistory;
   relayTaskId(): string | undefined;
   decisions(limit: number): DecisionRow[];
   /** Models in the owner's list ("service/model") and the profile ids that can run each. */

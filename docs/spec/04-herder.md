@@ -164,7 +164,7 @@ The Herder may add, never rewrite.
 | --- | --- |
 | Sessions | `session_start(project, name, profile?, ownerText, addedContext, model?)` (prefer Codex for GPT models it can run, otherwise use Pi, [ADR 0031](../adr/0031-pick-the-agent-from-the-model.md); subscription models always use Pi, [ADR 0068](../adr/0068-sign-in-to-model-subscriptions.md); `hard?` sends a hard coding task to Claude Code when it is installed and an Anthropic-style model fits, [ADR 0069](../adr/0069-claude-code-the-owners-own-or-downloaded.md); an agent with its own sign-in and models runs only when the owner names it — Antigravity, [ADR 0104](../adr/0104-antigravity-the-owners-own-agy.md), ZCode, [ADR 0112](../adr/0112-zcode-the-owners-own-account-behind-zcode-acp.md)) (name: the task's short name, shown on the board and every report, [ADR 0034](../adr/0034-herder-names-tasks.md)) (model: `service/model` the agent can run, picked by the Herder, [ADR 0025](../adr/0025-herder-picks-model-per-task.md)), `session_prompt(sessionId, text, name?)` (name renames the task), `session_cancel(sessionId)` (stops the running turn), `session_end(sessionId)` (closes the task when the owner says it is finished), `session_list()` (also lists models, the agents that can run each, and the owner's model guide, [ADR 0026](../adr/0026-model-guide-for-the-herder.md)) |
 | Owner | `ask(text, options)` (AgentHerd adds 「其他」), `project_find(name)`, `notify(text)`, `relay_start(sessionId)`, `relay_end()`, `task_search(query)` (earlier tasks by title, project and last report; up to 10, [ADR 0054](../adr/0054-say-what-matters.md)), `task_read(task, replies?)` (a task's latest reply, or its last 5, whole and quoted; at most 40,000 characters, [ADR 0062](../adr/0062-restarts-lose-nothing-and-wake-ups-stop-at-three.md)), `notice_level(kind, level)` (where one kind of small news goes: push, board or off, [ADR 0061](../adr/0061-small-news-on-the-board.md)) |
-| Read | `task_get`, `task_list`, `session_transcript`, `decisions_list`, `read`, `grep`, `list`, `git_log`, `git_diff` (read tools only inside known project directories) |
+| Read | [`file_history(project, path, offset?)`](#file-sync-history), `task_get`, `task_list`, `session_transcript`, `decisions_list`, `read`, `grep`, `list`, `git_log`, `git_diff` (read tools only inside known project directories) |
 | Mailbox | `mailbox_add`, `mailbox_change`, `mailbox_try`, `mailbox_list`, `mailbox_remove`, `letters_file`: sources code looks at (repositories, GitHub work, Gmail, 小红书/知乎, feeds, Hacker News, scripts) and timers, only when the owner asks ([ADR 0099](../adr/0099-a-mailbox-for-the-herder.md), [ADR 0100](../adr/0100-every-watch-and-schedule-is-a-mailbox-source.md)) |
 | Context | `compress`, `decompress`, `search_context`, `acp_status`: fold finished parts of its own conversation, find and show them again ([ADR 0045](../adr/0045-herder-context-folded-by-the-model.md)) |
 | Web | `web_search(query, source?, limit?)` (web results from DuckDuckGo, then Bing; `source: github` lists repositories, trying fewer words when all of them find nothing, [ADR 0085](../adr/0085-asked-for-projects-the-herder-names-real-ones.md); `source: research` asks the web, GitHub and Hacker News at once, at most 8 s, merged by link, [ADR 0086](../adr/0086-research-searches-several-sources-at-once.md)), `web_read(url, maxChars?)` (a public page as text; a GitHub repository's facts from the API; a GitHub issue page comes with its linked pull requests, open, closed and merged, from the API, [ADR 0102](../adr/0102-code-keeps-what-the-prompt-did-not.md)): read-only, public hosts only, for quick answers without a task ([ADR 0071](../adr/0071-look-things-up-and-keep-the-board-short.md)) |
@@ -174,6 +174,48 @@ There is no tool to approve an item, write files or run shell commands, and `too
 tools that change nothing (09-agent-tools §1b); anything that changes something is for a task. Every
 Herder tool call is checked by the guard list first; a match goes to the owner instead of running.
 Every call is written to the audit log.
+
+### File sync history
+
+When the owner asks which tasks changed a file, the Herder calls `file_history`
+([#340](https://github.com/zszz3/AgentHerd/issues/340)). Only the owner's message or answer
+can use it. The owner [selects the project this turn](08-herder-interaction.md#1-finding-the-project).
+Use the exact selected folder when two paths differ only in case. On Windows and macOS,
+accept another spelling only if it differs only in case and identifies the same physical
+directory as a selection. Otherwise ask the owner to pick again. The guard list and the
+lookup use the same folder and relative file path. A subfolder adds its prefix within the
+checkout. Match the full Git path exactly, including case, even if the file is gone. Never
+combine checkouts by name or remote.
+
+Match [the worktree id on the event](03-agents.md#task-folders) to the selected checkout.
+Join by task id for the task name and agent. A task may have synced to several checkouts.
+A reopen, a restart or a change of directory link does not move or discard those records.
+A move or replacement of the checkout itself can make older records unavailable.
+
+Skip events without a matching `worktreeId`. Earlier versions did not record it. Neither
+the task's current folder nor the short name of a session's copy proves which checkout
+received a change. Do not guess from the order of restarts or rewrite earlier events.
+
+Before paging, skip unreadable or contradictory records. Require one worktree id, one
+known task id and at most one of each outcome field allowed for the event. Each such
+field must be an array of strings. Count a repeated path once within an array. Skip a
+sync that lists the path in both arrays.
+
+| Record containing the path | What happened at that time |
+| --- | --- |
+| `workspace.synced` in `applied` | The task's change went into the project. |
+| `workspace.synced` in `conflicts` | There was a conflict. The project kept its version. |
+| `workspace.took-task` in `files` | The owner chose the task's version. The earlier conflict stays in the history. |
+
+Show up to 20 matches at a time, newest first, breaking ties by newest audit id.
+`nextOffset` gives the start of the next page when there are older matches. Give the event
+time, task id, saved task name and agent. When available, `latestReport` gives the time and
+reference of that task's latest retained report card. It may cover a different turn. Use
+`task_read` with the task id for recent replies. The lookup returns no report body or file
+contents and changes no files, tasks or sync records.
+
+If nothing matches, say “No confirmable records” (「没有可确认的记录」). Tasks may still
+have changed the file. The records cannot tell who wrote a particular line or why.
 
 ### When the Herder runs
 

@@ -156,6 +156,7 @@ export function fakeHost(
     notices?: Record<NoticeKind, NoticeLevel>;
     /** What each task's agent was sent and wrote, by task id (task_read, ADR 0062). */
     transcripts?: Record<string, TranscriptEntry[]>;
+    fileHistory?: HerderHost["fileHistory"];
   } = {},
 ): {
   host: HerderHost;
@@ -234,6 +235,7 @@ export function fakeHost(
     ...(opts.transcripts === undefined
       ? {}
       : { transcript: (taskId: string) => opts.transcripts?.[taskId] ?? [] }),
+    ...(opts.fileHistory === undefined ? {} : { fileHistory: opts.fileHistory }),
     ...(opts.notices === undefined
       ? {}
       : {

@@ -434,6 +434,38 @@ describe("Herder", () => {
     expect(rec.started).toEqual([]);
   });
 
+  it("guards file_history before reading, and a plain history lookup can be retried", async () => {
+    const fileHistory = vi.fn(() => ({ entries: [] }));
+    const { herder, rec, faux } = setup({ fileHistory });
+    const project = tmpdir();
+    const lookup = (path: string) =>
+      fauxAssistantMessage([fauxToolCall("file_history", { project, path })], {
+        stopReason: "toolUse",
+      });
+    faux.setResponses([lookup(".env"), fauxAssistantMessage("Blocked")]);
+    herder.ownerMessage(`Check .env in "${project}"`);
+    await herder.idle();
+    expect(fileHistory).not.toHaveBeenCalled();
+    expect(rec.audits).toContainEqual(
+      expect.objectContaining({
+        type: "herder.guard",
+        data: expect.objectContaining({ name: "file_history", id: "secret-read" }),
+      }),
+    );
+    faux.setResponses([
+      lookup("config.ts"),
+      fauxAssistantMessage("", { stopReason: "error", errorMessage: "Connection error." }),
+      lookup("config.ts"),
+      fauxAssistantMessage("No records"),
+    ]);
+    herder.ownerMessage(`Check config.ts in "${project}"`);
+    await herder.idle();
+    expect(fileHistory).toHaveBeenCalledTimes(2);
+    expect(rec.said.at(-1)).toBe("No records");
+    expect(rec.started).toEqual([]);
+    expect(rec.alerts).toEqual([]);
+  });
+
   it("the guard list blocks session_start in a protected directory and tells the owner", async () => {
     const { herder, rec, faux } = setup();
     faux.setResponses([
